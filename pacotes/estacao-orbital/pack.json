@@ -1,0 +1,9 @@
+{
+  "name": "estacao-orbital",
+  "version": "1.0.0",
+  "license": "MIT",
+  "author": "Campus contributors",
+  "description": "An orbital station with open modules, illuminated bridges and a view of the stars.",
+  "entry": "pack.js",
+  "format": 1
+}

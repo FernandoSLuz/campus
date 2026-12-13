@@ -1,0 +1,308 @@
+{
+  "ambiente": {
+    "id": "amb-lira",
+    "nome": "Lyra Station"
+  },
+  "andar": {
+    "id": "proj-aurora",
+    "nome": "Aurora"
+  },
+  "salas": [
+    {
+      "id": "sala-1",
+      "nome": "Login route",
+      "estado": "trabalhando",
+      "provedor": "norte",
+      "modelo": "norte-2",
+      "esforco": "high",
+      "subagentes": 0,
+      "troca": {
+        "de": "coral-1"
+      },
+      "cabo": {
+        "provedor": "norte",
+        "modelo": "norte-2",
+        "pulsa": true
+      }
+    },
+    {
+      "id": "sala-2",
+      "nome": "Database migration",
+      "estado": "precisa-de-voce",
+      "pedido": "aprovacao",
+      "provedor": "coral",
+      "modelo": "coral-1",
+      "esforco": "xhigh",
+      "subagentes": 0,
+      "cabo": {
+        "provedor": "coral",
+        "modelo": "coral-1",
+        "pulsa": false
+      }
+    },
+    {
+      "id": "sala-3",
+      "nome": "Load tests",
+      "estado": "erro",
+      "provedor": "norte",
+      "modelo": "norte-1",
+      "esforco": "low",
+      "subagentes": 0,
+      "cabo": {
+        "provedor": "norte",
+        "modelo": "norte-1",
+        "pulsa": false
+      }
+    },
+    {
+      "id": "sala-4",
+      "nome": "Pricing page",
+      "estado": "concluido",
+      "provedor": "osprey",
+      "modelo": "osprey-3",
+      "esforco": "medium",
+      "subagentes": 0,
+      "cabo": {
+        "provedor": "osprey",
+        "modelo": "osprey-3",
+        "pulsa": false
+      }
+    },
+    {
+      "id": "sala-5",
+      "nome": "Search",
+      "estado": "trabalhando",
+      "provedor": "kestrel",
+      "modelo": "kestrel-2",
+      "esforco": "xhigh",
+      "subagentes": 1,
+      "tela": {
+        "tipo": "navegador",
+        "titulo": "Site preview"
+      },
+      "cabo": {
+        "provedor": "kestrel",
+        "modelo": "kestrel-2",
+        "pulsa": true
+      }
+    },
+    {
+      "id": "sala-6",
+      "nome": "Weekly report",
+      "estado": "dormindo",
+      "provedor": "atlas",
+      "modelo": "atlas-1",
+      "esforco": null,
+      "subagentes": 0,
+      "cabo": {
+        "provedor": "atlas",
+        "modelo": "atlas-1",
+        "pulsa": false
+      }
+    }
+  ],
+  "voce": {
+    "nome": "You",
+    "fila": [
+      {
+        "sala": "sala-2",
+        "tipo": "aprovacao"
+      }
+    ]
+  },
+  "provedores": [
+    {
+      "id": "norte",
+      "nome": "North",
+      "cota": 0.72,
+      "reset": null,
+      "modelos": [
+        {
+          "id": "norte-1",
+          "nome": "Boreal 1",
+          "fabricante": "norte",
+          "esforcos": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ]
+        },
+        {
+          "id": "norte-2",
+          "nome": "Boreal 2",
+          "fabricante": "norte",
+          "esforcos": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ]
+        }
+      ],
+      "estado": "pronto",
+      "janela": "Weekly",
+      "creditos": null
+    },
+    {
+      "id": "atlas",
+      "nome": "Atlas",
+      "cota": 0,
+      "reset": "resets in 2 h",
+      "modelos": [
+        {
+          "id": "atlas-1",
+          "nome": "Map 1",
+          "fabricante": "atlas",
+          "esforcos": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        },
+        {
+          "id": "atlas-2",
+          "nome": "Map 2",
+          "fabricante": "atlas",
+          "esforcos": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        }
+      ],
+      "estado": "pronto",
+      "janela": "Session",
+      "creditos": 2
+    },
+    {
+      "id": "coral",
+      "nome": "Coral",
+      "cota": 0.35,
+      "reset": null,
+      "modelos": [
+        {
+          "id": "coral-1",
+          "nome": "Reef 1",
+          "fabricante": "coral",
+          "esforcos": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ]
+        }
+      ],
+      "estado": "desligado",
+      "janela": null,
+      "creditos": null
+    },
+    {
+      "id": "kestrel",
+      "nome": "Kestrel",
+      "cota": 0.08,
+      "reset": null,
+      "modelos": [
+        {
+          "id": "kestrel-1",
+          "nome": "Kite 1",
+          "fabricante": "kestrel",
+          "esforcos": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ]
+        },
+        {
+          "id": "kestrel-2",
+          "nome": "Kite 2",
+          "fabricante": "kestrel",
+          "esforcos": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ]
+        }
+      ],
+      "estado": "pronto",
+      "janela": "Session",
+      "creditos": 1
+    },
+    {
+      "id": "marlin",
+      "nome": "Marlin",
+      "cota": 0,
+      "reset": "resets in 3 days",
+      "modelos": [
+        {
+          "id": "marlin-1",
+          "nome": "Fin 1",
+          "fabricante": "marlin",
+          "esforcos": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ]
+        }
+      ],
+      "estado": "aviso",
+      "janela": "Weekly",
+      "creditos": null
+    },
+    {
+      "id": "osprey",
+      "nome": "Osprey",
+      "cota": 0.6,
+      "reset": null,
+      "modelos": [
+        {
+          "id": "osprey-1",
+          "nome": "Talon 1",
+          "fabricante": "osprey",
+          "esforcos": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ]
+        },
+        {
+          "id": "osprey-2",
+          "nome": "Talon 2",
+          "fabricante": "osprey",
+          "esforcos": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ]
+        },
+        {
+          "id": "osprey-3",
+          "nome": "Talon 3",
+          "fabricante": "osprey",
+          "esforcos": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ]
+        }
+      ],
+      "estado": "aviso",
+      "janela": "Monthly",
+      "creditos": 3
+    }
+  ],
+  "gabarito": {
+    "quem-precisa-de-voce": "sala-2",
+    "provedor-sem-cota": "atlas"
+  }
+}

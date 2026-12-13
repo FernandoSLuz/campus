@@ -1,0 +1,221 @@
+{
+ "ambiente": {
+  "id": "amb-lira",
+  "nome": "Lyra Station"
+ },
+ "andar": {
+  "id": "proj-aurora",
+  "nome": "Aurora"
+ },
+ "salas": [
+  {
+   "id": "sala-1",
+   "nome": "Login route",
+   "estado": "trabalhando",
+   "provedor": "claude",
+   "modelo": "claude-opus-5-5",
+   "esforco": "high",
+   "subagentes": 0,
+   "troca": {
+    "de": "gemini-4-neon"
+   },
+   "cabo": {
+    "provedor": "claude",
+    "modelo": "claude-opus-5-5",
+    "pulsa": true
+   }
+  },
+  {
+   "id": "sala-2",
+   "nome": "Database migration",
+   "estado": "precisa-de-voce",
+   "pedido": "aprovacao",
+   "provedor": "antigravity",
+   "modelo": "gemini-4-neon",
+   "esforco": "xhigh",
+   "subagentes": 0,
+   "cabo": {
+    "provedor": "antigravity",
+    "modelo": "gemini-4-neon",
+    "pulsa": false
+   }
+  },
+  {
+   "id": "sala-3",
+   "nome": "Load tests",
+   "estado": "erro",
+   "provedor": "antigravity",
+   "modelo": "gemini-4-neon",
+   "esforco": "low",
+   "subagentes": 0,
+   "cabo": {
+    "provedor": "antigravity",
+    "modelo": "gemini-4-neon",
+    "pulsa": false
+   }
+  },
+  {
+   "id": "sala-4",
+   "nome": "Pricing page",
+   "estado": "concluido",
+   "provedor": "claude",
+   "modelo": "claude-sonnet-5-5",
+   "esforco": "medium",
+   "subagentes": 0,
+   "cabo": {
+    "provedor": "claude",
+    "modelo": "claude-sonnet-5-5",
+    "pulsa": false
+   }
+  },
+  {
+   "id": "sala-5",
+   "nome": "Search",
+   "estado": "trabalhando",
+   "provedor": "claude",
+   "modelo": "claude-fable-5-2",
+   "esforco": "max",
+   "subagentes": 1,
+   "tela": {
+    "tipo": "navegador",
+    "titulo": "Site preview"
+   },
+   "cabo": {
+    "provedor": "claude",
+    "modelo": "claude-fable-5-2",
+    "pulsa": true
+   }
+  },
+  {
+   "id": "sala-6",
+   "nome": "Weekly report",
+   "estado": "dormindo",
+   "provedor": "codex",
+   "modelo": "gpt-5.6-luna",
+   "esforco": null,
+   "subagentes": 0,
+   "cabo": {
+    "provedor": "codex",
+    "modelo": "gpt-5.6-luna",
+    "pulsa": false
+   }
+  }
+ ],
+ "voce": {
+  "nome": "You",
+  "fila": [
+   {
+    "sala": "sala-2",
+    "tipo": "aprovacao"
+   }
+  ]
+ },
+ "provedores": [
+  {
+   "id": "claude",
+   "nome": "Claude",
+   "cota": 0.72,
+   "reset": null,
+   "modelos": [
+    {
+     "id": "claude-opus-5-5",
+     "nome": "Opus 5.5",
+     "fabricante": "anthropic",
+     "esforcos": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ]
+    },
+    {
+     "id": "claude-sonnet-5-5",
+     "nome": "Sonnet 5.5",
+     "fabricante": "anthropic",
+     "esforcos": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ]
+    },
+    {
+     "id": "claude-fable-5-2",
+     "nome": "Fable 5.2",
+     "fabricante": "anthropic",
+     "esforcos": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ]
+    }
+   ],
+   "estado": "pronto",
+   "janela": "Weekly",
+   "creditos": 3
+  },
+  {
+   "id": "codex",
+   "nome": "Codex",
+   "cota": 0,
+   "reset": "resets in 2 h",
+   "modelos": [
+    {
+     "id": "gpt-5.6-luna",
+     "nome": "Luna",
+     "fabricante": "openai",
+     "esforcos": [
+      "low",
+      "medium",
+      "high",
+      "xhigh"
+     ]
+    }
+   ],
+   "estado": "pronto",
+   "janela": "Monthly",
+   "creditos": null
+  },
+  {
+   "id": "antigravity",
+   "nome": "Antigravity",
+   "cota": 0.35,
+   "reset": null,
+   "modelos": [
+    {
+     "id": "gemini-4-neon",
+     "nome": "Neon",
+     "fabricante": "gemini",
+     "esforcos": [
+      "low",
+      "medium",
+      "high",
+      "xhigh"
+     ]
+    },
+    {
+     "id": "gemini-4-hydrogen",
+     "nome": "Hydrogen",
+     "fabricante": "gemini",
+     "esforcos": [
+      "low",
+      "medium",
+      "high",
+      "xhigh"
+     ]
+    }
+   ],
+   "estado": "ausente",
+   "janela": null,
+   "creditos": null
+  }
+ ],
+ "gabarito": {
+  "quem-precisa-de-voce": "sala-2",
+  "provedor-sem-cota": "codex"
+ }
+}

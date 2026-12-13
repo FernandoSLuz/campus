@@ -1,0 +1,209 @@
+{
+ "ambiente": {
+  "id": "amb-vega",
+  "nome": "Vega Laptop"
+ },
+ "andar": {
+  "id": "proj-cometa",
+  "nome": "Comet"
+ },
+ "salas": [
+  {
+   "id": "sala-1",
+   "nome": "Login route",
+   "estado": "concluido",
+   "provedor": "atlas",
+   "modelo": "atlas-1",
+   "esforco": "medium",
+   "subagentes": 0,
+   "cabo": {
+    "provedor": "atlas",
+    "modelo": "atlas-1",
+    "pulsa": false
+   }
+  },
+  {
+   "id": "sala-2",
+   "nome": "Database migration",
+   "estado": "trabalhando",
+   "provedor": "norte",
+   "modelo": "norte-1",
+   "esforco": "low",
+   "subagentes": 1,
+   "tela": {
+    "tipo": "aparelho",
+    "titulo": "Test phone"
+   },
+   "cabo": {
+    "provedor": "norte",
+    "modelo": "norte-1",
+    "pulsa": true
+   }
+  },
+  {
+   "id": "sala-3",
+   "nome": "Load tests",
+   "estado": "dormindo",
+   "provedor": "atlas",
+   "modelo": "atlas-2",
+   "esforco": "high",
+   "subagentes": 0,
+   "cabo": {
+    "provedor": "atlas",
+    "modelo": "atlas-2",
+    "pulsa": false
+   }
+  },
+  {
+   "id": "sala-4",
+   "nome": "Pricing page",
+   "estado": "erro",
+   "provedor": "atlas",
+   "modelo": "atlas-2",
+   "esforco": null,
+   "subagentes": 0,
+   "cabo": {
+    "provedor": "atlas",
+    "modelo": "atlas-2",
+    "pulsa": false
+   }
+  },
+  {
+   "id": "sala-5",
+   "nome": "Search",
+   "estado": "precisa-de-voce",
+   "pedido": "pergunta",
+   "provedor": "atlas",
+   "modelo": "atlas-1",
+   "esforco": "high",
+   "subagentes": 0,
+   "cabo": {
+    "provedor": "atlas",
+    "modelo": "atlas-1",
+    "pulsa": false
+   }
+  },
+  {
+   "id": "sala-6",
+   "nome": "Weekly report",
+   "estado": "trabalhando",
+   "provedor": "norte",
+   "modelo": "norte-2",
+   "esforco": "xhigh",
+   "subagentes": 0,
+   "troca": {
+    "de": "atlas-1"
+   },
+   "cabo": {
+    "provedor": "norte",
+    "modelo": "norte-2",
+    "pulsa": true
+   }
+  }
+ ],
+ "voce": {
+  "nome": "You",
+  "fila": [
+   {
+    "sala": "sala-5",
+    "tipo": "pergunta"
+   }
+  ]
+ },
+ "provedores": [
+  {
+   "id": "norte",
+   "nome": "North",
+   "cota": 0.15,
+   "reset": null,
+   "modelos": [
+    {
+     "id": "norte-1",
+     "nome": "Boreal 1",
+     "fabricante": "norte",
+     "esforcos": [
+      "low",
+      "medium",
+      "high",
+      "xhigh"
+     ]
+    },
+    {
+     "id": "norte-2",
+     "nome": "Boreal 2",
+     "fabricante": "norte",
+     "esforcos": [
+      "low",
+      "medium",
+      "high",
+      "xhigh"
+     ]
+    }
+   ],
+   "estado": "pronto",
+   "janela": "Session",
+   "creditos": 1
+  },
+  {
+   "id": "atlas",
+   "nome": "Atlas",
+   "cota": 0.9,
+   "reset": null,
+   "modelos": [
+    {
+     "id": "atlas-1",
+     "nome": "Map 1",
+     "fabricante": "atlas",
+     "esforcos": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ]
+    },
+    {
+     "id": "atlas-2",
+     "nome": "Map 2",
+     "fabricante": "atlas",
+     "esforcos": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ]
+    }
+   ],
+   "estado": "aviso",
+   "janela": "Weekly",
+   "creditos": null
+  },
+  {
+   "id": "coral",
+   "nome": "Coral",
+   "cota": 0,
+   "reset": "resets in 5 h",
+   "modelos": [
+    {
+     "id": "coral-1",
+     "nome": "Reef 1",
+     "fabricante": "coral",
+     "esforcos": [
+      "low",
+      "medium",
+      "high",
+      "xhigh"
+     ]
+    }
+   ],
+   "estado": "deslogado",
+   "janela": null,
+   "creditos": null
+  }
+ ],
+ "gabarito": {
+  "quem-precisa-de-voce": "sala-5",
+  "provedor-sem-cota": "coral"
+ }
+}

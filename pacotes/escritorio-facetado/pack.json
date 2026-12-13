@@ -1,0 +1,9 @@
+{
+  "name": "escritorio-facetado",
+  "version": "1.0.0",
+  "license": "MIT",
+  "author": "Campus contributors",
+  "description": "A sunlit studio with a floor for each project and a room for each thread.",
+  "entry": "pack.js",
+  "format": 1
+}

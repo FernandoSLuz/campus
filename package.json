@@ -6,7 +6,12 @@
   "type": "module",
   "license": "MIT",
   "scripts": {
+    "prova:visual": "node provas/visual/capturar.mjs",
+    "prova:quebras": "node provas/visual/quebras.mjs",
     "test": "npm run -s teste --",
     "teste": "node --test --test-timeout=30000 \"testes/**/*.test.js\""
+  },
+  "dependencies": {
+    "three": "0.187.0"
   }
 }

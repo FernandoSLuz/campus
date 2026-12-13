@@ -1,0 +1,9 @@
+{
+  "name": "esqueleto",
+  "version": "1.0.0",
+  "license": "MIT",
+  "author": "Campus contributors",
+  "description": "A minimal reference pack that implements the eight required hooks for format 1.",
+  "entry": "pack.js",
+  "format": 1
+}
