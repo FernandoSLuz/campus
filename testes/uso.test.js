@@ -23,6 +23,20 @@ const mundoCom = (janelas) => {
   return compor(pedacos, { livro: criarLivro(), agora });
 };
 
+test("an expired session cannot reorder weekly groups or replace the most constrained window", () => {
+  const limits = { janelas: [
+    janela("prior", "sessao", 1, 0, "Session"),
+    janela("team", "semana", .92, 100, "Weekly · Team"),
+    janela("all", "semana", .84, 100, "Weekly"),
+  ] };
+  const report = limitesDaCota(limits, agora);
+  assert.deepEqual(report.grupos.map((g) => g.atual.id), ["all", "team"]);
+  assert.deepEqual(report.janelas.map((j) => j.id), ["team", "all", "prior"]);
+  assert.equal(report.atual.id, "team");
+  const separate = limitesDaCota({ ...limits, outras: [{ janelas: [janela("other", "semana", .94, 200, "Weekly · Trial")] }] }, agora);
+  assert.deepEqual(separate.grupos.map((g) => g.atual.id), ["other", "team", "all"]);
+});
+
 test("uso separado por grupo, conta e período não desliga o provedor inteiro", () => {
   const mundo = mundoCom([
     janela("a", "semana", 1, 55, "Blue · Weekly"),

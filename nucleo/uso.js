@@ -42,8 +42,11 @@ export function gruposDeUso(janelas) {
   // A shared weekly allowance and a named weekly allowance describe
   // different scopes. Present the overall figure first, keeping the
   // limiting window (used for ranking and alerts) independent of order.
-  if (result.length > 1 && result.some((g) => !g.grupo) &&
-      janelas.every((j) => j.indiceConta === janelas[0].indiceConta && j.tipo === janelas[0].tipo)) {
+  // Expired and cached windows remain in the details, but cannot change
+  // the presentation order of the current limits.
+  const current = result.map((g) => g.atual).filter(Boolean);
+  if (current.length > 1 && result.some((g) => !g.grupo && g.atual) &&
+      current.every((j) => j.indiceConta === current[0].indiceConta && j.tipo === current[0].tipo)) {
     result.sort((a, b) => Number(!!a.grupo) - Number(!!b.grupo));
   }
   return result;
