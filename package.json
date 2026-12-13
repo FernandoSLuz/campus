@@ -111,7 +111,9 @@
   ],
   "scripts": {
     "start": "node bin/t3-campus.mjs",
+    "check": "npm test && npm run site",
     "prova:startup": "node provas/app/startup.mjs",
+    "test:browser": "npm run prova:startup && npm run prova:navigation && npm run prova:zoom && npm run prova:steam && npm run prova:site",
     "prova:visual": "node provas/visual/capturar.mjs",
     "prova:quebras": "node provas/visual/quebras.mjs",
     "test": "npm run -s teste --",
@@ -151,7 +153,9 @@
     "prova:teclado": "node provas/app/teclado.mjs",
     "prova:quietude": "node provas/app/quietude.mjs",
     "prova:quebrados": "node provas/app/pacote-quebrado.mjs",
-    "prova:instalar": "node provas/instalar/provar.mjs"
+    "prova:instalar": "node provas/instalar/provar.mjs",
+    "site": "node scripts/montar-site.mjs",
+    "prova:site": "node provas/site/provar.mjs"
   },
   "dependencies": {
     "three": "0.187.0"
