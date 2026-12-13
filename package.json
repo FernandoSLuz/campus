@@ -1,0 +1,12 @@
+{
+  "name": "t3-campus",
+  "description": "A read-only isometric view of T3 Code threads, providers and environments.",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "test": "npm run -s teste --",
+    "teste": "node --test --test-timeout=30000 \"testes/**/*.test.js\""
+  }
+}

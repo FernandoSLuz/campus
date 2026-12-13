@@ -1,0 +1,108 @@
+{
+ "pedido": {
+  "nome": "t3_thread_read",
+  "args": {
+   "threadId": "thr-000762",
+   "view": "activity",
+   "limit": 20,
+   "maxCharsPerItem": 400
+  }
+ },
+ "nota": "Fora do conjunto da lista: gravada noutra sessão, com um subagente esperando resposta a uma pergunta.",
+ "resposta": {
+  "thread": {
+   "threadId": "thr-000762",
+   "projectId": "proj-0004",
+   "title": "Ler o código 721",
+   "link": "https://example.invalid/threads/amb-0001/thr-000762",
+   "createdBy": "agent",
+   "creationSource": "mcp",
+   "status": "running",
+   "latestRunId": "run-000320",
+   "providerInstanceId": "claudeAgent",
+   "model": "claude-haiku-5-5",
+   "runtimeMode": "full-access",
+   "interactionMode": "default",
+   "linkedPullRequest": null,
+   "pullRequests": [],
+   "pullRequestCount": 0,
+   "openPullRequestCount": 0,
+   "settled": false,
+   "settledAt": null,
+   "snoozed": false,
+   "snoozedUntil": null,
+   "pinned": false,
+   "blockedOnThreadWait": false,
+   "pendingBackgroundTasks": [],
+   "parentThreadId": "thr-000001",
+   "relationshipToParent": "subagent",
+   "itemCount": 4,
+   "createdAt": "2026-01-15T17:06:43.054Z",
+   "updatedAt": "2026-01-15T17:06:51.750Z",
+   "activeRunId": "run-000320",
+   "runCount": 1,
+   "pendingRequestCount": 1,
+   "archived": false
+  },
+  "recentRuns": [
+   {
+    "runId": "run-000320",
+    "ordinal": 1,
+    "status": "running",
+    "providerInstanceId": "claudeAgent",
+    "model": "claude-haiku-5-5",
+    "executedModel": "claude-haiku-5-5",
+    "requestedAt": "2026-01-15T17:06:43.055Z",
+    "startedAt": "2026-01-15T17:06:43.126Z",
+    "completedAt": null
+   }
+  ],
+  "items": [
+   {
+    "position": 0,
+    "itemId": "item-000159",
+    "runId": "run-000320",
+    "type": "user_message",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T17:06:43.055Z"
+   },
+   {
+    "position": 1,
+    "itemId": "item-000160",
+    "runId": "run-000320",
+    "type": "reasoning",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T17:06:51.712Z"
+   },
+   {
+    "position": 2,
+    "itemId": "item-000161",
+    "runId": "run-000320",
+    "type": "dynamic_tool",
+    "status": "running",
+    "title": null,
+    "text": "{\n  \"toolName\": \"AskUserQuestion\",\n  \"input\": {}\n}",
+    "textTruncated": true,
+    "updatedAt": "2026-01-15T17:06:51.715Z"
+   },
+   {
+    "position": 3,
+    "itemId": "item-000162",
+    "runId": "run-000320",
+    "type": "user_input_request",
+    "status": "waiting",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T17:06:51.720Z"
+   }
+  ],
+  "hasMore": false
+ }
+}

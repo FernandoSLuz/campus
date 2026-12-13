@@ -1,0 +1,217 @@
+{
+ "pedido": {
+  "nome": "t3_project_list",
+  "args": {
+   "limit": 100
+  }
+ },
+ "resposta": {
+  "projects": [
+   {
+    "id": "proj-0001",
+    "title": "Aurora",
+    "workspaceRoot": "/projetos/proj-0001",
+    "projectIcon": {
+     "kind": "outro",
+     "name": "folder",
+     "color": "slate"
+    },
+    "scripts": [],
+    "trackedFolders": [],
+    "pinnedAt": null,
+    "archivedAt": "2025-12-26T14:13:49.202Z",
+    "createdAt": "2025-12-12T16:19:22.897Z",
+    "updatedAt": "2025-12-26T14:13:49.202Z",
+    "deletedAt": null
+   },
+   {
+    "id": "proj-0002",
+    "title": "Cometa",
+    "workspaceRoot": "/projetos/proj-0002",
+    "projectIcon": {
+     "kind": "outro",
+     "name": "folder",
+     "color": "slate"
+    },
+    "scripts": [],
+    "trackedFolders": [],
+    "pinnedAt": null,
+    "archivedAt": "2025-12-26T13:20:41.671Z",
+    "createdAt": "2025-12-16T12:37:48.560Z",
+    "updatedAt": "2025-12-26T13:20:41.671Z",
+    "deletedAt": null
+   },
+   {
+    "id": "proj-0003",
+    "title": "Farol",
+    "workspaceRoot": "/projetos/proj-0003",
+    "projectIcon": {
+     "kind": "outro",
+     "name": "folder",
+     "color": "slate"
+    },
+    "scripts": [],
+    "trackedFolders": [],
+    "pinnedAt": null,
+    "archivedAt": "2025-12-26T13:20:41.658Z",
+    "createdAt": "2025-12-16T18:32:10.535Z",
+    "updatedAt": "2025-12-26T13:20:41.658Z",
+    "deletedAt": null
+   },
+   {
+    "id": "proj-0004",
+    "title": "Quasar",
+    "workspaceRoot": "/projetos/proj-0004",
+    "projectIcon": {
+     "kind": "outro",
+     "name": "folder",
+     "color": "slate"
+    },
+    "scripts": [],
+    "trackedFolders": [],
+    "pinnedAt": null,
+    "archivedAt": null,
+    "createdAt": "2025-12-17T10:50:58.945Z",
+    "updatedAt": "2026-01-15T14:43:54.680Z",
+    "deletedAt": null
+   },
+   {
+    "id": "proj-0005",
+    "title": "Maré",
+    "workspaceRoot": "/projetos/proj-0005",
+    "projectIcon": {
+     "kind": "outro",
+     "name": "folder",
+     "color": "slate"
+    },
+    "scripts": [],
+    "trackedFolders": [],
+    "pinnedAt": null,
+    "archivedAt": null,
+    "createdAt": "2025-12-19T11:37:32.713Z",
+    "updatedAt": "2025-12-19T11:37:32.735Z",
+    "deletedAt": null
+   },
+   {
+    "id": "proj-0006",
+    "title": "Zênite",
+    "workspaceRoot": "/projetos/proj-0006",
+    "projectIcon": {
+     "kind": "outro",
+     "name": "folder",
+     "color": "slate"
+    },
+    "scripts": [],
+    "trackedFolders": [],
+    "pinnedAt": null,
+    "archivedAt": "2025-12-26T14:13:46.674Z",
+    "createdAt": "2025-12-19T13:11:16.212Z",
+    "updatedAt": "2025-12-26T14:13:46.674Z",
+    "deletedAt": null
+   },
+   {
+    "id": "proj-0007",
+    "title": "Boreal",
+    "workspaceRoot": "/projetos/proj-0007",
+    "projectIcon": {
+     "kind": "outro",
+     "name": "folder",
+     "color": "slate"
+    },
+    "scripts": [],
+    "trackedFolders": [],
+    "pinnedAt": null,
+    "archivedAt": "2025-12-26T14:13:47.613Z",
+    "createdAt": "2025-12-26T13:17:31.885Z",
+    "updatedAt": "2025-12-26T14:13:47.613Z",
+    "deletedAt": null
+   },
+   {
+    "id": "proj-0008",
+    "title": "Delta",
+    "workspaceRoot": "/projetos/proj-0008",
+    "projectIcon": {
+     "kind": "outro",
+     "name": "folder",
+     "color": "slate"
+    },
+    "scripts": [],
+    "trackedFolders": [],
+    "pinnedAt": null,
+    "archivedAt": "2025-12-26T14:13:47.366Z",
+    "createdAt": "2025-12-26T13:17:31.921Z",
+    "updatedAt": "2025-12-26T14:13:47.366Z",
+    "deletedAt": null
+   },
+   {
+    "id": "proj-0009",
+    "title": "Prisma",
+    "workspaceRoot": "/projetos/proj-0009",
+    "projectIcon": {
+     "kind": "outro",
+     "name": "folder",
+     "color": "slate"
+    },
+    "scripts": [],
+    "trackedFolders": [],
+    "pinnedAt": null,
+    "archivedAt": "2025-12-26T14:13:48.307Z",
+    "createdAt": "2025-12-26T13:17:31.963Z",
+    "updatedAt": "2025-12-28T13:55:58.487Z",
+    "deletedAt": null
+   },
+   {
+    "id": "proj-0010",
+    "title": "Atlas",
+    "workspaceRoot": "/projetos/proj-0010",
+    "projectIcon": {
+     "kind": "outro",
+     "name": "folder",
+     "color": "slate"
+    },
+    "scripts": [],
+    "trackedFolders": [],
+    "pinnedAt": null,
+    "archivedAt": "2025-12-26T14:13:50.151Z",
+    "createdAt": "2025-12-26T13:17:31.007Z",
+    "updatedAt": "2025-12-28T13:55:58.485Z",
+    "deletedAt": null
+   },
+   {
+    "id": "proj-0011",
+    "title": "Sextante",
+    "workspaceRoot": "/projetos/proj-0011",
+    "projectIcon": {
+     "kind": "outro",
+     "name": "folder",
+     "color": "slate"
+    },
+    "scripts": [],
+    "trackedFolders": [],
+    "pinnedAt": null,
+    "archivedAt": "2025-12-26T14:13:51.053Z",
+    "createdAt": "2025-12-26T13:17:31.043Z",
+    "updatedAt": "2025-12-26T14:13:51.053Z",
+    "deletedAt": null
+   },
+   {
+    "id": "proj-0012",
+    "title": "Nimbo",
+    "workspaceRoot": "/projetos/proj-0012",
+    "projectIcon": {
+     "kind": "outro",
+     "name": "folder",
+     "color": "slate"
+    },
+    "scripts": [],
+    "trackedFolders": [],
+    "pinnedAt": null,
+    "archivedAt": "2025-12-26T14:13:52.890Z",
+    "createdAt": "2025-12-26T13:17:31.088Z",
+    "updatedAt": "2025-12-26T14:13:52.890Z",
+    "deletedAt": null
+   }
+  ],
+  "nextCursor": null
+ }
+}

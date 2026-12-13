@@ -1,0 +1,623 @@
+{
+ "pedido": {
+  "nome": "t3_thread_read",
+  "args": {
+   "threadId": "thr-000002",
+   "view": "activity",
+   "limit": 100,
+   "maxCharsPerItem": 120
+  }
+ },
+ "resposta": {
+  "thread": {
+   "threadId": "thr-000002",
+   "projectId": "proj-0004",
+   "title": "Importador de planilhas",
+   "link": "https://example.invalid/threads/amb-0001/thr-000002",
+   "createdBy": "user",
+   "creationSource": "mobile",
+   "status": "waiting",
+   "latestRunId": "run-000002",
+   "providerInstanceId": "claudeAgent",
+   "model": "claude-fable-5-2",
+   "runtimeMode": "full-access",
+   "interactionMode": "default",
+   "linkedPullRequest": null,
+   "pullRequests": [],
+   "pullRequestCount": 0,
+   "openPullRequestCount": 0,
+   "settled": false,
+   "settledAt": null,
+   "snoozed": false,
+   "snoozedUntil": null,
+   "pinned": false,
+   "blockedOnThreadWait": false,
+   "pendingBackgroundTasks": [
+    {
+     "taskId": "tarefa-1",
+     "kind": "command",
+     "awaited": true
+    },
+    {
+     "taskId": "tarefa-2",
+     "kind": "subagent",
+     "childThreadId": "thr-000003"
+    },
+    {
+     "taskId": "tarefa-3",
+     "kind": "subagent",
+     "childThreadId": "thr-000004"
+    },
+    {
+     "taskId": "tarefa-4",
+     "kind": "subagent",
+     "childThreadId": "thr-000005"
+    }
+   ],
+   "parentThreadId": null,
+   "relationshipToParent": null,
+   "itemCount": 4443,
+   "createdAt": "2026-01-11T11:56:22.903Z",
+   "updatedAt": "2026-01-15T14:59:27.547Z",
+   "activeRunId": null,
+   "runCount": 291,
+   "pendingRequestCount": 0,
+   "archived": false
+  },
+  "recentRuns": [
+   {
+    "runId": "run-000002",
+    "ordinal": 293,
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "model": "claude-fable-5-2",
+    "executedModel": "claude-fable-5-2",
+    "requestedAt": "2026-01-15T14:58:26.289Z",
+    "startedAt": "2026-01-15T14:58:26.354Z",
+    "completedAt": "2026-01-15T14:59:26.529Z"
+   },
+   {
+    "runId": "run-000302",
+    "ordinal": 292,
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "model": "claude-fable-5-2",
+    "executedModel": "claude-fable-5-2",
+    "requestedAt": "2026-01-15T13:45:41.648Z",
+    "startedAt": "2026-01-15T13:45:41.816Z",
+    "completedAt": "2026-01-15T13:46:29.824Z"
+   },
+   {
+    "runId": "run-000303",
+    "ordinal": 291,
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "model": "claude-fable-5-2",
+    "executedModel": "claude-fable-5-2",
+    "requestedAt": "2026-01-15T13:26:55.323Z",
+    "startedAt": "2026-01-15T13:26:55.379Z",
+    "completedAt": "2026-01-15T13:28:19.691Z"
+   },
+   {
+    "runId": "run-000304",
+    "ordinal": 290,
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "model": "claude-fable-5-2",
+    "executedModel": "claude-fable-5-2",
+    "requestedAt": "2026-01-15T13:19:58.740Z",
+    "startedAt": "2026-01-15T13:19:58.872Z",
+    "completedAt": "2026-01-15T13:23:03.369Z"
+   },
+   {
+    "runId": "run-000305",
+    "ordinal": 289,
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "model": "claude-fable-5-2",
+    "executedModel": "claude-fable-5-2",
+    "requestedAt": "2026-01-15T12:56:54.211Z",
+    "startedAt": "2026-01-15T12:56:54.437Z",
+    "completedAt": "2026-01-15T13:00:58.222Z"
+   },
+   {
+    "runId": "run-000306",
+    "ordinal": 288,
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "model": "claude-fable-5-2",
+    "executedModel": "claude-fable-5-2",
+    "requestedAt": "2026-01-15T12:45:55.556Z",
+    "startedAt": "2026-01-15T12:45:55.603Z",
+    "completedAt": "2026-01-15T12:47:23.065Z"
+   },
+   {
+    "runId": "run-000307",
+    "ordinal": 287,
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "model": "claude-fable-5-2",
+    "executedModel": "claude-fable-5-2",
+    "requestedAt": "2026-01-15T12:20:14.556Z",
+    "startedAt": "2026-01-15T12:20:14.628Z",
+    "completedAt": "2026-01-15T12:20:35.660Z"
+   },
+   {
+    "runId": "run-000308",
+    "ordinal": 286,
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "model": "claude-fable-5-2",
+    "executedModel": "claude-fable-5-2",
+    "requestedAt": "2026-01-15T12:19:26.943Z",
+    "startedAt": "2026-01-15T12:19:26.021Z",
+    "completedAt": "2026-01-15T12:20:12.789Z"
+   },
+   {
+    "runId": "run-000309",
+    "ordinal": 285,
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "model": "claude-fable-5-2",
+    "executedModel": "claude-fable-5-2",
+    "requestedAt": "2026-01-15T12:17:06.103Z",
+    "startedAt": "2026-01-15T12:17:06.444Z",
+    "completedAt": "2026-01-15T12:17:31.365Z"
+   },
+   {
+    "runId": "run-000310",
+    "ordinal": 284,
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "model": "claude-fable-5-2",
+    "executedModel": "claude-fable-5-2",
+    "requestedAt": "2026-01-15T12:16:41.836Z",
+    "startedAt": "2026-01-15T12:16:41.919Z",
+    "completedAt": "2026-01-15T12:17:06.079Z"
+   }
+  ],
+  "items": [
+   {
+    "position": 4403,
+    "itemId": "item-000049",
+    "runId": "run-000303",
+    "type": "command_execution",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T13:28:14.581Z"
+   },
+   {
+    "position": 4404,
+    "itemId": "item-000050",
+    "runId": "run-000303",
+    "type": "dynamic_tool",
+    "status": "completed",
+    "title": null,
+    "text": "{\n  \"toolName\": \"mcp__t3-code__t3_background_wait\",\n  \"input\": {}\n}",
+    "textTruncated": true,
+    "updatedAt": "2026-01-15T13:28:15.750Z"
+   },
+   {
+    "position": 4405,
+    "itemId": "item-000051",
+    "runId": "run-000303",
+    "type": "assistant_message",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T13:28:19.670Z"
+   },
+   {
+    "position": 4406,
+    "itemId": "item-000052",
+    "runId": "run-000303",
+    "type": "checkpoint",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T13:28:19.721Z"
+   },
+   {
+    "position": 4407,
+    "itemId": "item-000053",
+    "runId": "run-000302",
+    "type": "notification",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T13:45:41.648Z"
+   },
+   {
+    "position": 4408,
+    "itemId": "item-000054",
+    "runId": "run-000302",
+    "type": "command_execution",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T13:45:42.470Z"
+   },
+   {
+    "position": 4409,
+    "itemId": "item-000055",
+    "runId": "run-000302",
+    "type": "reasoning",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T13:45:46.496Z"
+   },
+   {
+    "position": 4410,
+    "itemId": "item-000056",
+    "runId": "run-000302",
+    "type": "command_execution",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T13:45:47.497Z"
+   },
+   {
+    "position": 4411,
+    "itemId": "item-000057",
+    "runId": "run-000302",
+    "type": "command_execution",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T13:45:55.866Z"
+   },
+   {
+    "position": 4412,
+    "itemId": "item-000058",
+    "runId": "run-000302",
+    "type": "reasoning",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T13:46:00.942Z"
+   },
+   {
+    "position": 4413,
+    "itemId": "item-000059",
+    "runId": "run-000302",
+    "type": "command_execution",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T13:46:01.626Z"
+   },
+   {
+    "position": 4414,
+    "itemId": "item-000060",
+    "runId": "run-000302",
+    "type": "reasoning",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T13:46:10.772Z"
+   },
+   {
+    "position": 4415,
+    "itemId": "item-000061",
+    "runId": "run-000302",
+    "type": "command_execution",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T13:46:11.815Z"
+   },
+   {
+    "position": 4416,
+    "itemId": "item-000062",
+    "runId": "run-000302",
+    "type": "reasoning",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T13:46:13.414Z"
+   },
+   {
+    "position": 4417,
+    "itemId": "item-000063",
+    "runId": "run-000302",
+    "type": "command_execution",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T13:46:13.526Z"
+   },
+   {
+    "position": 4418,
+    "itemId": "item-000064",
+    "runId": "run-000302",
+    "type": "command_execution",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T13:46:19.574Z"
+   },
+   {
+    "position": 4419,
+    "itemId": "item-000065",
+    "runId": "run-000302",
+    "type": "command_execution",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T13:46:23.407Z"
+   },
+   {
+    "position": 4420,
+    "itemId": "item-000066",
+    "runId": "run-000302",
+    "type": "reasoning",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T13:46:26.639Z"
+   },
+   {
+    "position": 4421,
+    "itemId": "item-000067",
+    "runId": "run-000302",
+    "type": "dynamic_tool",
+    "status": "completed",
+    "title": null,
+    "text": "{\n  \"toolName\": \"mcp__t3-code__t3_background_wait\",\n  \"input\": {}\n}",
+    "textTruncated": true,
+    "updatedAt": "2026-01-15T13:46:26.680Z"
+   },
+   {
+    "position": 4422,
+    "itemId": "item-000068",
+    "runId": "run-000302",
+    "type": "assistant_message",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T13:46:29.802Z"
+   },
+   {
+    "position": 4423,
+    "itemId": "item-000069",
+    "runId": "run-000302",
+    "type": "checkpoint",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T13:46:29.841Z"
+   },
+   {
+    "position": 4424,
+    "itemId": "item-000070",
+    "runId": "run-000002",
+    "type": "notification",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T14:58:26.289Z"
+   },
+   {
+    "position": 4425,
+    "itemId": "item-000071",
+    "runId": "run-000002",
+    "type": "command_execution",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T14:58:28.211Z"
+   },
+   {
+    "position": 4426,
+    "itemId": "item-000072",
+    "runId": "run-000002",
+    "type": "reasoning",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T14:58:32.870Z"
+   },
+   {
+    "position": 4427,
+    "itemId": "item-000073",
+    "runId": "run-000002",
+    "type": "command_execution",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T14:58:39.434Z"
+   },
+   {
+    "position": 4428,
+    "itemId": "item-000074",
+    "runId": "run-000002",
+    "type": "dynamic_tool",
+    "status": "completed",
+    "title": null,
+    "text": "{\n  \"toolName\": \"ToolSearch\",\n  \"input\": {}\n}",
+    "textTruncated": true,
+    "updatedAt": "2026-01-15T14:58:39.434Z"
+   },
+   {
+    "position": 4429,
+    "itemId": "item-000075",
+    "runId": "run-000002",
+    "type": "reasoning",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T14:58:50.028Z"
+   },
+   {
+    "position": 4430,
+    "itemId": "item-000076",
+    "runId": "run-000002",
+    "type": "dynamic_tool",
+    "status": "completed",
+    "title": null,
+    "text": "{\n  \"toolName\": \"mcp__t3-code__t3_thread_send\",\n  \"input\": {}\n}",
+    "textTruncated": true,
+    "updatedAt": "2026-01-15T14:58:56.713Z"
+   },
+   {
+    "position": 4431,
+    "itemId": "item-000077",
+    "runId": "run-000002",
+    "type": "command_execution",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T14:58:59.370Z"
+   },
+   {
+    "position": 4432,
+    "itemId": "item-000078",
+    "runId": "run-000002",
+    "type": "reasoning",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T14:59:03.259Z"
+   },
+   {
+    "position": 4433,
+    "itemId": "item-000079",
+    "runId": "run-000002",
+    "type": "command_execution",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T14:59:04.153Z"
+   },
+   {
+    "position": 4434,
+    "itemId": "item-000080",
+    "runId": "run-000002",
+    "type": "reasoning",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T14:59:07.071Z"
+   },
+   {
+    "position": 4435,
+    "itemId": "item-000081",
+    "runId": "run-000002",
+    "type": "command_execution",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T14:59:08.993Z"
+   },
+   {
+    "position": 4436,
+    "itemId": "item-000082",
+    "runId": "run-000002",
+    "type": "reasoning",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T14:59:12.990Z"
+   },
+   {
+    "position": 4437,
+    "itemId": "item-000083",
+    "runId": "run-000002",
+    "type": "command_execution",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T14:59:13.763Z"
+   },
+   {
+    "position": 4438,
+    "itemId": "item-000084",
+    "runId": "run-000002",
+    "type": "command_execution",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T14:59:19.574Z"
+   },
+   {
+    "position": 4439,
+    "itemId": "item-000085",
+    "runId": "run-000002",
+    "type": "command_execution",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T14:59:22.037Z"
+   },
+   {
+    "position": 4440,
+    "itemId": "item-000086",
+    "runId": "run-000002",
+    "type": "dynamic_tool",
+    "status": "completed",
+    "title": null,
+    "text": "{\n  \"toolName\": \"mcp__t3-code__t3_background_wait\",\n  \"input\": {}\n}",
+    "textTruncated": true,
+    "updatedAt": "2026-01-15T14:59:23.342Z"
+   },
+   {
+    "position": 4441,
+    "itemId": "item-000087",
+    "runId": "run-000002",
+    "type": "assistant_message",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T14:59:26.510Z"
+   },
+   {
+    "position": 4442,
+    "itemId": "item-000088",
+    "runId": "run-000002",
+    "type": "checkpoint",
+    "status": "completed",
+    "title": null,
+    "text": "",
+    "textTruncated": false,
+    "updatedAt": "2026-01-15T14:59:27.547Z"
+   }
+  ],
+  "hasMore": false
+ }
+}

@@ -1,0 +1,541 @@
+{
+ "pedido": {
+  "nome": "orchestrator_capabilities",
+  "args": {}
+ },
+ "resposta": {
+  "providers": [
+   {
+    "providerInstanceId": "codex",
+    "driverKind": "codex",
+    "displayName": "Codex",
+    "models": [
+     {
+      "id": "gpt-6-luna",
+      "options": [
+       {
+        "id": "reasoningEffort",
+        "values": [
+         "low",
+         "medium",
+         "high",
+         "xhigh",
+         "max"
+        ],
+        "default": "medium"
+       }
+      ]
+     }
+    ],
+    "omittedModels": 1,
+    "canRunChildTask": true
+   },
+   {
+    "providerInstanceId": "claudeAgent",
+    "driverKind": "claudeAgent",
+    "displayName": "Claude",
+    "models": [
+     {
+      "id": "claude-opus-5-5",
+      "options": [
+       {
+        "id": "effort",
+        "values": [
+         "low",
+         "medium",
+         "high",
+         "xhigh",
+         "max",
+         "ultrathink"
+        ],
+        "default": "medium"
+       }
+      ]
+     },
+     {
+      "id": "claude-sonnet-5-5",
+      "options": [
+       {
+        "id": "effort",
+        "values": [
+         "low",
+         "medium",
+         "high",
+         "xhigh",
+         "max",
+         "ultrathink"
+        ],
+        "default": "high"
+       }
+      ]
+     },
+     {
+      "id": "claude-fable-5-2",
+      "options": [
+       {
+        "id": "effort",
+        "values": [
+         "low",
+         "medium",
+         "high",
+         "xhigh",
+         "max",
+         "ultrathink"
+        ],
+        "default": "medium"
+       }
+      ]
+     },
+     {
+      "id": "claude-haiku-5-5",
+      "options": [
+       {
+        "id": "effort",
+        "values": [
+         "low",
+         "medium",
+         "high",
+         "xhigh",
+         "max",
+         "ultrathink"
+        ],
+        "default": "medium"
+       }
+      ]
+     }
+    ],
+    "omittedModels": 10,
+    "canRunChildTask": true
+   },
+   {
+    "providerInstanceId": "cursor",
+    "driverKind": "cursor",
+    "displayName": "Cursor",
+    "models": [
+     {
+      "id": "grok-4.7",
+      "options": [
+       {
+        "id": "reasoning_effort",
+        "values": [
+         "medium"
+        ],
+        "default": "medium"
+       }
+      ]
+     },
+     {
+      "id": "grok-4.6",
+      "options": [
+       {
+        "id": "effort",
+        "values": [
+         "medium"
+        ],
+        "default": "medium"
+       }
+      ]
+     },
+     {
+      "id": "composer-2.5",
+      "options": []
+     },
+     {
+      "id": "grok-4.5",
+      "options": [
+       {
+        "id": "effort",
+        "values": [
+         "medium"
+        ],
+        "default": "medium"
+       }
+      ]
+     }
+    ],
+    "canRunChildTask": true
+   },
+   {
+    "providerInstanceId": "opencode",
+    "driverKind": "opencode",
+    "displayName": "OpenCode",
+    "models": [],
+    "canRunChildTask": false
+   },
+   {
+    "providerInstanceId": "antigravity",
+    "driverKind": "antigravity",
+    "displayName": "Antigravity",
+    "models": [
+     {
+      "id": "gemini-4-neon",
+      "options": [
+       {
+        "id": "thought_level",
+        "values": [
+         "low",
+         "medium",
+         "high",
+         "xhigh"
+        ],
+        "default": "high"
+       }
+      ]
+     },
+     {
+      "id": "gemini-4-carbon",
+      "options": [
+       {
+        "id": "thought_level",
+        "values": [
+         "low",
+         "medium",
+         "high"
+        ],
+        "default": "high"
+       }
+      ]
+     },
+     {
+      "id": "gemini-4-hydrogen",
+      "options": [
+       {
+        "id": "thought_level",
+        "values": [
+         "low",
+         "medium",
+         "high",
+         "xhigh"
+        ],
+        "default": "high"
+       }
+      ]
+     },
+     {
+      "id": "gemini-pro-orchestrator-neon",
+      "options": []
+     },
+     {
+      "id": "gemini-pro-orchestrator",
+      "options": []
+     },
+     {
+      "id": "gemini-pro-orchestrator-argon",
+      "options": []
+     },
+     {
+      "id": "claude-opus-5-5",
+      "options": [
+       {
+        "id": "thought_level",
+        "values": [
+         "low",
+         "medium",
+         "high"
+        ],
+        "default": "medium"
+       }
+      ]
+     },
+     {
+      "id": "claude-sonnet-5-5",
+      "options": [
+       {
+        "id": "thought_level",
+        "values": [
+         "low",
+         "medium",
+         "high"
+        ],
+        "default": "medium"
+       }
+      ]
+     }
+    ],
+    "canRunChildTask": true
+   },
+   {
+    "providerInstanceId": "provedor-03",
+    "driverKind": "outro",
+    "displayName": "Provedor 03",
+    "models": [
+     {
+      "id": "modelo-local-03",
+      "options": [
+       {
+        "id": "effort",
+        "values": [
+         "auto",
+         "low",
+         "medium",
+         "high",
+         "xhigh",
+         "max"
+        ],
+        "default": "medium"
+       }
+      ]
+     }
+    ],
+    "canRunChildTask": false
+   },
+   {
+    "providerInstanceId": "provedor-04",
+    "driverKind": "outro",
+    "displayName": "Provedor 04",
+    "models": [
+     {
+      "id": "modelo-local-03",
+      "options": []
+     }
+    ],
+    "canRunChildTask": false
+   },
+   {
+    "providerInstanceId": "provedor-05",
+    "driverKind": "outro",
+    "displayName": "Provedor 05",
+    "models": [
+     {
+      "id": "modelo-local-04",
+      "options": []
+     },
+     {
+      "id": "modelo-local-05",
+      "options": []
+     },
+     {
+      "id": "modelo-local-06",
+      "options": [
+       {
+        "id": "reasoning_effort",
+        "values": [
+         "off",
+         "low",
+         "high",
+         "max"
+        ],
+        "default": "high"
+       }
+      ]
+     },
+     {
+      "id": "modelo-local-07",
+      "options": [
+       {
+        "id": "reasoning_effort",
+        "values": [
+         "off",
+         "low",
+         "high",
+         "max"
+        ],
+        "default": "high"
+       }
+      ]
+     }
+    ],
+    "canRunChildTask": true
+   },
+   {
+    "providerInstanceId": "provedor-01",
+    "driverKind": "outro",
+    "displayName": "Provedor 01",
+    "models": [
+     {
+      "id": "modelo-local-01",
+      "options": [
+       {
+        "id": "reasoningEffort",
+        "values": [
+         "minimal",
+         "low",
+         "medium",
+         "high",
+         "xhigh",
+         "max"
+        ],
+        "default": "max"
+       }
+      ]
+     },
+     {
+      "id": "modelo-local-08",
+      "options": [
+       {
+        "id": "reasoningEffort",
+        "values": [
+         "minimal",
+         "low",
+         "medium",
+         "high",
+         "xhigh",
+         "max"
+        ],
+        "default": "max"
+       }
+      ]
+     },
+     {
+      "id": "modelo-local-09",
+      "options": [
+       {
+        "id": "reasoningEffort",
+        "values": [
+         "minimal",
+         "low",
+         "medium",
+         "high",
+         "xhigh",
+         "max"
+        ],
+        "default": "max"
+       }
+      ]
+     },
+     {
+      "id": "modelo-local-10",
+      "options": [
+       {
+        "id": "reasoningEffort",
+        "values": [
+         "minimal",
+         "low",
+         "medium",
+         "high",
+         "xhigh"
+        ],
+        "default": "xhigh"
+       }
+      ]
+     }
+    ],
+    "canRunChildTask": true
+   },
+   {
+    "providerInstanceId": "provedor-02",
+    "driverKind": "outro",
+    "displayName": "Provedor 02",
+    "models": [
+     {
+      "id": "modelo-local-03",
+      "options": []
+     },
+     {
+      "id": "modelo-local-11",
+      "options": [
+       {
+        "id": "thinking",
+        "values": [
+         "off",
+         "minimal",
+         "low",
+         "medium",
+         "high"
+        ],
+        "default": null
+       }
+      ]
+     },
+     {
+      "id": "modelo-local-12",
+      "options": [
+       {
+        "id": "thinking",
+        "values": [
+         "off",
+         "minimal",
+         "low",
+         "medium",
+         "high"
+        ],
+        "default": null
+       }
+      ]
+     },
+     {
+      "id": "modelo-local-13",
+      "options": [
+       {
+        "id": "thinking",
+        "values": [
+         "off",
+         "minimal",
+         "low",
+         "medium",
+         "high"
+        ],
+        "default": null
+       }
+      ]
+     },
+     {
+      "id": "modelo-local-14",
+      "options": [
+       {
+        "id": "thinking",
+        "values": [
+         "off",
+         "minimal",
+         "low",
+         "medium",
+         "high"
+        ],
+        "default": null
+       }
+      ]
+     },
+     {
+      "id": "modelo-local-15",
+      "options": [
+       {
+        "id": "thinking",
+        "values": [
+         "off",
+         "minimal",
+         "low",
+         "medium",
+         "high"
+        ],
+        "default": "medium"
+       }
+      ]
+     },
+     {
+      "id": "modelo-local-16",
+      "options": [
+       {
+        "id": "thinking",
+        "values": [
+         "off",
+         "minimal",
+         "low",
+         "medium",
+         "high"
+        ],
+        "default": null
+       }
+      ]
+     },
+     {
+      "id": "modelo-local-17",
+      "options": [
+       {
+        "id": "thinking",
+        "values": [
+         "off",
+         "low",
+         "high",
+         "max"
+        ],
+        "default": null
+       }
+      ]
+     }
+    ],
+    "omittedModels": 14,
+    "canRunChildTask": true
+   }
+  ]
+ }
+}

@@ -1,0 +1,12 @@
+{
+ "pedido": {
+  "nome": "t3_environment_read",
+  "args": {
+   "environmentId": "amb-0004"
+  }
+ },
+ "erro": {
+  "code": "orchestration_error",
+  "message": "Oficina Hidra did not respond."
+ }
+}

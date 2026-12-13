@@ -1,0 +1,51 @@
+{
+ "pedido": {
+  "nome": "t3_thread_read",
+  "args": {
+   "threadId": "thr-000008",
+   "view": "activity",
+   "limit": 100,
+   "maxCharsPerItem": 120
+  }
+ },
+ "nota": "Montada a partir da linha da lista: esta thread não teve a atividade gravada na prova.",
+ "resposta": {
+  "thread": {
+   "threadId": "thr-000008",
+   "projectId": "proj-0004",
+   "title": "Rodar os testes 714",
+   "link": "https://example.invalid/threads/amb-0001/thr-000008",
+   "createdBy": "agent",
+   "creationSource": "mcp",
+   "status": "running",
+   "latestRunId": "run-000006",
+   "providerInstanceId": "claudeAgent",
+   "model": "claude-opus-5-5",
+   "runtimeMode": "full-access",
+   "interactionMode": "default",
+   "linkedPullRequest": null,
+   "pullRequests": [],
+   "pullRequestCount": 0,
+   "openPullRequestCount": 0,
+   "settled": false,
+   "settledAt": null,
+   "snoozed": false,
+   "snoozedUntil": null,
+   "pinned": false,
+   "blockedOnThreadWait": false,
+   "pendingBackgroundTasks": [],
+   "parentThreadId": "thr-000007",
+   "relationshipToParent": "subagent",
+   "itemCount": 504,
+   "createdAt": "2026-01-15T12:50:59.381Z",
+   "updatedAt": "2026-01-15T14:54:56.375Z",
+   "activeRunId": null,
+   "runCount": 0,
+   "pendingRequestCount": 0,
+   "archived": false
+  },
+  "recentRuns": [],
+  "items": [],
+  "hasMore": false
+ }
+}

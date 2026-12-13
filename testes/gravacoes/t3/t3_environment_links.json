@@ -1,0 +1,51 @@
+{
+ "pedido": {
+  "nome": "t3_environment_links",
+  "args": {}
+ },
+ "resposta": {
+  "environmentId": "amb-0001",
+  "links": [
+   {
+    "environmentId": "amb-0002",
+    "label": "Portátil Vega",
+    "status": "reachable",
+    "access": "full-access",
+    "expiresAt": "2026-02-13T13:34:17.310Z",
+    "lastError": null
+   },
+   {
+    "environmentId": "amb-0003",
+    "label": "Servidor Órion",
+    "status": "unreachable",
+    "access": "full-access",
+    "expiresAt": "2026-02-13T18:50:59.804Z",
+    "lastError": null
+   },
+   {
+    "environmentId": "amb-0004",
+    "label": "Oficina Hidra",
+    "status": "unreachable",
+    "access": "full-access",
+    "expiresAt": "2026-02-13T14:10:36.983Z",
+    "lastError": null
+   },
+   {
+    "environmentId": "amb-0005",
+    "label": "Torre Áquila",
+    "status": "reachable",
+    "access": "full-access",
+    "expiresAt": "2026-02-13T19:01:53.789Z",
+    "lastError": null
+   },
+   {
+    "environmentId": "amb-0006",
+    "label": "Posto Fênix",
+    "status": "reachable",
+    "access": "approval-required",
+    "expiresAt": "2026-01-28T15:25:25.539Z",
+    "lastError": null
+   }
+  ]
+ }
+}

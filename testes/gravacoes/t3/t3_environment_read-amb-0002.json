@@ -1,0 +1,30 @@
+{
+ "pedido": {
+  "nome": "t3_environment_read",
+  "args": {
+   "environmentId": "amb-0002"
+  }
+ },
+ "resposta": {
+  "environmentId": "amb-0002",
+  "label": "Portátil Vega",
+  "serverVersion": "0.1.16-nightly.20261208.5905",
+  "platform": {
+   "os": "linux",
+   "arch": "x64"
+  },
+  "machine": {
+   "pressure": {
+    "memory": "none",
+    "cpu": "none",
+    "io": "none",
+    "disk": "none"
+   },
+   "cpuCount": 8,
+   "cpuUsedPercent": 7,
+   "memoryAvailableGb": 3.2,
+   "memoryTotalGb": 16,
+   "diskFreeGb": 96.5
+  }
+ }
+}

@@ -1,0 +1,28 @@
+{
+ "pedido": {
+  "nome": "t3_environment_read",
+  "args": {}
+ },
+ "resposta": {
+  "environmentId": "amb-0001",
+  "label": "Estação Lira",
+  "serverVersion": "0.1.16-nightly.20261208.5905",
+  "platform": {
+   "os": "linux",
+   "arch": "x64"
+  },
+  "machine": {
+   "pressure": {
+    "memory": "none",
+    "cpu": "none",
+    "io": "none",
+    "disk": "none"
+   },
+   "cpuCount": 16,
+   "cpuUsedPercent": 21,
+   "memoryAvailableGb": 8.5,
+   "memoryTotalGb": 32,
+   "diskFreeGb": 480.0
+  }
+ }
+}

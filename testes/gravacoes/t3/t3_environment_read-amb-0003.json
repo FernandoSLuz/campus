@@ -1,0 +1,12 @@
+{
+ "pedido": {
+  "nome": "t3_environment_read",
+  "args": {
+   "environmentId": "amb-0003"
+  }
+ },
+ "erro": {
+  "code": "orchestration_error",
+  "message": "Servidor Órion did not respond."
+ }
+}

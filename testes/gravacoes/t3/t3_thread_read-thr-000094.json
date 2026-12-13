@@ -1,0 +1,51 @@
+{
+ "pedido": {
+  "nome": "t3_thread_read",
+  "args": {
+   "threadId": "thr-000094",
+   "view": "activity",
+   "limit": 100,
+   "maxCharsPerItem": 120
+  }
+ },
+ "nota": "Montada a partir da linha da lista: esta thread não teve a atividade gravada na prova.",
+ "resposta": {
+  "thread": {
+   "threadId": "thr-000094",
+   "projectId": "proj-0004",
+   "title": "Modo escuro",
+   "link": "https://example.invalid/threads/amb-0001/thr-000094",
+   "createdBy": "agent",
+   "creationSource": "mcp",
+   "status": "idle",
+   "latestRunId": null,
+   "providerInstanceId": "claudeAgent",
+   "model": "claude-fable-5-2",
+   "runtimeMode": "full-access",
+   "interactionMode": "default",
+   "linkedPullRequest": null,
+   "pullRequests": [],
+   "pullRequestCount": 0,
+   "openPullRequestCount": 0,
+   "settled": false,
+   "settledAt": null,
+   "snoozed": false,
+   "snoozedUntil": null,
+   "pinned": false,
+   "blockedOnThreadWait": false,
+   "pendingBackgroundTasks": [],
+   "parentThreadId": null,
+   "relationshipToParent": null,
+   "itemCount": 0,
+   "createdAt": "2026-01-14T13:21:25.875Z",
+   "updatedAt": "2026-01-14T13:21:25.888Z",
+   "activeRunId": null,
+   "runCount": 0,
+   "pendingRequestCount": 0,
+   "archived": false
+  },
+  "recentRuns": [],
+  "items": [],
+  "hasMore": false
+ }
+}

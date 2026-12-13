@@ -1,0 +1,17 @@
+{
+ "pedido": {
+  "nome": "t3_environment_read",
+  "args": {
+   "environmentId": "amb-0006"
+  }
+ },
+ "resposta": {
+  "environmentId": "amb-0006",
+  "label": "Posto Fênix",
+  "serverVersion": "0.1.11-nightly.20261119.4941",
+  "platform": {
+   "os": "linux",
+   "arch": "arm64"
+  }
+ }
+}
