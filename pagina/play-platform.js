@@ -4,20 +4,13 @@ import { scenery } from "./play-kit.js";
 // Width and spacing allow a walking jump in either direction. In the depth
 // route the backs of adjacent islands alternate, so the player must steer.
 export function createPlatformWorld({ theme, dimension, destinations }) {
-  const { p, orbital, part, box, pillar, ring, ball, finish } = scenery(theme);
+  const { p, orbital, part, box, deck, pillar, ring, ball, finish } = scenery(theme);
   const deep = dimension === "3d";
   const surfaces = [], anchors = [], solids = [];
-  const width = (destinations.length - 1) * 4.4;
   // Place scenery relative to each camera's horizon. Leave the entire
   // playable lane clear, including the third dimension of the depth route.
   function horizon(z) { return 1.2 + z * (deep ? .49 : .146); }
   if (orbital) {
-    for (let i = 0; i < 490; i++) {
-      const x = width / 2 + (width + 29) * .5 * Math.sin(i * 1.719);
-      const size = i % 17 ? .03 : .09;
-      const y = horizon(-17) + 16 * Math.sin(i * 3.71);
-      box(x, y, -17, size, size, size, i % 5 ? 0xb1c2ff : 0xffc593, null, true);
-    }
     const x = deep ? -7 : -3.45, y = horizon(-14) + (deep ? 4.8 : 2.4);
     const r = deep ? 3.3 : 1.5;
     const sphere = new THREE.SphereGeometry(r, 40, 22);
@@ -136,20 +129,32 @@ export function createPlatformWorld({ theme, dimension, destinations }) {
   }
 
   function floatingIsland(x, y, z, w, d, index) {
+    deck(x, y, z, w, d, p.light, [{ labelX: x + .47, labelZ: z - .76 }]);
     if (orbital) {
       // Faceted asteroid underside and industrial trim, with a sharp landing edge.
-      ball(x, y - .91, z, w * .56, .92, d * .52, p.stone);
-      box(x, y - .11, z, w, .22, d, p.light);
+      ball(x, y - .99, z, w * .56, .92, d * .52, p.stone);
+      box(x, y - .114, z, w, .22, d, p.light);
       box(x, y - .25, z, w - .12, .08, d - .12, p.rail);
       box(x, y - .34, z, w - .26, .1, d - .25, p.shade);
+      // Recessed deck and corner lamps make the collision plane legible
+      // before landing, without changing its height or playable span.
+      box(x, y - .285, z, w - .52, .035, d - .5, p.dark);
+      for (const side of [-1, 1]) {
+        box(x + side * (w / 2 - .27), y - .02, z - d / 2 + .2, .12, .05, .2, p.mint, null, true);
+        box(x + side * (w / 2 - .27), y - .02, z + d / 2 - .2, .12, .05, .2, p.gold, null, true);
+      }
       box(x, y - .325, z + d / 2 - .055, w * .72, .07, .05, p.gold, null, true);
       ring(x, y - .83, z, .72 + .08 * (index % 2), .035, p.mint, [Math.PI / 2, 0, 0]);
     } else {
       // Warm soil, soft faceted underside, grass rim and a few flowers.
-      ball(x, y - .88, z, w * .55, .88, d * .5, p.shade);
-      box(x, y - .11, z, w, .22, d, p.light);
+      ball(x, y - .94, z, w * .55, .88, d * .5, p.shade);
+      box(x, y - .114, z, w, .22, d, p.light);
       box(x, y - .24, z, w - .12, .08, d - .13, 0x6f9c61);
+      // A warm inset separates the deck from the cream top and gives the
+      // avatar a readable contact shadow on bright Studio islands.
+      box(x, y - .285, z, w - .5, .035, d - .48, p.white);
       box(x, y - .305, z + d / 2 - .055, w * .72, .07, .05, p.mint);
+      box(x, y - .323, z - d / 2 + .07, w * .56, .035, .045, p.gold, null, true);
       for (const side of [-1, 1]) {
         const fx = x - w / 2 + .5 + (index % 2) * .25;
         const fz = z + side * (d / 2 - .5);
@@ -170,6 +175,10 @@ export function createPlatformWorld({ theme, dimension, destinations }) {
     floatingIsland(x, y, cz, w, d, i);
     for (const side of [-1, 1]) {
       box(x + side * (w / 2 - .2), y + .006, z, .11, .012, 1.66, p.mint);
+      // Directional edge lights frame the safe landing width while keeping
+      // the centre clear for the avatar and its destination prop.
+      box(x + side * (w / 2 - .2), y + .018, cz - d / 2 + .22, .1, .025, .34,
+        orbital ? p.gold : p.mint, null, true);
       if (!orbital) {
         const root = x + side * .92;
         const edge = cz + d / 2 - .1;
@@ -201,7 +210,26 @@ export function createPlatformWorld({ theme, dimension, destinations }) {
         vec3 blue = mix(vec3(1.,.862,.69),vec3(.32,.74,.93),h);
         vec3 space = mix(vec3(.16,.115,.32), vec3(.036,.052,.14), h);
         float glow = exp(-3.75*length(uvSky-vec2(.84,.77)));
-        gl_FragColor = vec4(mix(blue,space,night)+vec3(.35,.135,.081)*glow,1.);
+        // Broad horizon veils keep Studio airy and give Orbital a cinematic
+        // magenta falloff without a texture or extra render pass.
+        float horizon=uvSky.y-.28;
+        float horizonGlow = exp(-18.*horizon*horizon);
+        vec3 studioAtmosphere = vec3(.20,.30,.26) * horizonGlow;
+        vec3 orbitalAtmosphere = vec3(.26,.08,.19) * horizonGlow;
+        vec3 colour = mix(blue + studioAtmosphere,
+          space + orbitalAtmosphere + vec3(.35,.135,.081)*glow, night);
+        // One subpixel-safe pinprick per occupied cell replaces hundreds of
+        // cube meshes. Work in buffer pixels so portrait stars stay round.
+        if(night>.5){
+          vec2 cell=gl_FragCoord.xy/24.;
+          vec3 key=fract(floor(cell).xyx*vec3(.1031,.103,.0973));
+          key+=dot(key,key.yzx+33.33);
+          vec3 seed=fract((key.xxy+key.yzz)*key.zyx);
+          vec2 d=24.*(fract(cell)-.15-.7*seed.xy);
+          float star=1.-smoothstep(0.,.94+seed.z*seed.z,length(d));
+          colour+=star*vec3(.83,.87,1.)*smoothstep(.42,.94,seed.z);
+        }
+        gl_FragColor = vec4(colour,1.);
       }`,
   }));
   sky.frustumCulled = false;

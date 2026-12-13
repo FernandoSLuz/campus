@@ -1,11 +1,11 @@
 import { scenery } from "./play-kit.js";
 
 export function createExploreWorld({ theme, destinations }) {
-  const { p, orbital, box, tree, backdrop, landmark, finish } = scenery(theme);
+  const { p, orbital, box, deck, tree, backdrop, landmark, finish } = scenery(theme);
   const solids = [], anchors = [];
   const surfaces = [{ minX: -9, maxX: 9, minZ: -10, maxZ: 11, y: 0 }];
   backdrop(26, 0, -.55);
-  box(0, -.28, 0, 20, .56, 24, p.stone);
+  box(0, -.283, 0, 20, .56, 24, p.stone);
   // A broad, graphic arrival court gives the third-person view a readable
   // foreground: inset slabs, a threshold line and a small ceremonial totem.
   // These remain baked into scenery's two batches, so the richer silhouette
@@ -46,7 +46,6 @@ export function createExploreWorld({ theme, destinations }) {
     box(0, 6.34, 8.6, 15.4, .07, .07, p.white, null, true);
   }
   // Inlaid pedestrian spine. Each branch stops at the open side of a desk.
-  box(0, .004, 0, 4.2, .008, 23.96, p.light);
   for (let i = -5; i <= 5; i++) box(0, .01, i * 2, 19.98, .004, .028, p.rail);
   for (const side of [-1, 1]) {
     box(side * 2.1, .014, 0, .085, .01, 23.97, orbital ? p.mint : p.roof, null, orbital);
@@ -90,9 +89,18 @@ export function createExploreWorld({ theme, destinations }) {
     const side = i % 2 ? -1 : 1;
     const x = i === 0 ? 1.85 : i === 9 ? 0 : side * 4.28;
     const z = i === 0 ? 6.9 : i === 9 ? -9.35 : 3.84 - Math.floor((i - 1) / 2) * 4.1;
+    // A quiet contact plate anchors each stop to the floor.  It is scenery
+    // only (no solid), so the existing walkable route and collision envelope
+    // remain unchanged while furniture no longer appears to float.
+    box(x, .012, z, i === 0 ? 2.42 : 2.28, .018, i === 0 ? 1.18 : .88,
+      orbital ? p.dark : p.shade);
     if (i && i < 9) {
       box(side * 3.28, .02, z + 1.45, 2.3, .01, .14, p.rail);
       box(x, .021, z + 1.45, .42, .013, .33, p.gold);
+      // The offset pair reads as a short approach marker from either side of
+      // the spine, giving the player a visual target without HUD-only arrows.
+      box(x - side * .54, .026, z + 1.09, .11, .012, .36, orbital ? p.mint : p.gold, null, true);
+      box(x + side * .54, .026, z + 1.09, .11, .012, .36, orbital ? p.mint : p.gold, null, true);
     }
     landmark(place.kind, x, 0, z);
     if (i === 0) {
@@ -121,6 +129,8 @@ export function createExploreWorld({ theme, destinations }) {
     anchors.push({ id: place.id, x: i ? x - .64 : 1.38, y: 0, z: z + 1.8, yaw: .25,
       labelX: x, labelY: 2.47, labelZ: z });
   }
+  deck(0, 0, 0, 20, 24, p.stone, anchors);
+  deck(0, .008, 0, 4.2, 23.96, p.light, anchors);
   // Keep the follow camera inside the colonnade even at the edge of the plaza.
   const cameraWalls = [-1, 1].map((side) => ({
     minX: 9 * side - .12, maxX: 9 * side + .12, minZ: -16, maxZ: 17, minY: 0, maxY: 7,

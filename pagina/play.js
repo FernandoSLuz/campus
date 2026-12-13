@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { createSteam } from "./steam.js";
-import { motionDensity, nomeDoRenderizador, perfilDeDesenho } from "./perfil.js";
+import { movementBudget, nomeDoRenderizador, perfilDeDesenho, watchViewport } from "./perfil.js";
 import { createAvatar } from "./play-avatar.js";
 import { controls } from "./play-controls.js";
 import { createHUD } from "./play-hud.js";
@@ -35,8 +35,16 @@ export function createGame(canvas, host, { theme, mode, build }) {
   sun.position.set(6, 10, 4);
   scene.add(new THREE.HemisphereLight(0xffffff, orbital ? 0x8e91de : 0xf2d8c7, 2.07), sun);
   const avatar = createAvatar({ theme });
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(.43, 16),
-    new THREE.MeshBasicMaterial({ transparent: true, opacity: .22, color: 0x1d1733, depthWrite: false }));
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.08), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    vertexShader: `varying vec2 contact;
+      void main(){contact=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader: `varying vec2 contact;
+      void main(){
+        float r=dot(contact,contact);
+        gl_FragColor=vec4(.08,.08,.16,.4*exp(-4.*r)*(1.-smoothstep(.7,1.,r)));
+      }`,
+  }));
   shadow.rotation.x = -Math.PI / 2;
   const steam = createSteam(9);
   scene.add(avatar.root, shadow, steam.mesh);
@@ -51,8 +59,10 @@ export function createGame(canvas, host, { theme, mode, build }) {
   const input = controls(canvas, hud, { platform, wake, look, interact, change, home, blocked, signal });
   hud.setView(first, side);
 
+  let offscreen = false;
+  const budget = movementBudget(profile.software);
   function blocked() {
-    return disposed || suspended || covered || document.hidden || !!document.querySelector("dialog[open]") ||
+    return disposed || suspended || covered || offscreen || document.hidden || !!document.querySelector("dialog[open]") ||
       (document.getElementById("ajustes").hasAttribute("popover") && document.getElementById("ajustes").matches(":popover-open"));
   }
   function wake() {
@@ -74,12 +84,11 @@ export function createGame(canvas, host, { theme, mode, build }) {
     height = canvas.clientHeight;
     if (!width || !height) return;
     nativeRatio = light ? 1 : Math.min(1.5, devicePixelRatio);
-    renderer.setPixelRatio(nativeRatio);
-    renderer.setSize(width, height, false);
+    renderer.setDrawingBufferSize(width, height, nativeRatio);
     perspective.aspect = width / height;
-    perspective.fov = platform ? 43 : width < height ? 70 : 55;
+    perspective.fov = platform ? clamp(43 / perspective.aspect, 43, 59) : width < height ? 70 : 55;
     perspective.updateProjectionMatrix();
-    const half = clamp(8.5 / perspective.aspect, 3.85, 7);
+    const half = clamp(8.5 / perspective.aspect, 3.85, 9.2);
     flat.top = half;
     flat.bottom = -half;
     flat.right = half * perspective.aspect;
@@ -89,6 +98,11 @@ export function createGame(canvas, host, { theme, mode, build }) {
   }
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
+  const unwatch = watchViewport(canvas, (hidden) => {
+    offscreen = hidden;
+    if (hidden) pause();
+    else wake();
+  });
   resize();
   document.addEventListener("visibilitychange", () => document.hidden ? pause() : wake(), { signal });
   document.getElementById("ajustes").addEventListener("toggle", () => blocked() ? pause() : wake(), { signal });
@@ -241,9 +255,10 @@ export function createGame(canvas, host, { theme, mode, build }) {
     const { x, y, z, yaw } = player;
     avatar.root.visible = !first;
     if (platform) {
-      const center = x + clamp(width / height * 1.6, 1.15, 3.1);
+      const center = x + clamp(width / height * 1.6, Math.min(2.25, 3.6 * width / height), 3.1);
       const level = layout.anchors[checkpoint].y * .55 + 1.25;
-      camera.position.set(center, level + (side ? 1.9 : 7.2), z + (side ? 13 : 9.5));
+      const pullback = clamp(height / width, 1, 1.18);
+      camera.position.set(center, level + (side ? 1.9 : 7.2 * pullback), z + (side ? 13 : 9.5 * pullback));
       camera.lookAt(center, level, z);
     } else if (first) {
       camera.position.set(x, y + 1.54, z);
@@ -275,7 +290,7 @@ export function createGame(canvas, host, { theme, mode, build }) {
       const camera = cameraForPlayer();
       camera.updateMatrixWorld();
       const animated = steam.fullFrame(ambient === "vivo" && !host.relogioManual, camera, now);
-      const ratio = moving ? motionDensity(width, height, nativeRatio, { software: profile.software, light }) : nativeRatio;
+      const ratio = budget(width, height, nativeRatio, light, moving, lastTime && now - lastTime);
       if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
       renderer.render(scene, camera);
       draws++;
@@ -311,6 +326,7 @@ export function createGame(canvas, host, { theme, mode, build }) {
       pause();
       abort.abort();
       observer.disconnect();
+      unwatch();
       hud.dispose();
       release(avatar.root);
       release(shadow);

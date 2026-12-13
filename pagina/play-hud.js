@@ -128,14 +128,17 @@ export function createHUD(canvas, { platform, go, cover }) {
       const visible = new Set();
       for (const { i, x, y } of points) {
         if (placed.length >= (width < 600 ? 2 : 5)) break;
-        if (y < 43 || y > height - 84 || (y < 100 && x < 295)) continue;
+        if (y < 43 || y > height - 114 || (y < 100 && (x < 295 || x + size / 2 > width - 60))) continue;
         if (x < size / 2 + 6 || x > width - size / 2 - 6) continue;
         if (placed.some((a) => Math.abs(a.x - x) < size + 6 && Math.abs(a.y - y) < 40)) continue;
         signs[i].style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%,-100%)`;
         visible.add(i);
         placed.push({ x, y });
       }
-      signs.forEach((sign, i) => { sign.hidden = !visible.has(i); });
+      signs.forEach((sign, i) => {
+        const hidden = !visible.has(i);
+        if (sign.hidden !== hidden) sign.hidden = hidden;
+      });
     },
     dispose() {
       document.body.classList.remove("playing");

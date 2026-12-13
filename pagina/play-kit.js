@@ -26,6 +26,27 @@ export function scenery(theme) {
     for (let i = 0; i < rgb.length; i += 3) colour.toArray(rgb, i);
     g.setAttribute("color", new THREE.BufferAttribute(rgb, 3));
     batches[Number(lit)].push(g);
+    return g;
+  }
+  // Bake ambient occlusion into a shallow floor grid. The lamps and
+  // shadow pools travel with the geometry and need no shadow-map pass.
+  function deck(x, y, z, width, depth, color, stops) {
+    const floor = new THREE.PlaneGeometry(width, depth, Math.ceil(width * 2), Math.ceil(depth * 2));
+    const g = part(floor, color, x, y, z, 1, 1, 1, [-Math.PI / 2, 0, 0]);
+    const { position, color: colors } = g.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const px = position.getX(i), pz = position.getZ(i);
+      const u = 2 * (px - x) / width, v = 2 * (pz - z) / depth;
+      const edge = Math.max(u * u, v * v);
+      let light = 1 - .24 * edge * edge;
+      for (const stop of stops) {
+        const dx = px - stop.labelX + .19, dz = pz - stop.labelZ - .13;
+        const radius = dx * dx * .68 + dz * dz * 1.7;
+        if (radius < 6) light *= 1 - .62 * Math.exp(-radius);
+      }
+      const spill = orbital ? Math.pow(Math.abs(u), 6) * .1 : 0;
+      colors.setXYZ(i, colors.getX(i) * light, colors.getY(i) * light + spill, colors.getZ(i) * light + spill);
+    }
   }
   function box(x, y, z, w, h, d, c, rot, lit) { part(cube, c, x, y, z, w, h, d, rot, lit); }
   function ball(x, y, z, w, h, d, c) { part(rock, c, x, y, z, w, h, d); }
@@ -136,5 +157,5 @@ export function scenery(theme) {
       pillar(x + .75, y + 1.16, z, .135, .3, p.gold);
     }
   }
-  return { p, orbital, part, box, pillar, ring, ball, tree, backdrop, landmark, finish };
+  return { p, orbital, part, box, deck, pillar, ring, ball, tree, backdrop, landmark, finish };
 }
