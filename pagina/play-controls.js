@@ -1,8 +1,8 @@
 // Movement is local to the scene. Never steal input from the text list,
 // a settings control, a search field or a screen opened over the game.
-export function controls(canvas, hud, { platform, wake, look, interact, change, home, blocked, signal }) {
+export function controls(canvas, hud, { platform, flight = false, wake, look, interact, change, home, blocked, signal }) {
   const held = new Set();
-  let drag, stickId, x = 0, z = 0, jump = false;
+  let drag, stickId, brakeId, x = 0, z = 0, jump = false;
   const on = (target, type, listener) => target.addEventListener(type, listener, { signal });
   const keys = new Set(["KeyW", "KeyS", "KeyA", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
     "ShiftLeft", "ShiftRight", "KeyV", "KeyR", "Enter", ...(platform ? ["Space"] : ["KeyQ", "KeyE"])]);
@@ -16,6 +16,7 @@ export function controls(canvas, hud, { platform, wake, look, interact, change, 
     held.clear();
     drag = null;
     jump = false;
+    brakeId = null;
     rest();
   }
   function requestJump() { jump = true; wake(); }
@@ -30,7 +31,9 @@ export function controls(canvas, hud, { platform, wake, look, interact, change, 
       case "KeyR": return home();
       case "KeyV": return change();
       case "Enter": return interact();
-      case "Space": return requestJump();
+      case "Space":
+        if (flight) held.add(event.code);
+        return requestJump();
     }
     held.add(event.code);
     wake();
@@ -51,7 +54,7 @@ export function controls(canvas, hud, { platform, wake, look, interact, change, 
     drag.x = e.clientX;
     drag.y = e.clientY;
   });
-  on(canvas, "lostpointercapture", () => { drag = null; });
+  on(canvas, "lostpointercapture", (e) => { if (e.pointerId === drag?.id) drag = null; });
   const stick = hud.stick;
   function steer(e) {
     if (stickId !== e.pointerId) return;
@@ -66,7 +69,7 @@ export function controls(canvas, hud, { platform, wake, look, interact, change, 
     wake();
   }
   on(stick, "pointerdown", (e) => {
-    if (stickId != null || blocked()) return;
+    if (stickId != null || e.button !== 0 || blocked()) return;
     e.preventDefault();
     focus();
     stickId = e.pointerId;
@@ -75,12 +78,17 @@ export function controls(canvas, hud, { platform, wake, look, interact, change, 
   });
   on(stick, "pointermove", steer);
   for (const type of ["lostpointercapture", "pointerup", "pointercancel"]) {
-    on(stick, type, (e) => { if (stickId === e.pointerId) rest(); });
+    on(stick, type, (e) => { if (stickId === e.pointerId) { rest(); wake(); } });
+    on(hud.jump, type, (e) => { if (brakeId === e.pointerId) { brakeId = null; wake(); } });
   }
   on(hud.jump, "pointerdown", (e) => {
-    if (blocked()) return;
+    if (blocked() || e.button !== 0 || brakeId != null) return;
     e.preventDefault();
     focus();
+    if (flight) {
+      brakeId = e.pointerId;
+      hud.jump.setPointerCapture(brakeId);
+    }
     requestJump();
   });
   on(hud.jump, "click", (e) => { if (!e.detail) { focus(); requestJump(); } });
@@ -96,7 +104,7 @@ export function controls(canvas, hud, { platform, wake, look, interact, change, 
         z: z + key("KeyS", "ArrowDown") - key("KeyW", "ArrowUp"),
         turn: key("KeyE") - key("KeyQ"),
         run: !!key("ShiftLeft", "ShiftRight") || Math.hypot(x, z) > .88,
-        jump,
+        jump: jump || (flight && (held.has("Space") || brakeId != null)),
       };
       jump = false;
       return input;

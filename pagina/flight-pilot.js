@@ -42,11 +42,15 @@ export function flightBounds(planets) {
 }
 
 export function advance(pilot, input, seconds, nodes, bounds) {
+  if (input.jump) {
+    // Braking overrides a held stick or key. Its release wakes the pilot.
+    pilot.vx = pilot.vz = pilot.bank = 0;
+    return false;
+  }
   const length = Math.hypot(input.x, input.z);
   const k = (input.run ? 19 : 9) / Math.max(1, length);
   const steps = Math.ceil(seconds * 90) || 1;
   const dt = seconds / steps;
-  if (input.jump) pilot.vx = pilot.vz = 0;
   for (let i = 0; i < steps; i++) {
     const thrust = 1 - Math.exp(-(length ? 8 : 5.8) * dt);
     pilot.vx += (input.x * k - pilot.vx) * thrust;

@@ -113,6 +113,13 @@ try {
   await key("ArrowRight", "ArrowRight", 39, "rawKeyDown");
   await wait(`${game}.pilot.vx > 10`);
   const boosted = (await metrics()).pilot;
+  await key("Space", " ", 32, "rawKeyDown");
+  await wait(`${game}.pilot.vx === 0 && ${game}.pilot.vz === 0`);
+  const held = (await metrics()).pilot;
+  await read(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))));
+  assert.deepEqual((await metrics()).pilot, held, "Brake overrides a held movement key and boost");
+  await key("Space", " ", 32, "keyUp");
+  await wait(`${game}.pilot.vx > .1`);
   await key("ArrowRight", "ArrowRight", 39, "keyUp");
   await key("ShiftLeft", "Shift", 16, "keyUp");
   assert.ok(boosted.vx > 9, "Shift changes flight speed");
@@ -207,6 +214,14 @@ try {
   await nav.enviar("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...stick, id: 1 }] });
   await nav.enviar("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: stick.x + 30, y: stick.y, id: 1 }] });
   await wait(`${game}.pilot.x !== ${beforeTouch.x} || ${game}.pilot.z !== ${beforeTouch.z}`);
+  const brake = await point("#play-jump");
+  const thumb = { x: stick.x + 30, y: stick.y, id: 1 };
+  await nav.enviar("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [thumb, { ...brake, id: 2 }] });
+  await wait(`${game}.pilot.vx === 0 && ${game}.pilot.vz === 0`);
+  const stopped = (await metrics()).pilot;
+  await nav.enviar("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ ...thumb, x: thumb.x + 6 }, { ...brake, id: 2 }] });
+  await read(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))));
+  assert.deepEqual((await metrics()).pilot, stopped, "A second finger holds the brake while steering");
   await nav.enviar("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   console.log("Flight passed metrics, keyboard movement/boost/brake, overview, star chart, directory travel, explicit action and mobile touch.");
 } catch (error) {

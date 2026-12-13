@@ -31,6 +31,16 @@ const host = {
   openArchive() {},
 };
 
+test("braking takes priority over a held boost, without drift or turning", () => {
+  const pilot = { ...approach(null, []), vx: 19, vz: 5, bank: .7 };
+  const hold = { x: 1, z: 1, jump: true, run: true };
+  const bounds = flightBounds([]);
+  for (let i = 0; i < 30; i++) assert.equal(advance(pilot, hold, 1 / 30, [], bounds), false);
+  assert.deepEqual(pilot, approach(null, []));
+  assert.ok(advance(pilot, { ...hold, jump: false }, 1 / 30, [], bounds));
+  assert.ok(pilot.vx > 0 && pilot.vz > 0);
+});
+
 test("atlas maps environments, unavailable capabilities, requests and project archives", () => {
   const atlas = buildAtlas(world, host);
   assert.deepEqual(atlas.planets.map((p) => [p.environment, p.offline, p.caption]), [

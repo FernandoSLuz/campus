@@ -28,7 +28,7 @@ export function start(canvas, host, { theme }) {
   let system, worlds, systemKey, worldsKey, points = [], nodes = [];
   let timer, frame = 0, last = 0, draws = 0, width, height, overview = false;
   const hud = flightHUD(canvas, { go, cover });
-  const input = controls(canvas, hud, { platform: true, interact, wake, change, home: () => chart(), blocked, signal });
+  const input = controls(canvas, hud, { platform: true, flight: true, interact, wake, change, home: () => chart(), blocked, signal });
   hud.setView(false);
 
   let offscreen = false;
