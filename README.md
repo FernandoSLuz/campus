@@ -15,10 +15,11 @@ npm ci --ignore-scripts
 npm run demo
 ```
 
-Open [localhost](http://127.0.0.1:4317/) and try these three actions.
+Open [localhost](http://127.0.0.1:4317/) and try these actions.
 
 | Action | What to look for |
 | --- | --- |
+| Press **/** or tap the magnifying glass | Find a thread, request, project, environment, provider or archive. Use the arrows and **Enter** or tap a result. |
 | Pick a waiting agent | Read the request in **Screen**. A connected session can open the original T3 thread. |
 | Press **U** and choose **Running now** | See work by provider. Choose **Show rack** to follow a task to the server room. |
 | Choose **Map** | Pick a building or a bridge. Switch between Studio and Orbital in **Style**. |
@@ -73,7 +74,9 @@ Run `npm start -- --help` for the full list. Pass options after npm’s `--` sep
 
 ## Exploring the campus
 
-Choose **Gameplay** in the header or open **View**. **Isometric** shows the map. **Explore** lets you walk, run and switch between first and third person. **Platform** gives you a side view or a route with depth. Both character modes start at a fast-travel station. **Flight** puts you at the controls of a ship. Visit an environment planet, browse its project moons or use the star chart to jump to a chat, provider or archive. See the [gameplay plan, controls and playable links](docs/gameplay.md).
+Choose **Gameplay** in the header or open **View**. **Isometric** shows the map. **Explore** lets you walk, run and switch between first and third person. **Platform** gives you a side view or a route with depth. Both character modes start at a fast-travel station. **Flight** puts you at the controls of a ship. Visit an environment planet, browse its project moons or use the star chart to jump to a chat, provider or archive. See the [gameplay guide, controls and playable links](docs/gameplay.md).
+
+**Find** works in every mode, including the text view. Combine part of a name with a project or environment to distinguish similar results. Pick **Requests** to see who needs you. In Explore, Platform and Flight, use the action at your destination to open its screen. Switching modes can carry the selected stop with you in the same tab. A normal reload starts fresh.
 
 Use **Style** to switch between the two built-in scenes. **Providers** lists the instances reported by T3 with their environment names. Pick a model and choose **Show rack** to focus it, even on a machine without projects. Each floor fits six provider bays with three racks per bay. Selecting a room or a model brings its rack into view. The catalog shows whether each instance accepts subagent tasks when T3 reports this. If the initial list is shortened, Campus also searches for GPT models and indicates how many models remain omitted.
 
@@ -106,6 +109,7 @@ To share a particular view, append `?pack=orbital&motion=events&light=1` to the 
 Select **Data centers** near the top of the sidebar for all environments. Tap the **Data centers** sign on a floor to filter by that building. It opens **Running now** if there is activity but no reported quota. Tap a provider sign, rack or battery to inspect a specific provider. The sidebar summarizes the providers closest to a limit and separates independent groups within a provider. The full panel also works without WebGL. Bookmark `/?view=usage` for limits or `/?view=running` for activity.
 
 - **Usage limits** ranks each provider by its highest percentage used within the selected environment and period. The colored part of each bar shows how much is left. When one of several independent limits runs out, the panel shows how many limits were reached. Each row shows the percentage left, the percentage used and the next reset in your local time when reported. Accounts and limits stay separate. One empty pool can coexist with other available pools.
+- **Find** previews up to three current limits per provider. A named weekly limit can run out before the shared weekly allowance. The action at the station shows the tightest balance. A reading from another machine includes its source.
 - **Model groups** get separate rows. The battery shows the tightest current limit for each of up to four groups. Select a rack to see related limits side by side. Open its panel for the full list and reset credits. Credit counts stay separate from percentages. A custom T3 name appears alongside the connector that reports the limits.
 - The ranking uses the original fractions. Labels show up to two decimal places. A positive amount too small to display as a number appears as `<0.01%`. Expired limits leave the ranking at the reported reset time, even between minutes.
 - **Running now** counts working threads and subagents by provider and model. Select a room to visit it or **Show rack** to see the model. These counts describe current activity. They do not measure tokens, cost or quota consumption. If a provider cannot be identified, its tasks remain accessible by room and environment outside the ranking.

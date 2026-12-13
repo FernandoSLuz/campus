@@ -16,6 +16,7 @@ Start with the diff, including workflow, lockfile and test changes. Code from a 
 | --- | --- |
 | Fix | The reproducer fails on the old revision and passes on the proposed revision. The test exercises the cause. |
 | Provider or adapter | The read stays opt-in where required. A missing, stale or offline source stays distinct from zero. Compare simultaneous accounts without leaking one account’s rate to another. |
+| Destinations or tool actions | Change modes with a selected stop. Reorder or remove the selection during a live update. Check the global and project archives, pending requests and a provider without a project. Verify that travel alone cannot send a response or approve a request. |
 | Layout or motion | Use both styles, a narrow viewport, mouse and touch controls, keyboard navigation and reduced motion. Check the corresponding text in the sidebar. |
 | Pack, dependency or distribution | Inspect the source, license, lockfile, notices and package contents. Confirm the static site contains only fictional data. |
 

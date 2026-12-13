@@ -1,4 +1,4 @@
-# Gameplay plan
+# Gameplay guide
 
 ## One workspace, four ways to move
 
@@ -11,17 +11,23 @@ Open **Gameplay** in the header or in **View** on a smaller screen. Choose the l
 | Platform | Run and jump between work areas, return to the last checkpoint after a fall and switch between a side view and a route with depth. | [Side view](http://127.0.0.1:4317/?mode=platform&pack=studio&dimension=2d) | [Depth route](http://127.0.0.1:4317/?mode=platform&pack=orbital&dimension=3d) |
 | Flight | Pilot a ship, steer around planets and moons or jump directly to a destination. | [Amber skies](http://127.0.0.1:4317/?mode=flight&pack=studio) | [Blue orbit](http://127.0.0.1:4317/?mode=flight&pack=orbital) |
 
-### 1. Preserve the overview
+### Find a destination
 
-Keep the existing renderer, camera, custom packs, live updates and text navigation as the default. Load one renderer at a time. A mode or style change reloads the view. Camera and dimension switches happen inside the current mode. Keep movement independent of ambient motion preferences.
+Press **/** or tap the magnifying glass. Search for one or more words in a name, project, environment or status. You can omit accents. Choose a type to narrow the list. **Threads** includes pending requests. **Providers** includes the all-environment usage panel. You can visit an empty project, a machine with just providers, or a project archive even if it has no active chats.
 
-### 2. Give each place a purpose
+Press **Enter** to choose the first result, or use the arrow keys to focus another. **More destinations** loads the next 36 and focuses the first new one. **Escape** closes the dialog. The list refreshes with the workspace and returns focus to search if the focused result disappears. With graphics disabled, Find still opens screens, usage and archives in the text view.
+
+Each mode loads one renderer. When you switch modes or styles, Campus passes the selected thread, provider, project, environment or project archive to the next view using a one-use key in the tab’s session storage. It leaves names, messages, search text and source links out of the key. It expires after 30 seconds. If storage is blocked, the source changes or the stop disappears, the new view opens normally. Camera and dimension switches stay in the current scene.
+
+### Use a kiosk or beacon
 
 Start beside the campus transit kiosk or the station transport beacon. Interact to search for a destination by name, project or environment. Fast travel puts the player at a physical stop. Arriving never opens a chat, follows a link or approves a request. Use the nearby action separately. Return to the transit point from anywhere. Keep the text list, next request, archived chats and data centers available even if a jump proves difficult or graphics are unavailable.
 
 Each view has its own scale. Isometric uses miniature buildings and cutaway rooms. Explore puts a transit map or an illuminated gate at eye level. Platform highlights the lip of each jump with hanging greenery in Studio and bright docking strips in Orbital. Flight uses a dark instrument panel and a swept-wing ship. Studio has coral paint and amber skies. Orbital uses blue trim and cyan engines.
 
-### 3. Read the sky
+The Orbital station’s horizon uses a ringed planet with cloud bands and shadows. Its star field uses points. The character modes keep their travel controls and signs separate from the scene, so they stay sharp when the renderer reduces resolution during movement.
+
+### Read the sky
 
 Use **Overview** to pick a planet or **Star chart** to search the whole workspace. Selecting a destination moves the ship into position. Use **Enter** or the action below the ship to interact. While flying freely, approach an object until its action appears. Use the star chart if a label is hidden by another object.
 
@@ -39,7 +45,7 @@ The pilot camera uses perspective. **Overview** uses a flat projection to keep d
 
 On narrow screens the ship, controls and pending requests take priority over extra labels. A diamond points to the object a label activates. **Star chart** still lists every destination.
 
-### 4. Separate movement from the tool
+### How the views share the workspace
 
 - **Source** — Existing adapters publish a neutral world. Only the connected tool supplies validated links, permissions and data. The demo uses fictional records.
 - **Tool bridge** — Translate the available capabilities into a directory of places with stable IDs, labels, status, location and an action. A provider can expose usage without a chat. An archived chat belongs in the archive. An unavailable source cannot invent actions or readings.
@@ -47,7 +53,7 @@ On narrow screens the ship, controls and pending requests take priority over ext
 - **Style** — Studio supplies an employee and a campus. Orbital supplies an astronaut and a station. Custom isometric packs keep their existing contract. The character modes and Flight use the two built-in worlds.
 - **Host** — Own the event stream, read-only panels, navigation, keyboard focus and text alternative. Recheck a destination against the latest directory before using it. Another tool can implement a different set of places and handlers without changing locomotion.
 
-### 5. Validate before delivery
+### Test a new view
 
 Exercise both styles, both cameras, both platform dimensions and keyboard and touch input. Check collisions, falls, long labels, empty and busy directories, linked providers, missing actions, live changes during travel, modal focus, suspended graphics and reduced motion. Build the static demo and run the existing isometric regression checks. Keep all public test data fictional.
 
@@ -57,12 +63,13 @@ Run `npm run prova:mobile` for the 320 × 568, 390 × 844 and 844 × 390 touch c
 
 | Action | Keyboard and mouse | Touch |
 | --- | --- | --- |
+| Find in any view | / | Magnifying glass |
 | Move | WASD or arrows | Drag the thumbstick |
 | Run | Hold Shift while moving | Push the stick to its edge |
 | Look around in Explore | Drag the scene or turn with Q and E | Drag the scene |
 | Jump in Platform | Space | Jump |
 | Boost in Flight | Shift | Push the stick to its edge |
-| Brake in Flight | Space | Brake |
+| Brake in Flight | Hold Space, even while boosting | Hold Brake, even while steering |
 | See all planets in Flight | V | Overview |
 | Search in Flight | R | Star chart |
 | Interact at a stop | Enter or the nearby action | Tap the nearby action |
@@ -76,7 +83,7 @@ Focus the scene for movement shortcuts. Use Tab to leave it. Escape closes a dia
 
 ## Implementing a new tool
 
-Use [the host bridge](../pagina/play-host.js) and [the directory](../pagina/play-directory.js) as the T3 example. Keep the neutral world and host actions together at this boundary. The [player](../pagina/play.js) accepts a directory with two maps, `floors` and `places`. Each stop has an opaque `id`, a landmark `kind`, a `label`, a `caption`, a searchable `path`, a `status` and the text and handler for its action. Optional `floor` and `environment` fields scope a stop. An optional `arrive` callback synchronizes the host selection. It must only navigate. `activate` runs when the player explicitly interacts.
+Use [the host bridge](../pagina/play-host.js) and [the directory](../pagina/play-directory.js) as the T3 example. Keep the neutral world and host actions together at this boundary. The [player](../pagina/play.js) takes two maps, `floors` and `places`. The optional `destinations` map adds searchable locations, including environments, empty projects and scoped archives. Without it, the player searches `places`. The host provides the [shared travel dialog](../pagina/travel.js). Each stop has an opaque `id`, a landmark `kind`, a `label`, a `caption`, a searchable `path`, a `status` and the text and handler for its action. Optional `floor` and `environment` fields scope a stop. An optional `arrive` callback synchronizes the host selection. It must only navigate. `activate` runs when the player explicitly interacts.
 
 For example, a tool with a read-only notebook could supply a single desk and no usage or archive stops.
 
@@ -93,4 +100,4 @@ The [route builder](../pagina/play-route.js) reserves transit and places up to n
 
 ### Reproduce the checks
 
-Run `npm run check` followed by `npm run test:browser` with Chromium installed. `npm run prova:gameplay` exercises Explore and Platform. `npm run prova:flight` covers piloting, the star chart, docking, mode-specific actions and live changes. The tests exercise fictional data and simulate touch. A physical phone is still useful for checking feel, reach and sustained frame rate.
+Run `npm run check` followed by `npm run test:browser` with Chromium installed. `npm run prova:gameplay` exercises Explore and Platform. `npm run prova:flight` covers piloting, the star chart, docking, mode-specific actions and live changes. `npm run prova:destinations` follows a selection across all modes and checks archive scope, live changes, keyboard focus, small-screen limits and text fallback. `npm run prova:leitura` checks zoom and enlarged text. The tests exercise fictional data and simulate touch. A physical phone is still useful for checking feel, reach and sustained frame rate.

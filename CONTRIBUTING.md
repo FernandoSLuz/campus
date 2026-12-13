@@ -20,7 +20,9 @@ Open [the demo](http://127.0.0.1:4317/). Try **Style** to compare Studio and Orb
 | --- | --- | --- |
 | Provider readings or thread state | `adaptadores/` and `nucleo/` | `npm test` and `npm run prova:uso` |
 | Links, archived chats or keyboard controls | `pagina/` | `npm run prova:navigation` and `npm run prova:teclado` |
-| Camera, signs or mobile layout | `pagina/` and `pacotes/base/` | `npm run prova:zoom` and `npm run prova:leitura` |
+| Search, travel or switching modes | `pagina/play-directory.js`, `pagina/travel.js` and `pagina/waypoint.js` | `npm run prova:destinations` |
+| Movement, landmarks or flight | [Gameplay guide](docs/gameplay.md) | `npm run prova:gameplay`, `npm run prova:flight` and `npm run prova:mobile` |
+| Camera, signs or mobile layout | `pagina/` and `pacotes/base/` | `npm run prova:zoom`, `npm run prova:leitura` and `npm run prova:sinalizacao` |
 | Rack effects or characters | `pagina/steam.js` and `pacotes/` | `npm run prova:steam` and `npm run prova:recorte` |
 | A content pack | [Pack guide](docs/packs.md) | `npm run prova:app -- real --pack ./my-pack` |
 | Site or package contents | `scripts/`, `bin/` and `package.json` | `npm run prova:site` and `npm run prova:instalar` (see `provas/instalar/README.md` in the checkout) |
@@ -42,7 +44,7 @@ npm run check
 git diff --check
 ```
 
-For changes visible in the app, also run `npm run test:browser`. It runs the startup, navigation, zoom, steam and static site checks in sequence. Set `CHROMIUM` to your Chromium or Chrome executable if needed. Use one headless browser at a time for performance checks. See `provas/visual/README.md` in the checkout for visual checks.
+For changes visible in the app, also run `npm run test:browser`. It checks startup, navigation, zoom, rack activity, all four modes, travel, enlarged text, provider signs, touch controls and the static demo in sequence. Set `CHROMIUM` to your Chromium or Chrome executable if needed. Use one headless browser at a time for performance checks. See `provas/visual/README.md` in the checkout for visual checks.
 
 Review `git diff --cached` before committing. Keep secrets, local paths, session files, generated builds and real screenshots out of the entire branch history. Read `testes/gravacoes/README.md` in the checkout before adding test data. Include source and license details for new assets or dependencies.
 
