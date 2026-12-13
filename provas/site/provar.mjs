@@ -32,11 +32,11 @@ async function checkSettings(nav, mobile) {
   const fits = await nav.avaliar(`(() => {
     const panel = document.getElementById("ajustes");
     if (panel.scrollWidth > panel.clientWidth + 1) return false;
-    return ["demo-world", "estilo-pacote"].every(id => {
+    return ["demo-world", "estilo-pacote", "gameplay"].every(id => {
       const field = document.getElementById(id);
       const rect = field.getBoundingClientRect();
       return rect.left >= 0 && rect.right <= innerWidth + 1 && rect.height >= 40 &&
-        field.labels.length === 1 && field.labels[0].textContent.includes(id === "demo-world" ? "World" : "Style");
+        field.labels.length === 1 && field.labels[0].textContent.includes(({ "demo-world": "World", "estilo-pacote": "Style", gameplay: "Gameplay" })[id]);
     });
   })()`);
   if (!fits) throw new Error("View settings are clipped or missing labels");
@@ -218,6 +218,25 @@ try {
         await checkSwitches(nav);
       }
       console.log(`ok static demo (${caso.nome}): ${r.chamadas} draw calls, ${r.triangulos} triangles, ${r.salasLista} listed rooms${caso.abrirTela ? ", Screen opened" : ""}`);
+    } finally {
+      await nav.fechar();
+    }
+  }
+  for (const [mode, theme] of [["explore", "studio"], ["platform", "orbital"]]) {
+    const nav = await abrirNavegador({ url: `${baseUrl}?mode=${mode}&pack=${theme}&shape=campus&motion=off`, largura: 1280, altura: 720 });
+    try {
+      await nav.esperarPor(`window.campus?.cena?.medidas().mode === "${mode}" && campus.cena.medidas().draws > 0`, 15000);
+      await nav.avaliar('document.getElementById("play-action").click()');
+      await nav.esperarPor('document.querySelector("#travel[open] [data-stop]")');
+      const count = await nav.avaliar(`(() => {
+        const before = document.querySelectorAll("[data-stop]").length;
+        const more = document.getElementById("travel-more");
+        if (more.hidden) return 0;
+        more.click();
+        return document.querySelectorAll("[data-stop]").length - before;
+      })()`);
+      if (count <= 0) throw new Error("Large static world lost its other destinations");
+      console.log(`ok static ${mode} in ${theme} with paged travel`);
     } finally {
       await nav.fechar();
     }

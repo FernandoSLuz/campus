@@ -18,7 +18,7 @@ async function loadAsset(read) {
 }
 
 /** Lê /pacote.json, importa a entrada e confere os ganchos. Devolve o pacote normalizado. */
-export async function carregarPacote() {
+async function readPack(mode) {
   let estado;
   try {
     const pedido = new URLSearchParams(globalThis.location?.search).get("pack");
@@ -34,14 +34,14 @@ export async function carregarPacote() {
   if (!estado?.ok) throw new Error(estado?.erro ?? "the content pack could not be read");
   const conferido = conferirManifesto(estado.manifesto);
   if (!conferido.ok) throw new Error(conferido.erro);
-  const { name, entry } = conferido.manifesto;
+  const { name } = conferido.manifesto;
   if (globalThis.document) {
     globalThis.document.documentElement.dataset.pacote = name;
     const seletor = globalThis.document.querySelector("#estilo-pacote");
     const rotulo = globalThis.document.querySelector("#escolha-pacote");
     const opcoes = Array.isArray(estado.alternativas) ? estado.alternativas.filter((m) => typeof m?.name === "string") : [];
     if (seletor && rotulo && opcoes.length > 1) {
-      seletor.replaceChildren(...opcoes.map((m) => new Option(builtInStyle(m.name)?.label ?? m.name, m.name, false, m.name === name)));
+      seletor.replaceChildren(...opcoes.filter((m) => mode === "isometric" || playable(m.name)).map((m) => new Option(builtInStyle(m.name)?.label ?? m.name, m.name, false, m.name === name)));
       rotulo.hidden = false;
       seletor.addEventListener("change", () => {
         const url = new URL(globalThis.location.href);
@@ -50,6 +50,16 @@ export async function carregarPacote() {
       }, { once: true });
     }
   }
+  return { estado, manifesto: conferido.manifesto };
+}
+
+function playable(name) {
+  return ["studio", "orbital"].includes(builtInStyle(name)?.slug);
+}
+
+export async function carregarPacote() {
+  const { estado, manifesto } = await readPack("isometric");
+  const { name, entry } = manifesto;
   const base = estado.base === `/pacotes/${name}/` && ["escritorio-facetado", "estacao-orbital"].includes(name) ? estado.base : "/pacote/";
   let modulo;
   try {
@@ -60,12 +70,25 @@ export async function carregarPacote() {
   }
   const erros = conferirGanchos(modulo, name);
   if (erros.length) throw new Error(erros.join("; "));
-  return normalizar(modulo, conferido.manifesto);
+  return normalizar(modulo, manifesto);
 }
 
 let cena = null;
 /** O módulo da cena com o pacote já entregue a ele (uma carga só por página). */
-export function cenaComPacote() {
+export function cenaComPacote(mode = "isometric") {
+  if (mode === "explore" || mode === "platform") {
+    cena ??= Promise.all([
+      readPack(mode),
+      loadAsset(() => import("./play-host.js")),
+      loadAsset(() => mode === "explore" ? import("./play-explore.js") : import("./play-platform.js")),
+    ]).then(([{ manifesto }, play, layout]) => {
+      if (!playable(manifesto.name)) throw new Error("Select Studio or Orbital to play, or return to Isometric for this pack.");
+      const theme = builtInStyle(manifesto.name).slug;
+      const build = layout.createExploreWorld ?? layout.createPlatformWorld;
+      return { criarCena: (canvas, host) => play.start(canvas, host, { theme, mode, build }) };
+    });
+    return cena;
+  }
   cena ??= Promise.all([carregarPacote(), loadAsset(() => import("./cena.js"))]).then(([pacote, modulo]) => {
     modulo.usarPacote(pacote);
     return modulo;

@@ -18,6 +18,21 @@ const estado = { mundo: null, atual: null, andar: null, cena: null, erroDaCena: 
 estado.nasceu = document.visibilityState;
 estado.ligouEm = null;
 const parametros = new URLSearchParams(location.search);
+const gameplay = el("gameplay");
+const mode = ["explore", "platform"].includes(parametros.get("mode")) ? parametros.get("mode") : "isometric";
+gameplay.value = mode;
+function switchMode(next) {
+  const url = new URL(location.href);
+  url.searchParams.set("mode", next);
+  url.searchParams.delete("view");
+  const style = document.documentElement.dataset.pacote;
+  if (next !== "isometric" && style && !["escritorio-facetado", "estacao-orbital"].includes(style)) {
+    url.searchParams.set("pack", "studio");
+  }
+  location.assign(url);
+}
+gameplay.addEventListener("change", () => switchMode(gameplay.value));
+window.addEventListener("pageshow", () => { gameplay.value = mode; });
 // `?relogio=manual` (filme): a cena não anda sozinha; quem a filma diz a hora em `estado.agoraManual` e desenha.
 estado.relogioManual = parametros.get("relogio") === "manual";
 estado.agoraManual = 0;
@@ -131,7 +146,7 @@ el("acao-local").addEventListener("click", () => {
 const ajustes = el("ajustes");
 if (ajustes && "showPopover" in ajustes && globalThis.matchMedia) {
   // The static demo also has a World picker. Keep location and navigation readable.
-  const width = el("demo-world") ? 89 : 76;
+  const width = el("demo-world") ? 99 : 87;
   const compacta = matchMedia(`(max-width: ${width}em), (max-height: 510px)`);
   function disporAjustes() {
     if (ajustes.matches(":popover-open")) ajustes.hidePopover();
@@ -201,7 +216,7 @@ function semLeitura(mundo) {
     const sessao = /sess[ãa]o|session/i.test(motivo);
     return `${T.semLeitura(motivo)} ${sessao ? T.sessaoVencida : T.tentoDeNovo}`;
   }
-  if (!estado.rack && !noAndar(mundo).length) return T.nenhumaThread;
+  if (mode === "isometric" && !estado.rack && !noAndar(mundo).length) return T.nenhumaThread;
   return null;
 }
 
@@ -630,6 +645,7 @@ document.addEventListener("visibilitychange", () => {
 });
 el("proximo").addEventListener("click", () => proximoPedido(true));
 el("voltar-campus")?.addEventListener("click", () => {
+  if (mode !== "isometric") return switchMode("isometric");
   if (!chamarCena((c) => c.irPara?.({ nivel: "campus" }))) return;
   estado.rack = null;
   atualizarTopo();
@@ -645,8 +661,10 @@ opcoesPisos.addEventListener("click", (evento) => {
   if (naFicha) revelarCena();
 });
 document.addEventListener("keydown", (evento) => {
+  if (evento.defaultPrevented) return;
   const guia = evento.key === "?";
   const browse = evento.key.toLowerCase() === "a";
+  if (browse && mode !== "isometric" && estado.cena && [el("tela"), document.body].includes(evento.target)) return;
   if ((!guia && !browse && evento.key.toLowerCase() !== "n") || evento.ctrlKey || evento.metaKey || evento.altKey) return;
   if (document.querySelector("dialog[open]") || (guia && evento.repeat)) return;
   const alvo = evento.target;
@@ -939,11 +957,11 @@ function temWebGL() {
 // A cena 3D é opcional: se o navegador não tiver WebGL, ou o pacote de conteúdo não carregar, a lista continua
 // valendo sozinha (o aviso diz o porquê).
 // (Na prova do recorte a página não abre a cena dela: a prova abre as duas que compara.)
-(parametros.has("provar") ? new Promise(() => {}) : import("./carregar-pacote.js").then((m) => m.cenaComPacote()))
+(parametros.has("provar") ? new Promise(() => {}) : import("./carregar-pacote.js").then((m) => m.cenaComPacote(mode)))
   .then(({ criarCena }) => {
     // ?soltas desenha as placas uma a uma, como na prova do estilo: serve para comparar com a cena juntada.
     // Marco 4: entrar num prédio que não é o do andar mostrado pede um andar dele; as setas trocam de andar.
-    estado.cena = criarCena(el("tela"), { aoEscolher: escolherNoDesenho, openRequest, openArchive: archive.show, aoAbrirTela: abrirTela, aoVerUso: painelUso.mostrar, aoMarcar: selecionar, aoEntrarNoPredio: (_ambiente, andar) => andar && irAoAndar(andar), aoIrAoAndar: irAoAndar, aoErro: falharCena, aoSuspender, leve: leveInicial(), soltas: parametros.has("soltas"), modo: estado.movimento, ...perfilDaUrl(), relogioManual: estado.relogioManual });
+    estado.cena = criarCena(el("tela"), { aoEscolher: escolherNoDesenho, visitProvider: verProvedor, openRequest, openArchive: archive.show, aoAbrirTela: abrirTela, aoVerUso: painelUso.mostrar, aoMarcar: selecionar, aoEntrarNoPredio: (_ambiente, andar) => andar && irAoAndar(andar), aoIrAoAndar: irAoAndar, aoErro: falharCena, aoSuspender, leve: leveInicial(), soltas: parametros.has("soltas"), modo: estado.movimento, ...perfilDaUrl(), relogioManual: estado.relogioManual });
     window.campus = { cena: estado.cena, estado, receber, focar, painel: painelDaTela };
     painelUso.atualizar(estado.mundo, estado.desconectado);
     if (document.querySelector("dialog[open]")) estado.cena.cobrir(true);

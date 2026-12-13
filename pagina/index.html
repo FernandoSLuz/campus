@@ -9,10 +9,10 @@
 <link rel="stylesheet" href="estilo.css">
 <link rel="stylesheet" href="uso.css">
 <link rel="stylesheet" href="tela.css">
+<link rel="stylesheet" href="play.css">
 <script type="importmap">{ "imports": { "three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/" } }</script>
 <link rel="modulepreload" href="app.js" fetchpriority="high">
 <link rel="modulepreload" href="carregar-pacote.js">
-<link rel="modulepreload" href="cena.js">
 <link rel="modulepreload" href="/three/build/three.module.js">
 <link rel="modulepreload" href="/three/build/three.core.js">
 <script type="module" id="startup">
@@ -58,6 +58,13 @@ try {
     <div class="ajustes-titulo"><strong data-texto="ajustes">View settings</strong>
       <button type="button" id="fechar-ajustes" popovertarget="ajustes" popovertargetaction="hide" aria-label="Close">×</button>
     </div>
+    <label id="game-choice"><span>Gameplay</span>
+      <select id="gameplay">
+        <option value="isometric">Isometric</option>
+        <option value="explore">Explore</option>
+        <option value="platform">Platform</option>
+      </select>
+    </label>
     <label id="escolha-pacote" hidden><span data-texto="estilos">Style</span> <select id="estilo-pacote"></select></label>
     <fieldset class="movimento" id="movimento">
       <legend data-texto="movimento">Motion</legend>
@@ -154,6 +161,32 @@ try {
     </details>
   </aside>
 </main>
+<template id="player-ui">
+  <div class="play-hud">
+    <div class="play-signs" aria-hidden="true"></div>
+    <div class="play-tools">
+      <button type="button" id="return-stop" aria-keyshortcuts="r">↺ Return</button>
+      <button type="button" id="perspective" aria-keyshortcuts="v"></button>
+    </div>
+    <div id="move-stick" aria-hidden="true"><span></span></div>
+    <button type="button" id="play-jump" aria-keyshortcuts="Space">Jump</button>
+    <button type="button" id="play-action" aria-keyshortcuts="Enter" hidden>
+      <span><bdi></bdi><strong></strong></span><kbd>Enter</kbd>
+    </button>
+    <p id="play-hint"></p>
+  </div>
+  <dialog id="travel" class="folha" aria-labelledby="travel-title">
+    <form method="dialog">
+      <h2 id="travel-title">Fast travel</h2>
+      <button type="submit" aria-label="Close fast travel">×</button>
+    </form>
+    <p id="travel-from"></p>
+    <label for="travel-query">Find a destination</label>
+    <input type="search" id="travel-query" autocomplete="off" autofocus>
+    <div id="travel-results"></div>
+    <button id="travel-more" type="button">More destinations</button>
+  </dialog>
+</template>
 <dialog class="folha" id="local" aria-labelledby="local-titulo">
   <form method="dialog"><h2 id="local-titulo" data-texto="local">Current location</h2>
     <button type="submit" data-rotulo="fechar" autofocus>×</button>
