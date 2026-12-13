@@ -5,7 +5,6 @@ import * as THREE from "three";
 import { TETO_DE_PROVEDORES } from "./mundo-para-cena.js";
 
 const MAX_PUFFS = 7;
-const CAPACITY = TETO_DE_PROVEDORES * MAX_PUFFS;
 
 // The lowest setting still signals a running task during a tool call or
 // without telemetry. Neither task count nor quota is a speed measurement.
@@ -49,7 +48,8 @@ const fragmentShader = `
     #include <colorspace_fragment>
   }`;
 
-export function createSteam() {
+export function createSteam(limit = TETO_DE_PROVEDORES) {
+  const CAPACITY = limit * MAX_PUFFS;
   const geometry = new THREE.BufferGeometry();
   const positions = new THREE.BufferAttribute(new Float32Array(CAPACITY * 12), 3);
   const plumes = new THREE.BufferAttribute(new Float32Array(CAPACITY * 12), 3);
@@ -77,17 +77,24 @@ export function createSteam() {
   function sync(providers, targets, light) {
     const next = [];
     for (const p of providers) {
-      if (!p.output?.total || next.length >= TETO_DE_PROVEDORES) continue;
+      if (!p.output?.total || next.length >= limit) continue;
       const cabinets = targets.filter((a) => a.provedor === p.id && a.tipo === "rack");
       const rack = cabinets.find((a) => p.emCurso.includes(a.modelo)) ?? cabinets[0];
       if (!rack) continue; // Optional pack without physical racks.
       const { min, max } = rack.caixa;
-      const heat = steamLevel(p.output.rate);
-      const count = light ? 2 + Math.round(2 * heat) : 3 + Math.round(4 * heat);
       // The centre rail runs along the roof. Vent from the outboard grille.
       next.push({ x: min.x + (max.x - min.x) * .25, y: max.y + .08,
-        z: min.z + (max.z - min.z) * .65, count, heat });
+        z: min.z + (max.z - min.z) * .65, rate: p.output.rate });
     }
+    return setVents(next, light);
+  }
+
+  function setVents(racks, light) {
+    const next = racks.slice(0, limit).map(({ x, y, z, rate }) => {
+      const heat = steamLevel(rate);
+      const count = light ? 2 + Math.round(2 * heat) : 3 + Math.round(4 * heat);
+      return { x, y, z, count, heat };
+    });
     const signature = JSON.stringify(next);
     if (key === signature) return false;
     key = signature;
@@ -138,7 +145,18 @@ export function createSteam() {
     return true;
   }
 
-  return { mesh, sync, frame,
+  // Perspective views redraw a full frame. The map's orthographic dirty
+  // rectangles cannot be used to decide whether these vents are on screen.
+  function fullFrame(enabled, camera, now) {
+    mesh.visible = enabled && vents.some((v) => {
+      projected.set(v.x, v.y + .45, v.z).project(camera);
+      return Math.abs(projected.x) < 1.15 && Math.abs(projected.y) < 1.3 && Math.abs(projected.z) < 1;
+    });
+    if (mesh.visible) seconds.value = Math.floor(now * .012) / 12;
+    return mesh.visible;
+  }
+
+  return { mesh, sync, frame, setVents, fullFrame,
     get vents() { return vents; },
     intersects: ([x0, y0, x1, y1]) => visible.some(([a, b, c, d]) => a < x1 && b < y1 && c > x0 && d > y0),
     stats: (hidden = false) => ({ vents: vents.length, visible: !hidden && mesh.visible ? visible.length : 0,
