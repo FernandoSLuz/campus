@@ -136,5 +136,5 @@ export function scenery(theme) {
       pillar(x + .75, y + 1.16, z, .135, .3, p.gold);
     }
   }
-  return { p, orbital, box, pillar, ring, ball, tree, backdrop, landmark, finish };
+  return { p, orbital, part, box, pillar, ring, ball, tree, backdrop, landmark, finish };
 }

@@ -48,6 +48,7 @@ function makeMaterials(theme) {
     trousers: material("trousers", orbital ? 0x344d67 : 0x293649),
     boots: material("boots", 0x202633),
     visor: material("visor", 0x193f5b),
+    visorLight: material("visor-light", orbital ? 0x9beeff : 0x6dd9d3),
     badge: material("badge", orbital ? 0xf0b75d : 0x5bd0c5),
     cognac: material("cognac-leather", 0x9a5b35),
     leatherDark: material("leather-dark", 0x5b3528),
@@ -88,6 +89,9 @@ export function createAvatar({ theme = "studio" } = {}) {
   mesh(GEO.icoLow, m.trousers, [.29, .18, .20], [0, .91, 0], body, "hips");
   mesh(GEO.ico, m.suit, [.36, .43, .235], [0, 1.25, 0], body, "faceted torso");
   mesh(GEO.icoLow, m.shirt, [.16, .20, .245], [0, 1.41, .045], body, "shirt front");
+  const chestPanel = mesh(GEO.box, m.suitDark, [.17, .12, .028], [0, 1.27, .238], body, "chest panel");
+  mesh(GEO.box, m.accent, [.055, .018, .012], [-.065, 1.30, .27], body, "panel light");
+  mesh(GEO.box, m.badge, [.055, .018, .012], [.065, 1.30, .27], body, "panel status");
 
   const leftArmPivot = new THREE.Group();
   leftArmPivot.position.set(-.34, 1.45, 0);
@@ -127,16 +131,25 @@ export function createAvatar({ theme = "studio" } = {}) {
     mesh(GEO.box, m.leatherDark, [.22, .055, .018], [.24, 1.17, -.34], body, "messenger flap");
     const bagStrap = mesh(GEO.box, m.cognac, [.035, .43, .025], [-.03, 1.28, -.27], body, "messenger strap");
     bagStrap.rotation.z = -.38;
+    mesh(GEO.box, m.suitDark, [.27, .22, .028], [0, 1.48, -.238], body, "employee back yoke");
+    mesh(GEO.box, m.badge, [.10, .09, .025], [0, 1.48, -.275], body, "employee back emblem");
+    mesh(GEO.box, m.cognac, [.18, .035, .022], [.24, .92, -.39], body, "bag lower clasp");
   } else {
     // The astronaut has a visor rim, compact life-support pack and cyan
     // shoulder marks.  The pack is deliberately shallow so the back remains
     // readable without hiding the walking silhouette.
     mesh(GEO.ico, m.shirt, [.375, .35, .367], [0, 1.714, 0], body, "white helmet shell");
     mesh(GEO.ico, m.visor, [.343, .228, .196], [0, 1.728, .221], body, "blue visor");
+    const visorGlint = mesh(GEO.box, m.visorLight, [.18, .025, .018], [-.10, 1.80, .405], body, "visor glint");
+    visorGlint.rotation.z = -.18;
     for (const side of [-1, 1]) {
       mesh(GEO.ico, m.accent, [.075, .132, .13], [side * .35, 1.72, 0], body, "helmet radio");
     }
     mesh(GEO.box, m.suitDark, [.39, .4, .14], [0, 1.29, -.27], body, "life support pack");
+    mesh(GEO.box, m.accent, [.20, .045, .025], [0, 1.43, -.36], body, "pack status bar");
+    mesh(GEO.box, m.suitDark, [.24, .06, .025], [0, 1.16, -.36], body, "pack lower rail");
+    mesh(GEO.box, m.shirt, [.045, .12, .025], [-.27, 1.27, -.355], body, "pack left vent");
+    mesh(GEO.box, m.shirt, [.045, .12, .025], [.27, 1.27, -.355], body, "pack right vent");
     mesh(GEO.box, m.accent, [.055, .17, .035], [-.27, 1.40, .18], body, "left shoulder mark");
     mesh(GEO.box, m.accent, [.055, .17, .035], [.27, 1.40, .18], body, "right shoulder mark");
     mesh(GEO.torus, m.glass, [.11, .11, .11], [0, 1.56, -.29], body, "pack valve");
@@ -150,8 +163,12 @@ export function createAvatar({ theme = "studio" } = {}) {
     // Keep the boot soles planted while grounded; only a jump carries the
     // complete rig vertically.  The stride and shoulder counter-swing provide
     // the motion cue without making collision feet hover or sink.
-    body.position.y = bodyBaseY + (grounded ? 0 : airborne);
+    // A restrained centre-of-mass bob and counter-roll sell weight without
+    // breaking the deliberately low-poly silhouette or foot contact.
+    body.position.y = bodyBaseY + (grounded ? moving * Math.abs(Math.sin(time * 11)) * .018 : airborne);
     body.rotation.z = moving * Math.sin(time * 3.75) * .018;
+    body.rotation.y = moving * Math.sin(time * 5.5) * .012;
+    chestPanel.rotation.x = moving * Math.sin(time * 11) * .025;
     leftLegPivot.rotation.x = stride * .5;
     rightLegPivot.rotation.x = -stride * .5;
     // Centered capsule geometry swings around the hip pivot; a tiny lift keeps

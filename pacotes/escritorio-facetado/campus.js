@@ -46,6 +46,27 @@ export function corpoDoPredio(predio) {
   return { topo, x0: predio.pegada.x0 + PREDIO.recuoEsquerda, x1: predio.pegada.x1 - PREDIO.recuoDireita, z0: PREDIO.fundo, z1: PREDIO.frente, altura };
 }
 
+/** Isometric-only facade dressing: shallow trim that stays outside the playable floor. */
+function acabamentoIsometrico(m, corpo, pegada, cores, ligado) {
+  const { x0, x1, z1 } = corpo;
+  const base = ligado ? cores.parede : cores.laje;
+  const acento = ligado ? C.madeira : cores.laje;
+  // Corner pilasters catch the diagonal light and make the building silhouette readable at default zoom.
+  for (const x of [x0 + 0.18, x1 - 0.18]) {
+    m.bloco({ l: 0.28, a: corpo.altura - 0.22, p: 0.24, c: 0.04, cor: acento, x, y: 0.24, z: z1 + 0.16 });
+    m.bloco({ l: 0.46, a: 0.14, p: 0.34, c: 0.03, cor: base, x, y: 0.3, z: z1 + 0.3 });
+  }
+  // A tactile arrival apron: two inset bands on the lot, deliberately below every collision surface.
+  const front = pegada.z1 - 0.65;
+  m.bloco({ l: pegada.x1 - pegada.x0 - 1.2, a: 0.025, p: 0.16, c: 0.02, cor: C.branco, x: (pegada.x0 + pegada.x1) / 2, y: 0.13, z: front });
+  m.bloco({ l: 0.16, a: 0.028, p: pegada.z1 - pegada.z0 - 1.1, c: 0.02, cor: acento, x: pegada.x1 - 0.62, y: 0.13, z: (pegada.z0 + pegada.z1) / 2 });
+  // Small planters sit on the apron edge, not in the doorway or on a room footprint.
+  for (const x of [pegada.x0 + 1.05, pegada.x1 - 1.05]) {
+    m.bloco({ l: 0.72, a: 0.24, p: 0.72, c: 0.08, cor: acento, x, y: 0.13, z: pegada.z1 - 0.68 });
+    m.gema({ r: 0.28, tipo: "dodeca", cor: ligado ? C.planta : cores.laje, x, y: 0.48, z: pegada.z1 - 0.68, escala: [1, 0.85, 1] });
+  }
+}
+
 /**
  * Um prédio do campus. `cores`: { laje, parede } da paleta do ambiente dele. `placa`: { altura, linhas }, a placa
  * de pé sobre o canto da frente (o nome, as linhas de texto e a contagem por estado). Devolve { grupo, itens },
@@ -69,6 +90,8 @@ export function montarPredio(kit, predio, { cores, placa: dePlaca, grupo }) {
   for (let i = 1; i < andares; i++) m.bloco({ l: l + 0.3, a: 0.16, p: p + 0.3, c: 0.04, cor: cores.laje, x: cx, y: 0.12 + PREDIO.base + i * PREDIO.peDireito - 0.08, z: cz });
   m.bloco({ l: l + 0.4, a: 0.32, p: p + 0.4, c: 0.08, cor: cores.laje, x: cx, y: 0.12 + corpo.altura, z: cz });
   acabamento(m, predio, corpo, cores, andares, PREDIO.peDireito);
+  // Include the facade in the existing body batch so each face is drawn once.
+  acabamentoIsometrico(m, corpo, pegada, cores, !apagado);
   itens.push({ chave: `predio:${predio.id}:corpo`, assinatura: JSON.stringify([pegada, corpo, parede, cores.laje, andares, apagado, predio.local]), caixa: caixaDe(i0) });
 
   // As janelas: um andar por projeto, de baixo para cima; uma por vaga de sala (2 por coluna), acesa pela sala.

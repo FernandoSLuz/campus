@@ -46,6 +46,24 @@ export function corpoDoPredio(predio) {
   return { topo, x0: predio.pegada.x0 + PREDIO.recuoEsquerda, x1: predio.pegada.x1 - PREDIO.recuoDireita, z0: PREDIO.fundo, z1: PREDIO.frente, altura };
 }
 
+/** Isometric-only orbital dressing: shallow hull ribs and deck markings outside the playable floor. */
+function acabamentoIsometrico(m, corpo, pegada, cores, ligado) {
+  const { x0, x1, z1 } = corpo;
+  const sinal = ligado ? C.energia : cores.laje;
+  // Repeated ribs make the orbital silhouette read as a station instead of a plain block.
+  for (const x of [x0 + 0.3, x1 - 0.3]) {
+    m.bloco({ l: 0.18, a: corpo.altura - 0.3, p: 0.22, c: 0.03, cor: C.metal, x, y: 0.27, z: z1 + 0.18 });
+    m.bloco({ l: 0.42, a: 0.1, p: 0.32, c: 0.02, cor: cores.laje, x, y: 0.32, z: z1 + 0.34 });
+  }
+  // Two contrasting deck strips follow the visible diagonal edges without changing the walkable layout.
+  m.bloco({ l: pegada.x1 - pegada.x0 - 1.4, a: 0.025, p: 0.13, c: 0, cor: C.luz, x: (pegada.x0 + pegada.x1) / 2, y: 0.13, z: pegada.z1 - 0.52 });
+  m.bloco({ l: 0.12, a: 0.028, p: pegada.z1 - pegada.z0 - 1.3, c: 0, cor: sinal, x: pegada.x1 - 0.72, y: 0.13, z: (pegada.z0 + pegada.z1) / 2 });
+  // A low docking ring is a tactile landmark on the lot, kept clear of the station entrance.
+  const rx = pegada.x0 + 1.25, rz = pegada.z1 - 0.72;
+  m.prisma({ r: 0.62, rt: 0.46, a: 0.12, lados: 8, cor: C.metal, x: rx, y: 0.13, z: rz, rotY: Math.PI / 8 });
+  m.prisma({ r: 0.34, rt: 0.2, a: 0.14, lados: 8, cor: ligado ? C.energia : cores.laje, x: rx, y: 0.25, z: rz, rotY: Math.PI / 8 });
+}
+
 /**
  * Um prédio do campus. `cores`: { laje, parede } da paleta do ambiente dele. `placa`: { altura, linhas }, a placa
  * de pé sobre o canto da frente (o nome, as linhas de texto e a contagem por estado). Devolve { grupo, itens },
@@ -68,6 +86,8 @@ export function montarPredio(kit, predio, { cores, placa: dePlaca, grupo }) {
   const andares = Math.max(1, predio.andares.length);
   for (let i = 1; i < andares; i++) m.bloco({ l: l + 0.3, a: 0.16, p: p + 0.3, c: 0.04, cor: cores.laje, x: cx, y: 0.12 + PREDIO.base + i * PREDIO.peDireito - 0.08, z: cz });
   m.bloco({ l: l + 0.4, a: 0.32, p: p + 0.4, c: 0.08, cor: cores.laje, x: cx, y: 0.12 + corpo.altura, z: cz });
+  // Include the facade in the existing body batch so each face is drawn once.
+  acabamentoIsometrico(m, corpo, pegada, cores, !apagado);
   acabamento(m, predio, corpo, cores, andares, PREDIO.peDireito);
   itens.push({ chave: `predio:${predio.id}:corpo`, assinatura: JSON.stringify([pegada, corpo, parede, cores.laje, andares, apagado, predio.local]), caixa: caixaDe(i0) });
 
