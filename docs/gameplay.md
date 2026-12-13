@@ -35,6 +35,10 @@ Use **Overview** to pick a planet or **Star chart** to search the whole workspac
 
 The [atlas](../pagina/flight-data.js) retains every destination. The nearest system draws up to seven project moons, three chat satellites per moon and five provider rings. Picking another item in the chart brings it into view. Global **Data centers** and **Archived chats** stay in the chart when the host supplies those actions. Providers without an environment appear around the local planet. Ring speed is a visual cue. Check the usage panel for reported values and unavailable measurements.
 
+The pilot camera uses perspective. **Overview** uses a flat projection to keep distant planets easy to select. The sky and planet materials share a 512 × 512 noise field generated on the GPU when Flight opens. The field is rebuilt after graphics context recovery. There are no downloaded textures or full-screen bloom passes.
+
+On narrow screens the ship, controls and pending requests take priority over extra labels. A diamond points to the object a label activates. **Star chart** still lists every destination.
+
 ### 4. Separate movement from the tool
 
 - **Source** — Existing adapters publish a neutral world. Only the connected tool supplies validated links, permissions and data. The demo uses fictional records.
@@ -46,6 +50,8 @@ The [atlas](../pagina/flight-data.js) retains every destination. The nearest sys
 ### 5. Validate before delivery
 
 Exercise both styles, both cameras, both platform dimensions and keyboard and touch input. Check collisions, falls, long labels, empty and busy directories, linked providers, missing actions, live changes during travel, modal focus, suspended graphics and reduced motion. Build the static demo and run the existing isometric regression checks. Keep all public test data fictional.
+
+Run `npm run prova:mobile` for the 320 × 568, 390 × 844 and 844 × 390 touch checks in Chromium. These check scene controls, draw counts, offscreen suspension, shader errors and Flight recovery after context loss. Confirm frame pacing on physical phones separately.
 
 ## Controls
 

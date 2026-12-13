@@ -159,7 +159,7 @@ Choose **Style** to switch between Studio, Orbital and Starter. Choose **World**
 - Campus listens on `127.0.0.1`. It checks the requested host. An extra allowed host does not provide authentication. Anyone with access to the page can read the data it shows.
 - The T3 adapter needs only `orchestration:read`. Incoming message bodies, tool output and titles are rendered as text. Avoid sharing any live views, logs, browser storage or exports.
 - `--usage-cache` selects provider IDs, enabled and installed flags, status, authentication status, usage windows and reset credits from local JSON files. It excludes account details. The server rechecks the cache when a page connects, when Data centers opens and after a reported reset. Output sampling is a separate option.
-- The 3D renderer reuses geometry and updates moving regions. It sleeps when hidden, idle or covered by a dialog. Software-rendering tests check reference scenes against 100 draw calls, 100,000 triangles and a Live CPU target of 0.6 of one core. Actual frame rates depend on the browser, hardware and scene.
+- The 3D renderer reuses geometry and updates moving regions. It sleeps when hidden, scrolled out of view, idle or covered by a dialog. On slower frames, Light mode can reduce the moving scene’s resolution while keeping text and controls sharp. Software-rendering tests check reference scenes against 100 draw calls, 100,000 triangles and a Live CPU target of 0.6 of one core. Actual frame rates depend on the browser, hardware and scene.
 
 ## Development
 
