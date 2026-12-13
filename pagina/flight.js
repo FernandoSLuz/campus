@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { controls } from "./play-controls.js";
-import { roomKey, providerKey } from "./play-directory.js";
+import { roomKey, providerKey, projectKey, environmentKey } from "./play-directory.js";
 import { movementBudget, nomeDoRenderizador, perfilDeDesenho, watchViewport } from "./perfil.js";
 import { buildAtlas, planetKey, moonKey, nearestPlanet, sector, distance } from "./flight-data.js";
 import { advance, approach, dockable, flightBounds } from "./flight-pilot.js";
@@ -24,10 +24,10 @@ export function start(canvas, host, { theme }) {
   sun.position.set(-8, 14, 5);
   scene.add(new THREE.HemisphereLight(0xffffff, 0xafbaff, 1.7), sun, ship.root);
   const view = new THREE.Vector3(), silhouette = {};
-  let atlas, bounds, selected, model, floor, planet, nearby, pilot;
+  let atlas, bounds, selected, model, floor, planet, nearby, pilot, lastStop, lastSystem;
   let system, worlds, systemKey, worldsKey, points = [], nodes = [];
   let timer, frame = 0, last = 0, draws = 0, width, height, overview = false;
-  const hud = flightHUD(canvas, { go, cover });
+  const hud = flightHUD(canvas, { go, travel: host.travel, wake });
   const input = controls(canvas, hud, { platform: true, flight: true, interact, wake, change, home: () => chart(), blocked, signal });
   hud.setView(false);
 
@@ -104,11 +104,13 @@ export function start(canvas, host, { theme }) {
     loadSystem(next, body);
     pilot = approach(nodes.find((n) => n.id === id) ?? next, nodes);
     nearby = body;
+    // Re-entering the same planet from Overview still changes the header.
+    lastStop = null;
     overview = false;
     points = [];
     hud.setView(overview);
+    hud.show(nearby);
     pause();
-    announce();
     wake();
     return true;
   }
@@ -124,7 +126,7 @@ export function start(canvas, host, { theme }) {
     if (!blocked()) hud.chart(id);
   }
   function interact() {
-    if (blocked() || !nearby || overview) return;
+    if (blocked() || !nearby || overview || !hud.shows(nearby)) return;
     const body = atlas.bodies.get(nearby.id);
     if (!body) return;
     if (body.kind === "planet" || body.kind === "moon") chart(body.id);
@@ -165,15 +167,25 @@ export function start(canvas, host, { theme }) {
       return jump(next.id);
     } else {
       const target = atlas.bodies.get(selected);
+      if (target && target.environment !== current.environment) return jump(target.id, model);
+      const before = nodes.find((n) => n.id === selected);
       if (current.x !== previous.x || current.z !== previous.z) {
         pilot.x += current.x - previous.x;
         pilot.z += current.z - previous.z;
       }
       loadSystem(current, target);
+      const after = nodes.find((n) => n.id === selected);
+      if (before && after && (after.x - current.x !== before.x - previous.x || after.z - current.z !== before.z - previous.z)) {
+        pilot = approach(after, nodes);
+      }
       if (selected && !target) {
         selected = null;
         nearby = null;
-      } else nearby = target ?? (nearby && dockable(pilot, nodes));
+      } else if (target) nearby = target;
+      else if (nearby) {
+        const match = dockable(pilot, nodes);
+        nearby = match?.id === nearby.id ? match : null;
+      }
     }
     wake();
   }
@@ -192,16 +204,25 @@ export function start(canvas, host, { theme }) {
       camera.position.set(x, 36 + span, z + 29 + span * 29 / 36);
       camera.far = 200 + span * 3;
       camera.lookAt(x, 0, z);
+      camera.updateProjectionMatrix();
     } else {
       // Constant bearing keeps steering aligned to the screen. Widen the
       // vertical field on portrait devices to keep the outer lanes in view.
       camera.position.set(x, 15.8, pilot.z + 9.7);
       camera.rotation.x = -.81;
-      camera.fov = THREE.MathUtils.clamp(41 / ratio, 40, 63);
-      camera.aspect = ratio;
+      const inset = hud.actionInset;
+      camera.fov = THREE.MathUtils.clamp(Math.max(41 / ratio, 165 * inset / height), 40, 68);
     }
-    camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
+    if (!overview) {
+      // Shift the projection just enough to keep both engines above the
+      // docking prompt. Picking, reticles and labels use this same camera.
+      view.copy(ship.root.position).applyMatrix4(camera.matrixWorldInverse);
+      const focal = height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+      const bottom = height / 2 + (1.72 - view.y) * focal / -view.z;
+      const offset = THREE.MathUtils.clamp(bottom + hud.actionInset - height, 0, height * .35);
+      camera.setViewOffset(width, height, 0, offset, width, height);
+    }
     background.position(x, z, ratio, renderer.getPixelRatio());
     const scale = camera.projectionMatrix.elements[5] * height / 2;
     let count = 0, globe;
@@ -239,17 +260,15 @@ export function start(canvas, host, { theme }) {
       const moving = !overview && advance(pilot, command, dt, nodes, bounds);
       if (moving) {
         const next = nearestPlanet(atlas.planets, pilot);
-        const changed = next !== planet || selected;
         selected = null;
         if (next !== planet) loadSystem(next);
         nearby = dockable(pilot, nodes);
-        if (changed) announce();
       }
       const speed = Math.hypot(pilot.vx, pilot.vz);
       ship.root.position.set(pilot.x, 2.8, pilot.z);
       ship.root.rotation.y = pilot.heading;
       ship.root.scale.setScalar(overview ? 1.65 : .91);
-      ship.animate({ time: now / 1000, throttle: speed / 12, turn: pilot.bank, boost: command.run });
+      ship.animate({ time: now / 1000, throttle: speed / 12, turn: pilot.bank, boost: command.run && !command.jump });
       const native = light ? 1 : Math.min(1.5, devicePixelRatio);
       const density = budget(width, height, native, light, moving, last && now - last);
       if (renderer.getPixelRatio() !== density) renderer.setPixelRatio(density);
@@ -265,6 +284,12 @@ export function start(canvas, host, { theme }) {
         points.sort((a, b) => priority(b.node) - priority(a.node));
       }
       hud.draw(points, overview ? null : nearby, speed, width, height, overview, silhouette);
+      if (!overview && (lastStop !== nearby?.id || lastSystem !== planet?.id)) {
+        lastStop = nearby?.id;
+        lastSystem = planet?.id;
+        host.onApproach?.(nearby);
+        announce();
+      }
       last = moving ? now : 0;
       clearTimeout(timer);
       if (moving) wake();
@@ -287,26 +312,33 @@ export function start(canvas, host, { theme }) {
   }, { signal });
 
   return {
-    mostrar: update, focar: (id) => jump(roomKey(id)),
+    mostrar: update, focar: (id) => jump(roomKey(id)), find: () => hud.chart(),
     abrirTela(id) { if (!jump(roomKey(id))) return false; host.aoAbrirTela(id); return true; },
     verProvedor: (id, model) => jump(providerKey(id), model),
+    destination() {
+      if (overview) return "overview";
+      if (nearby?.kind === "moon") return projectKey(nearby.floor);
+      if (nearby && nearby.kind !== "planet") return nearby.id;
+      return planet ? environmentKey(planet.environment) : null;
+    },
     nivel() {
       if (overview) return { nivel: "campus", campus: true };
-      const focus = atlas?.bodies.get(selected);
+      const focus = atlas?.bodies.get(selected) ?? nearby;
       if (planet && !["room", "request", "provider"].includes(focus?.kind)) {
         return { nivel: "predio", campus: true, predio: planet.environment, foco: { nivel: "campus" },
           mapUsage: planet.environment, project: focus?.floor };
       }
       return { nivel: "andar", campus: false };
     },
-    irPara({ nivel, id, project }) {
+    irPara({ nivel, id, project, stop }) {
       if (nivel === "campus") { if (!overview) change(); return true; }
-      return jump(project ? moonKey(project) : planetKey(id));
+      return jump(stop ?? (project ? moonKey(project) : planetKey(id)));
     },
     cobrir: cover, definirLeve(value) { light = value; resize(); },
     definirMovimento(value) { ambient = value; wake(); }, leve: () => light,
     medidas: () => ({
       mode: "flight", theme, ambient, pilot: { ...pilot }, planetCount: atlas?.planets.length ?? 0,
+      ship: { ...silhouette },
       overview, nearby: nearby?.id, coberta: covered, suspended, draws, calls: renderer.info.render.calls,
       pulses: signals.mesh.count, route: nodes.map((n) => n.id),
     }),

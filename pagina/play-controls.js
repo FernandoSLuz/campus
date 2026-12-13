@@ -1,8 +1,65 @@
+// Set the arrival button immediately on an explicit jump. A fast Enter
+// after Return must work even while the graphics driver prepares a frame.
+export function actionPrompt(button) {
+  const name = button.querySelector("bdi"), action = button.querySelector("strong");
+  const detail = document.createElement("small");
+  name.after(detail);
+  let current;
+  return {
+    shows: (place) => current?.id === place.id && current.action === place.action && !button.hidden,
+    show(place) {
+      if (place === current) return;
+      current = place;
+      button.hidden = !place;
+      if (!place) return;
+      button.dataset.arrival = place.id;
+      button.title = [place.label, place.caption, place.action].join(" · ");
+      name.textContent = place.label;
+      detail.hidden = !place.signal;
+      detail.textContent = place.signal ?? "";
+      action.textContent = place.action;
+    },
+  };
+}
+
+// CSS controls grow with text size and move when a toolbar wraps. Read
+// their boxes together on resize, never in the animation or input loops.
+export function instrumentLayout(hud, wake) {
+  const controls = [...hud.querySelectorAll(".play-tools, .flight-speed, #move-stick, #play-jump, #play-action, #play-hint"),
+    document.getElementById("camera-lista")];
+  let rem = 16, boxes = [], inset = 0, height = 0;
+  const observer = new ResizeObserver(() => {
+    const origin = hud.getBoundingClientRect();
+    // Keep the framing steady as a pilot or character leaves a stop.
+    // Recompute on the next arrival, or clear it on a viewport resize.
+    if (height !== origin.height) { height = origin.height; inset = 0; }
+    rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    boxes = [];
+    for (const item of controls) {
+      const box = item.getBoundingClientRect();
+      if (!box.width || !box.height) continue;
+      if (item.id === "play-action") inset = Math.ceil(origin.bottom - box.top) + 6;
+      boxes.push({ left: box.left - origin.left - 6, right: box.right - origin.left + 6,
+        top: box.top - origin.top - 6, bottom: box.bottom - origin.top + 6 });
+    }
+    wake();
+  });
+  for (const element of [hud, ...controls]) observer.observe(element);
+  return {
+    get rem() { return rem; },
+    get actionInset() { return inset; },
+    occupied(left, top, width, height) {
+      return boxes.some((box) => left < box.right && left + width > box.left && top < box.bottom && top + height > box.top);
+    },
+    dispose: () => observer.disconnect(),
+  };
+}
+
 // Movement is local to the scene. Never steal input from the text list,
 // a settings control, a search field or a screen opened over the game.
 export function controls(canvas, hud, { platform, flight = false, wake, look, interact, change, home, blocked, signal }) {
   const held = new Set();
-  let drag, stickId, brakeId, x = 0, z = 0, jump = false;
+  let drag, stickId, brakeId, pressed, x = 0, z = 0, jump = false;
   const on = (target, type, listener) => target.addEventListener(type, listener, { signal });
   const keys = new Set(["KeyW", "KeyS", "KeyA", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
     "ShiftLeft", "ShiftRight", "KeyV", "KeyR", "Enter", ...(platform ? ["Space"] : ["KeyQ", "KeyE"])]);
@@ -16,7 +73,7 @@ export function controls(canvas, hud, { platform, flight = false, wake, look, in
     held.clear();
     drag = null;
     jump = false;
-    brakeId = null;
+    brakeId = pressed = null;
     rest();
   }
   function requestJump() { jump = true; wake(); }
@@ -92,7 +149,20 @@ export function controls(canvas, hud, { platform, flight = false, wake, look, in
     requestJump();
   });
   on(hud.jump, "click", (e) => { if (!e.detail) { focus(); requestJump(); } });
-  on(hud.action, "click", () => { focus(); interact(); });
+  const prompt = () => [hud.action.dataset.arrival, hud.action.querySelector("strong").textContent];
+  on(hud.action, "pointerdown", (event) => {
+    if (event.button !== 0) return;
+    // Keep scene focus and thumbstick capture on a two-finger action.
+    event.preventDefault();
+    pressed = prompt();
+  });
+  on(hud.action, "click", (event) => {
+    const current = prompt();
+    if (event.detail && (!pressed || pressed.some((value, i) => value !== current[i]))) return;
+    pressed = null;
+    focus();
+    interact();
+  });
   on(hud.change, "click", () => { focus(); change(); });
   on(hud.home, "click", () => { focus(); home(); });
   const key = (...codes) => Number(codes.some((code) => held.has(code)));

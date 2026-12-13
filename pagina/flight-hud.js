@@ -1,5 +1,5 @@
-import { travelPanel } from "./play-hud.js";
 import { chartEntries } from "./flight-data.js";
+import { actionPrompt, instrumentLayout } from "./play-controls.js";
 
 const el = (id) => document.getElementById(id);
 const categories = { planet: "Planet", moon: "Project", room: "Chat", request: "Request", provider: "Provider", archive: "Archive" };
@@ -10,11 +10,10 @@ const help = [
   ["Read the sky", "Each planet is an environment. Moons are projects. Satellites are chats, with small companion drones for subagents and a gold halo for requests. Cyan rings carry active provider stations. In Live mode, lights move faster with higher measured output. Gold rings are idle. Asteroids hold archived chats."],
 ];
 
-export function flightHUD(canvas, { go, cover }) {
+export function flightHUD(canvas, { go, travel, wake }) {
   const fragment = el("player-ui").content.cloneNode(true);
-  const hud = fragment.querySelector(".play-hud"), dialog = fragment.querySelector("dialog");
+  const hud = fragment.querySelector(".play-hud");
   canvas.parentElement.append(hud);
-  document.body.append(dialog);
   document.body.classList.add("playing");
   document.querySelector("[data-camera]").hidden = false;
   const marks = hud.querySelector(".play-signs");
@@ -25,12 +24,6 @@ export function flightHUD(canvas, { go, cover }) {
   jump.textContent = "Brake";
   home.textContent = "Star chart";
   home.title = "Search the star chart (R)";
-  el("travel-title").textContent = "Star chart";
-  dialog.querySelector("button").setAttribute("aria-label", "Close star chart");
-  const all = document.createElement("button");
-  all.textContent = "All destinations";
-  all.className = "all-systems";
-  el("travel-from").after(all);
   const speed = document.createElement("span");
   speed.className = "flight-speed";
   speed.setAttribute("aria-hidden", "true");
@@ -50,54 +43,51 @@ export function flightHUD(canvas, { go, cover }) {
   el("guia-teclas").textContent = "N for next request. F opens the list, U opens data centers and A opens the archive outside the flight scene.";
   document.querySelector("#guia [data-texto=mapaTeclas]").hidden = true;
   canvas.setAttribute("aria-label", help.map((h) => h[1]).join(" ") + " Tab leaves the scene.");
-  const travel = travelPanel(dialog, go, cover);
-  let atlas, scope, previous, labels = new Map();
-  function populate() {
+  const prompt = actionPrompt(action);
+  const controls = instrumentLayout(hud, wake);
+  let atlas, scope, labels = new Map();
+  function chart() {
     const anchor = atlas.bodies.get(scope);
-    all.hidden = !anchor;
-    travel.update(chartEntries(atlas, anchor));
-    return anchor ? `${anchor.label} · ${anchor.caption}` : "All systems";
+    const from = anchor ? `${anchor.label} · ${anchor.caption}` : scope ? "Location unavailable. Showing all systems" : "All systems";
+    if (!anchor) scope = null;
+    return { from, places: chartEntries(atlas, anchor), all: anchor ? showAll : null };
   }
-  all.addEventListener("click", () => {
+  function showAll() {
     scope = null;
-    el("travel-from").textContent = populate();
-    el("travel-query").focus();
-  });
+    const options = chart();
+    travel.update(options.places, options);
+  }
   marks.addEventListener("click", (event) => {
     const button = event.target.closest("button");
     if (button) go(button.dataset.body);
   });
   return {
     stick, knob: stick.firstElementChild, action, change, home, jump,
+    get actionInset() { return controls.actionInset; },
+    ...prompt,
     update(next) {
       atlas = next;
-      if (dialog.open) el("travel-from").textContent = populate();
+      if (travel.active === "flight") {
+        const options = chart();
+        travel.update(options.places, options);
+      }
     },
     chart(id) {
       scope = id;
-      travel.open(populate(), "Choose a destination, then dock to interact.");
+      travel.open({ ...chart(), owner: "flight", title: "Star chart", go, prompt: "Pick a destination, then dock." });
     },
     setView(wide) {
       marks.replaceChildren();
       labels.clear();
       reticle.hidden = true;
-      if (wide) action.hidden = true;
-      previous = null;
+      if (wide) prompt.show(null);
       change.textContent = wide ? "Pilot view" : "Overview";
       change.title = change.textContent + " (V)";
       hint.textContent = wide ? "Select a planet to fly there  ·  V to return" : "WASD fly  ·  Shift boost  ·  Space brake";
       hud.classList.toggle("wide", wide);
     },
     draw(points, nearby, velocity, width, height, wide, ship) {
-      if (previous !== nearby) {
-        previous = nearby;
-        action.hidden = !nearby;
-        if (nearby) {
-          action.querySelector("bdi").textContent = nearby.label;
-          action.querySelector("strong").textContent = nearby.action;
-          action.title = [nearby.label, nearby.caption, nearby.action].join(" · ");
-        }
-      }
+      prompt.show(nearby);
       const speedText = `${String(Math.round(velocity)).padStart(2, "0")} m/s`;
       if (speed.textContent !== speedText) {
         speed.textContent = speedText;
@@ -111,40 +101,42 @@ export function flightHUD(canvas, { go, cover }) {
       }
       const placed = [], keep = new Set();
       const compact = width < 560;
+      const rem = controls.rem;
+      const h = Math.max(44, Math.ceil(12 + 1.22 * (Math.max(12, .7 * rem) + .875 * rem)));
       for (const { node, x, y, r } of points) {
         if (keep.size >= (compact ? 3 : 6)) break;
         const big = node.kind === "planet";
-        const limit = Math.min(width * .39, big ? 196 : 148);
-        const w = Math.round(Math.min(limit, Math.max(91, 31 + 8.3 * node.label.length)));
+        const min = 21 + Math.max(12, .7 * rem) * 6.75;
+        const limit = Math.min(width - 16, Math.max(min, Math.min(width * .39, rem * (big ? 12 : 9.25))));
+        const w = Math.round(Math.min(limit, Math.max(min, 31 + rem * .52 * node.label.length)));
         if (x < 5 || x > width - 5 || y < 5 || y > height - 5) continue;
         // Try both sides when the zenith is occupied by another body or
         // the flight instruments. The small diamond always faces its target.
         const middle = Math.max(7, Math.min(width - w - 7, x - w / 2));
         const outer = Math.min(width - w - 7, Math.max(7, x < width / 2 ? x - w + 13 : x - 13));
         const candidates = [
-          ["top", middle, y - r - 54],
-          ["right", x + r + 10, y - 22],
-          ["left", x - r - w - 10, y - 22],
-          ["top", (middle + outer) / 2, y - r - 54],
-          ["top", outer, y - r - 54],
-          ["out", outer, y - r - 68],
+          ["top", middle, y - r - h - 10],
+          ["right", x + r + 10, y - h / 2],
+          ["left", x - r - w - 10, y - h / 2],
+          ["top", (middle + outer) / 2, y - r - h - 10],
+          ["top", outer, y - r - h - 10],
+          ["out", outer, y - r - h - 24],
           ["below", middle, y + r + 10],
         ];
         let placement;
         for (const [side, px, py] of candidates) {
           const left = Math.round(px), top = Math.round(py);
-          if (left < 6 || left + w > width - 6 || top < 7 || top > height - (wide ? 85 : 146) ||
-            (top < 62 && (left < (compact ? 196 : 256) || left + w > width - (wide ? 62 : 176))) ||
-            (!wide && top + 45 > height - 122 && nearby && !compact)) continue;
+          if (left < 6 || left + w > width - 6 || top < 7 || top + h > height - 10 ||
+            controls.occupied(left, top, w, h + (side === "out" ? 19 : 0))) continue;
           const intersects = (p, radius) => {
             const dx = Math.max(0, Math.abs(p.x - left - w / 2) - w / 2);
-            const dy = Math.max(0, Math.abs(p.y - top - 22) - 22);
+            const dy = Math.max(0, Math.abs(p.y - top - h / 2) - h / 2);
             return dx * dx + dy * dy < radius * radius;
           };
           if (!wide && intersects(ship, ship.r)) continue;
           if (lock && lock.node !== node && intersects(lock, lock.r + 18)) continue;
           if (points.some((p) => p.node.id !== node.id && p.r > 9 && intersects(p, p.r * .96))) continue;
-          if (placed.some((p) => Math.abs(p.top - top) < 50 && left < p.left + p.w + 9 && p.left < left + w + 9)) continue;
+          if (placed.some((p) => Math.abs(p.top - top) < h + 8 && left < p.left + p.w + 9 && p.left < left + w + 9)) continue;
           placement = { side, left, top, w };
           break;
         }
@@ -189,9 +181,9 @@ export function flightHUD(canvas, { go, cover }) {
       }
     },
     dispose() {
+      controls.dispose();
       document.body.classList.remove("playing");
       hud.remove();
-      dialog.remove();
     },
   };
 }

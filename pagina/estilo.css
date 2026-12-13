@@ -214,6 +214,11 @@ body { font-size: var(--corpo); accent-color: var(--tinta); }
 #proximo:enabled, #acao-local { background: var(--tinta); color: var(--painel); border-color: transparent; }
 #proximo:enabled:hover, #acao-local:hover { background: color-mix(in srgb, var(--tinta) 80%, var(--texto)); }
 #proximo svg { display: none; }
+.topo #find { flex: none; }
+@media (max-width: 96em), (max-height: 510px) {
+  .topo #find { width: 44px; padding-inline: 0; }
+  .topo #find span { display: none; }
+}
 #proximo kbd { background: transparent; border-color: currentColor; }
 select { font: inherit; color: var(--texto); background: var(--fundo); border: 1px solid var(--linha); border-radius: 8px; padding: 5px 7px; min-width: 0; max-width: 100%; cursor: pointer; }
 #escolha-pacote { color: var(--apagado); }
@@ -282,13 +287,14 @@ body:has(.folha[open]) { overflow: hidden; }
   #abrir-guia { width: 40px; }
 }
 @media (max-width: 760px) {
-  .topo:has(#ajustes[popover]) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 6px; padding: 7px 10px; }
+  .topo:has(#ajustes[popover]) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; gap: 6px; padding: 7px 10px; }
   .assinatura { grid-area: 1 / 1; gap: 0 6px; }
   .topo:has(#ajustes[popover]) #voltar-campus { grid-area: 1 / 2; justify-self: start; }
-  #abrir-ajustes { grid-area: 1 / 3; }
-  #abrir-guia { grid-area: 1 / 4; }
-  .topo:has(#ajustes[popover]) #proximo { grid-area: 2 / 3 / 3 / 5; }
-  .topo:has(#ajustes[popover]) .onde { grid-area: 2 / 1 / 3 / 3; }
+  #find { grid-area: 1 / 3; }
+  #abrir-ajustes { grid-area: 1 / 4; }
+  #abrir-guia { grid-area: 1 / 5; }
+  .topo:has(#ajustes[popover]) #proximo { grid-area: 2 / 4 / 3 / 6; }
+  .topo:has(#ajustes[popover]) .onde { grid-area: 2 / 1 / 3 / 4; }
   .topo > button { padding-block: 5px; min-height: 42px; }
   .topo #proximo kbd { display: none; }
   .topo:not(:has(#ajustes[popover])) { display: flex; flex-wrap: wrap; }
@@ -316,21 +322,27 @@ body:has(.folha[open]) { overflow: hidden; }
 
 /* O tamanho de letra escolhido no navegador pode dobrar sem alterar
    a largura em pixels. Reservar a coluna de localização e os alvos. */
-@media (min-width: 761px) and (max-width: 33em), (max-width: 18em), (max-height: 510px) and (orientation: landscape) and (max-width: 29em) {
+@media (min-width: 761px) and (max-width: 33em), (max-width: 24em), (max-height: 510px) and (orientation: landscape) and (max-width: 29em) {
   .assinatura::before, .topo #proximo kbd, .topo :is(#voltar-campus, #abrir-ajustes) span { display: none; }
   .assinatura { margin: 0; }
   .assinatura :is(h1, p) { grid-column: 1 / 3; }
   .topo #voltar-campus svg { display: block; }
   .topo :is(#voltar-campus, #abrir-ajustes) { width: 42px; padding-inline: 6px; flex: none; }
 }
-@media (max-width: 18em) and (orientation: portrait), (max-width: 18em) and (min-height: 511px) {
+@media (max-width: 760px) and (max-width: 24em) and ((orientation: portrait) or (min-height: 511px)) {
   .topo:has(#ajustes[popover]) {
-    grid-template-columns: minmax(0, 1fr) repeat(3, clamp(42px, 13vw, 64px));
+    grid-template-columns: minmax(0, 1fr) repeat(4, clamp(40px, 12.5vw, 64px));
     padding-inline: 7px; gap: 5px;
   }
-  .topo:has(#ajustes[popover]) #proximo { grid-column: 2 / -1; line-height: 1.25; }
-  .topo:has(#ajustes[popover]) .onde { grid-column: 1; }
-  .topo:has(#ajustes[popover]) :is(#voltar-campus, #abrir-ajustes, #abrir-guia) { width: 100%; }
+  .topo:has(#ajustes[popover]) #proximo { grid-column: 3 / -1; line-height: 1.25; }
+  .topo:has(#ajustes[popover]) .onde { grid-column: 1 / 3; }
+  .topo:has(#ajustes[popover]) :is(#voltar-campus, #find, #abrir-ajustes, #abrir-guia) { width: 100%; }
+}
+@media (max-width: 11em) {
+  /* A wrapped source badge would take a row away from the focused rack. */
+  .topo:has(#ajustes[popover]) { gap: 4px; padding-inline: 4px; }
+  .assinatura h1 { font-size: 1rem; }
+  .assinatura .selo { white-space: normal; letter-spacing: -.02em; }
 }
 @media (max-height: 510px) and (orientation: landscape) and (max-width: 23em) {
   .topo #proximo span, .assinatura:has(.selo:not([hidden])) h1 { display: none; }

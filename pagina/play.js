@@ -5,7 +5,7 @@ import { createAvatar } from "./play-avatar.js";
 import { controls } from "./play-controls.js";
 import { createHUD } from "./play-hud.js";
 import { createPlayer, stepPlayer, cameraDistance } from "./play-physics.js";
-import { routeFor } from "./play-route.js";
+import { routeFor, keepPositions } from "./play-route.js";
 
 function release(root) {
   root?.traverse((part) => {
@@ -53,9 +53,9 @@ export function createGame(canvas, host, { theme, mode, build }) {
   const flat = new THREE.OrthographicCamera(-8, 8, 5, -5, .05, 125);
   let width = 0, height = 0, frame = 0, lastTime = 0, elapsed = 0, draws = 0;
   let layout, route = [], directory, floor, geometryKey, routeKey, model, player, nearby, checkpoint = 0;
-  let pitch = 0, respawns = 0;
+  let pitch = 0, respawns = 0, currentEnvironment, lastStop;
   const abort = new AbortController(), { signal } = abort;
-  const hud = createHUD(canvas, { platform, go, cover });
+  const hud = createHUD(canvas, { platform, wake });
   const input = controls(canvas, hud, { platform, wake, look, interact, change, home, blocked, signal });
   hud.setView(first, side);
 
@@ -128,31 +128,43 @@ export function createGame(canvas, host, { theme, mode, build }) {
     input.reset();
     lastTime = 0;
     nearby = route[index];
+    hud.show(nearby);
     wake();
   }
   function home() { if (layout) arrive(0, true); }
+  function find() {
+    const kiosk = route[0];
+    if (!kiosk) return;
+    host.travel.open({ owner: "character", title: "Fast travel", go,
+      from: `${kiosk.label} · ${kiosk.caption}`, prompt: "Choose a stop, then interact when you arrive.",
+      places: directory.destinations ?? directory.places });
+  }
   function go(id) {
-    const place = directory.places.get(id);
+    const place = (directory.destinations ?? directory.places).get(id);
     if (!place) return;
     if (place.arrive) place.arrive();
-    else {
-      const i = route.findIndex((p) => p.id === id);
-      if (i >= 0) arrive(i);
-      else update(directory, place.floor ?? floor, id, true);
-    }
+    // Remember shared services too. A later live update must not restore
+    // a previous project's archive after travelling to the global archive.
+    else if (host.selectStop) host.selectStop(id);
+    else update(directory, place.floor ?? floor, id, true);
+    canvas.focus({ preventScroll: true });
   }
-  function update(next, nextFloor, target, travel = false, chosenModel) {
-    const changed = nextFloor !== floor;
+  function update(next, nextFloor, target, travel = false, chosenModel, environment = next.floors.get(nextFloor)?.environment) {
+    const changed = nextFloor !== floor || environment !== currentEnvironment;
+    currentEnvironment = environment;
     directory = next;
     floor = nextFloor;
-    hud.travel.update(directory.places);
     if (travel || changed) model = chosenModel == null ? null : { id: target, value: chosenModel };
     const previous = route[checkpoint]?.id;
-    route = routeFor(directory, floor, target, theme);
+    const nextRoute = routeFor(directory, floor, target, theme, environment);
+    route = changed ? nextRoute : keepPositions(route, nextRoute);
+    if (host.travel.active === "character") {
+      host.travel.update(directory.destinations ?? directory.places, { from: `${route[0].label} · ${route[0].caption}` });
+    }
     // Only the station type changes geometry, so a streaming update, a
     // changed name or a pending request does not rebuild the whole world.
     const shape = JSON.stringify([side, route.map((p) => p.kind === "request" ? "room" : p.kind)]);
-    const labels = JSON.stringify(route.map((p) => [p.id, p.label, p.status, p.caption, p.action]));
+    const labels = JSON.stringify(route.map((p) => [p.id, p.label, p.status]));
     if (labels !== routeKey) {
       hud.setRoute(route);
       routeKey = labels;
@@ -174,7 +186,11 @@ export function createGame(canvas, host, { theme, mode, build }) {
     steam.setVents(runningVents, light);
     if (travel) arrive(Math.max(0, route.findIndex((p) => p.id === target)));
     else if (!player || changed) home();
-    else if (rebuild) arrive(Math.max(0, route.findIndex((p) => p.id === previous)));
+    else if (route[checkpoint]?.id !== previous) {
+      const moved = route.findIndex((p) => p.id === previous);
+      if (moved >= 0) arrive(moved);
+      else home();
+    }
     // A key already held when a live message arrives must never act on a
     // removed stop. Resolve its proximity again against the latest directory.
     nearest();
@@ -186,7 +202,7 @@ export function createGame(canvas, host, { theme, mode, build }) {
     if (platform) {
       side = !side;
       const id = route[checkpoint].id;
-      update(directory, floor, id, true, model?.id === id ? model.value : null);
+      update(directory, floor, id, true, model?.id === id ? model.value : null, currentEnvironment);
       url.searchParams.set("dimension", side ? "2d" : "3d");
     } else {
       first = !first;
@@ -199,9 +215,9 @@ export function createGame(canvas, host, { theme, mode, build }) {
     wake();
   }
   function interact() {
-    if (!nearby || blocked()) return;
-    if (nearby.kind === "travel") hud.travel.open(nearby.label);
-    else directory.places.get(nearby.id)?.activate?.(model?.id === nearby.id ? model.value : null);
+    if (!nearby || blocked() || !hud.shows(nearby)) return;
+    if (nearby.kind === "travel") find();
+    else (directory.destinations ?? directory.places).get(nearby.id)?.activate?.(model?.id === nearby.id ? model.value : null);
   }
   function look(dx, dy) {
     if (platform || !player) return;
@@ -288,6 +304,12 @@ export function createGame(canvas, host, { theme, mode, build }) {
       elapsed += dt;
       const moving = move(dt);
       const camera = cameraForPlayer();
+      // A large prompt can cover the player's feet on a short display.
+      // Shift the projection, leaving collision probes and jump physics alone.
+      const offset = first ? 0 : clamp(hud.actionInset - height * .32, 0, height * .22);
+      if (offset !== (camera.view?.offsetY ?? 0) || (offset && (camera.view?.fullWidth !== width || camera.view.fullHeight !== height))) {
+        camera.setViewOffset(width, height, 0, offset, width, height);
+      }
       camera.updateMatrixWorld();
       const animated = steam.fullFrame(ambient === "vivo" && !host.relogioManual, camera, now);
       const ratio = budget(width, height, nativeRatio, light, moving, lastTime && now - lastTime);
@@ -304,6 +326,10 @@ export function createGame(canvas, host, { theme, mode, build }) {
         points.push({ i, x: (point.x + 1) * width / 2, y: (1 - point.y) * height / 2, d: distance(a, player) });
       });
       hud.draw(points.sort((a, b) => a.d - b.d), nearby, width, height);
+      if (lastStop !== nearby?.id) {
+        lastStop = nearby?.id;
+        host.onApproach?.(nearby);
+      }
       lastTime = moving ? now : 0;
       clearTimeout(timer);
       if (moving) wake();
@@ -311,7 +337,8 @@ export function createGame(canvas, host, { theme, mode, build }) {
     } catch (e) { host.aoErro(e); }
   }
   return {
-    update, home, cover,
+    update, home, find, cover,
+    location: () => nearby?.id,
     motion(value) { ambient = value; wake(); },
     light: () => light,
     setLight(value) { light = value; steam.setVents(runningVents, light); resize(); },

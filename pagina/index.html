@@ -47,6 +47,10 @@ try {
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3ZM9 3v15m6-12v15"/></svg>
     <span data-texto="mapa">Map</span>
   </button>
+  <button type="button" id="find" aria-label="Find a destination" title="Find a destination (/)" aria-keyshortcuts="/" aria-haspopup="dialog" aria-controls="travel" disabled>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6"/></svg>
+    <span>Find</span>
+  </button>
   <button type="button" class="onde" id="localizar" aria-haspopup="dialog" aria-controls="local" disabled>
     <span id="onde">Opening Campus…</span>
   </button>
@@ -176,18 +180,30 @@ try {
     </button>
     <p id="play-hint"></p>
   </div>
-  <dialog id="travel" class="folha" aria-labelledby="travel-title">
-    <form method="dialog">
-      <h2 id="travel-title">Fast travel</h2>
-      <button type="submit" aria-label="Close fast travel">×</button>
-    </form>
-    <p id="travel-from"></p>
-    <label for="travel-query">Find a destination</label>
-    <input type="search" id="travel-query" autocomplete="off" autofocus>
-    <div id="travel-results"></div>
-    <button id="travel-more" type="button">More destinations</button>
-  </dialog>
 </template>
+<dialog id="travel" class="folha" aria-labelledby="travel-title" aria-describedby="travel-from">
+  <form method="dialog">
+    <h2 id="travel-title">Destinations</h2>
+    <button type="submit" aria-label="Close destinations">×</button>
+  </form>
+  <p id="travel-from"></p>
+  <button type="button" id="travel-all" class="all-systems" hidden>All destinations</button>
+  <div class="travel-tools">
+    <input type="search" id="travel-query" aria-label="Find a destination" placeholder="Search" enterkeyhint="go" autocomplete="off" autofocus>
+    <select id="travel-kind" aria-label="Destination type">
+      <option value="all">All types</option>
+      <option value="request">Requests</option>
+      <option value="thread">Threads</option>
+      <option value="provider">Providers</option>
+      <option value="project">Projects</option>
+      <option value="environment">Environments</option>
+      <option value="archive">Archives</option>
+    </select>
+  </div>
+  <p id="travel-count" role="status"></p>
+  <div id="travel-results"></div>
+  <button id="travel-more" type="button">More destinations</button>
+</dialog>
 <dialog class="folha" id="local" aria-labelledby="local-titulo">
   <form method="dialog"><h2 id="local-titulo" data-texto="local">Current location</h2>
     <button type="submit" data-rotulo="fechar" autofocus>×</button>
@@ -214,6 +230,7 @@ try {
   <ul id="guia-estados"></ul>
   <h3 data-texto="atalhos">Keyboard shortcuts</h3>
   <p id="guia-teclas"></p>
+  <p>Press <kbd>/</kbd> or select Find to search all environments. Filter by type, use the arrow keys to move through matches and press Enter to select one.</p>
   <p data-texto="mapaTeclas"></p>
   <p><a href="./licenses.txt" target="_blank" rel="noopener noreferrer" aria-label="Credits and licenses (opens in a new tab)">Credits and licenses <span aria-hidden="true">↗</span></a></p>
 </dialog>

@@ -10,7 +10,10 @@ import { andarEmFoco, andares, baiasDesenhadas, entradasESaidas, planoDeLonge, s
 import { noAndar } from "/nucleo/mundo.js";
 import { criarTela } from "./tela.js";
 import { conversationLink, createArchive, threadLink } from "./archive.js";
-import { criarPainelDeUso, exibirOpcao } from "./uso.js";
+import { criarPainelDeUso, exibirOpcao, identificarCentro } from "./uso.js";
+import { workspaceDirectory, roomKey, projectKey, providerKey, environmentKey } from "./play-directory.js";
+import { travelPanel } from "./travel.js";
+import { leaveFor, takeArrival } from "./waypoint.js";
 
 const el = (id) => document.getElementById(id);
 const estado = { mundo: null, atual: null, andar: null, cena: null, erroDaCena: null, fluxo: null, semEventos: true, registro: [], movimento: "vivo" };
@@ -22,15 +25,50 @@ const gameplay = el("gameplay");
 const mode = ["explore", "platform", "flight"].includes(parametros.get("mode")) ? parametros.get("mode") : "isometric";
 document.documentElement.dataset.gameplay = mode;
 gameplay.value = mode;
+let arrival = takeArrival(window, new URL(location.href));
+if (arrival) {
+  // A person may already be using the local view while linked machines
+  // finish loading. Never drag them away from a newer choice.
+  const cancel = () => { arrival = null; };
+  for (const type of ["pointerdown", "keydown", "wheel"]) {
+    window.addEventListener(type, cancel, { once: true, passive: true, capture: true });
+  }
+}
+function currentStop() {
+  const scene = estado.cena;
+  if (scene?.destination) return scene.destination();
+  const view = scene?.nivel?.();
+  if (view?.nivel === "campus") return null;
+  if (view?.campus && view.predio) return environmentKey(view.predio);
+  if (estado.rack) return providerKey(estado.rack.provedor);
+  if (estado.atual) return roomKey(estado.atual);
+  if (estado.andar) return projectKey(estado.andar);
+  if (estado.emptyEnvironment) return environmentKey(estado.emptyEnvironment);
+  return null;
+}
+function navigate(url) {
+  url.searchParams.delete("view");
+  leaveFor(window, url, currentStop(), estado.mundo?.modo);
+  location.assign(url);
+}
+function resumeArrival() {
+  if (!arrival || !estado.cena || !estado.mundo || estado.suspensa) return;
+  const destination = mapDirectory().get(arrival.id);
+  if (!destination && estado.mundo.loadingLinked) return;
+  const source = arrival.source;
+  arrival = null;
+  if (source !== estado.mundo.modo || !destination?.arrive || document.querySelector("dialog[open]")) return;
+  destination.arrive();
+  if (document.activeElement === document.body) el("tela").focus({ preventScroll: true });
+}
 function switchMode(next) {
   const url = new URL(location.href);
   url.searchParams.set("mode", next);
-  url.searchParams.delete("view");
   const style = document.documentElement.dataset.pacote;
   if (next !== "isometric" && style && !["escritorio-facetado", "estacao-orbital"].includes(style)) {
     url.searchParams.set("pack", "studio");
   }
-  location.assign(url);
+  navigate(url);
 }
 gameplay.addEventListener("change", () => switchMode(gameplay.value));
 window.addEventListener("pageshow", () => { gameplay.value = mode; });
@@ -226,6 +264,7 @@ function semLeitura(mundo) {
 function focar(id, { rolar = false } = {}) {
   const sala = noAndar(estado.mundo).find((s) => s.id === id);
   if (!sala) return;
+  estado.emptyEnvironment = null;
   estado.rack = null;
   estado.atual = id;
   estado.andar = sala.projeto;
@@ -272,6 +311,7 @@ function openRequest(id) {
 function selecionar(id) {
   const sala = noAndar(estado.mundo).find((s) => s.id === id);
   if (!sala) return;
+  estado.emptyEnvironment = null;
   estado.rack = null;
   estado.atual = id;
   estado.andar = sala.projeto;
@@ -311,7 +351,10 @@ function chamarCena(fn) {
 
 /** Troca o andar mostrado. A sala em foco, se era de outro andar, deixa de estar em foco. */
 function irAoAndar(id) {
-  if (!estado.mundo?.projetos.some((p) => p.id === id) || id === estado.andar) return;
+  if (!estado.mundo?.projetos.some((p) => p.id === id)) return;
+  estado.emptyEnvironment = null;
+  estado.pinnedFloor = id;
+  if (id === estado.andar && !estado.atual && !estado.rack) return;
   estado.andar = id;
   estado.rack = null;
   estado.atual = null;
@@ -319,6 +362,26 @@ function irAoAndar(id) {
   chamarCena((c) => c.mostrar(mundoDaVista(estado.mundo), [], id));
   atualizarTopo();
   desenharAndares();
+}
+
+// Use the same arrival for the text list, a map search and either terminal.
+// An environment with no project still has a location and may have providers.
+function visitLocation(id, project, stop) {
+  const world = estado.mundo;
+  if (!world?.ambientes.some((env) => env.id === id)) return;
+  const floors = world.projetos.filter((p) => p.ambiente === id);
+  const floor = project ? floors.find((p) => p.id === project) : floors.find((p) => p.salas) ?? floors[0];
+  if (project && !floor) return;
+  if (floor) irAoAndar(floor.id);
+  else {
+    estado.emptyEnvironment = id;
+    estado.andar = estado.atual = estado.rack = estado.pinnedFloor = null;
+    marcarAtual(el("lista"), null);
+    desenharAndares();
+  }
+  chamarCena((c) => c.irPara?.({ nivel: "predio", id, project, stop }));
+  atualizarTopo();
+  anunciarNivel(el("onde").textContent, "predio");
 }
 
 // A mesma lista cabe no desenho ou abre na ficha. Medir só quando
@@ -355,7 +418,7 @@ pisos.addEventListener("close", disporAndares);
 
 function desenharAndares() {
   const { andares: lista, vazios } = andares(estado.mundo, { andar: estado.andar });
-  navPisos.hidden = lista.length < 2 || Boolean(estado.rack?.semProjeto);
+  navPisos.hidden = lista.length < 2 || Boolean(estado.rack?.semProjeto || estado.emptyEnvironment);
   if (navPisos.hidden) {
     if (pisos.open) pisos.close();
     conteudoPisos = null;
@@ -430,8 +493,11 @@ function atualizarTopo() {
     // A seleção permanece na lista ao afastar a câmera. Vale também no
     // título do mesmo andar, até escolher outra sala ou um rack.
     const sala = !estado.rack && noAndar(m).find((s) => s.id === estado.atual && s.projeto === estado.andar);
-    const projeto = m.projetos.find((p) => p.id === estado.andar);
-    const ambiente = m.ambientes.find((a) => a.id === (projeto?.ambiente ?? estado.rack?.ambiente ?? m.ambientes.find((x) => x.local)?.id));
+    // Free flight can reach a station before the user visits any project on
+    // that planet. Keep a previous floor out of the station's breadcrumb.
+    const machine = estado.rack?.ambiente;
+    const projeto = m.projetos.find((p) => p.id === estado.andar && (!machine || machine === p.ambiente));
+    const ambiente = m.ambientes.find((a) => a.id === (machine ?? projeto?.ambiente ?? estado.emptyEnvironment ?? m.ambientes.find((x) => x.local)?.id));
     const rack = estado.rack && m.provedores.find((p) => p.id === estado.rack.provedor);
     const centro = rack && nomeDoCentro(rack);
     const nome = centro && centro !== rack.nome ? `${centro} (${rack.nome})` : centro;
@@ -470,7 +536,7 @@ function atualizarTopo() {
   const voltar = el("voltar-campus");
   if (voltar) {
     voltar.hidden = !estado.cena || !m.ambientes.length;
-    voltar.disabled = vista?.nivel === "campus";
+    voltar.disabled = mode === "isometric" && vista?.nivel === "campus";
   }
   el("modo").hidden = m.modo !== "demo" && !m.loadingLinked;
   if (!el("modo").hidden) {
@@ -541,6 +607,8 @@ function receber({ mundo, mudancas }) {
   registrar(eventos);
   estado.mundo = mundo;
   estado.desconectado = false;
+  el("find").disabled = false;
+  refreshDirectory();
   estado.tentativa = 0;
   painelUso.atualizar(mundo);
   archive.update(mundo);
@@ -548,10 +616,14 @@ function receber({ mundo, mudancas }) {
   // O registro ("Recent activity") vai logo depois da sua mesa, à vista sem rolar a lista.
   const texto = desenharLista(el("lista"), mundo, { atual: estado.atual, registro: el("registro").closest("section") });
   el("resumo").textContent = mundo.loadingLinked ? T.loadingLinked : texto.titulo;
-  if (estado.atual && !noAndar(mundo).some((s) => s.id === estado.atual)) estado.atual = null;
+  const current = estado.atual && noAndar(mundo).find((s) => s.id === estado.atual);
+  if (!current) estado.atual = null;
+  else estado.andar = current.projeto;
   // O andar mostrado só muda quando você muda: um pedido novo em outro andar aparece na fila, não puxa a vista.
   if (estado.rack && !mundo.provedores.some((p) => p.id === estado.rack.provedor)) estado.rack = null;
-  if (!estado.rack?.semProjeto && !mundo.projetos.some((p) => p.id === estado.andar && (p.salas > 0 || estado.rack))) {
+  if (estado.emptyEnvironment && !mundo.ambientes.some((a) => a.id === estado.emptyEnvironment)) estado.emptyEnvironment = null;
+  if (estado.andar !== estado.pinnedFloor) estado.pinnedFloor = null;
+  if (!estado.emptyEnvironment && !estado.rack?.semProjeto && !mundo.projetos.some((p) => p.id === estado.andar && (p.salas > 0 || estado.rack || estado.pinnedFloor))) {
     estado.rack = null;
     estado.andar = andarEmFoco(mundo, estado.atual);
   }
@@ -571,6 +643,7 @@ function receber({ mundo, mudancas }) {
   }
   // Com o relógio manual (filme), quem diz a hora da cena é quem a desenha.
   chamarCena((c) => c.mostrar(mundoDaVista(mundo), mudancas, estado.andar, estado.relogioManual ? { eventos, agora: estado.agoraManual } : { eventos }));
+  resumeArrival();
   // Resolve the location action against the same provider list as the map.
   atualizarTopo();
 }
@@ -585,6 +658,7 @@ function ligarFluxo() {
   function desconectar() {
     if (estado.desconectado) return;
     estado.desconectado = true;
+    refreshDirectory();
     if (estado.mundo) chamarCena((c) => c.mostrar(mundoDaVista(estado.mundo), [], estado.andar));
     estado.semEventos = true;
     painelUso.atualizar(estado.mundo, true);
@@ -665,17 +739,19 @@ opcoesPisos.addEventListener("click", (evento) => {
   if (naFicha) revelarCena();
 });
 document.addEventListener("keydown", (evento) => {
-  if (evento.defaultPrevented) return;
+  if (evento.defaultPrevented || evento.isComposing) return;
   const guia = evento.key === "?";
+  const find = evento.key === "/";
   const browse = evento.key.toLowerCase() === "a";
   if (browse && mode !== "isometric" && estado.cena && [el("tela"), document.body].includes(evento.target)) return;
-  if ((!guia && !browse && evento.key.toLowerCase() !== "n") || evento.ctrlKey || evento.metaKey || evento.altKey) return;
-  if (document.querySelector("dialog[open]") || (guia && evento.repeat)) return;
+  if ((!find && !guia && !browse && evento.key.toLowerCase() !== "n") || evento.ctrlKey || evento.metaKey || evento.altKey) return;
+  if (document.querySelector("dialog[open]") || ((guia || find) && evento.repeat)) return;
   const alvo = evento.target;
   const digitando = alvo?.closest?.("textarea, select, [contenteditable]") || (alvo?.tagName === "INPUT" && !["checkbox", "radio", "button", "submit", "reset"].includes(alvo.type));
   if (digitando) return;
   evento.preventDefault();
-  if (guia) el("abrir-guia").click();
+  if (find) el("find").click();
+  else if (guia) el("abrir-guia").click();
   else if (browse) archive.show();
   else proximoPedido();
 });
@@ -706,12 +782,9 @@ document.addEventListener("campus:nivel", (evento) => {
 
 /** A list selection goes to the first floor, or stays on the map if there is none. */
 function entrarNoPredio(botao) {
-  estado.rack = null;
   const id = botao.dataset.predio;
   const primeiro = el("lista").querySelector(`button[data-andar][data-ambiente="${CSS.escape(id)}"]`);
-  if (primeiro) irAoAndar(primeiro.dataset.andar);
-  chamarCena((c) => c.irPara?.({ nivel: "predio", id }));
-  atualizarTopo();
+  visitLocation(id);
   if (primeiro) {
     primeiro.focus();
     primeiro.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -725,9 +798,7 @@ function entrarNoPredio(botao) {
 
 /** Enter (ou clique) num andar da lista: a cena mostra este andar inteiro; o foco fica no botão do andar. */
 function entrarNoAndar(botao) {
-  estado.rack = null;
-  irAoAndar(botao.dataset.andar);
-  chamarCena((c) => c.irPara?.({ nivel: "predio", id: botao.dataset.ambiente, project: botao.dataset.andar }));
+  visitLocation(botao.dataset.ambiente, botao.dataset.andar);
   anunciarNivel(botao.dataset.anuncio, "predio");
 }
 
@@ -768,6 +839,7 @@ function verProvedor(provedor, idModelo, salaAtiva, ambienteDoFiltro) {
   const ambiente = maquina ?? andar?.ambiente ?? m.ambientes.find((a) => a.local)?.id;
   if (andar) irAoAndar(andar.id);
   else if (!ambiente) return;
+  estado.emptyEnvironment = null;
   estado.rack = { provedor, ambiente, modelo, semProjeto: !andar, nome: escolha?.value === modelo ? escolha.selectedOptions[0]?.textContent : modelo };
   aviso(semLeitura(m) ?? estado.erroDaCena);
   if (!andar) {
@@ -883,6 +955,69 @@ const painelUso = criarPainelDeUso({
   temCena: () => Boolean(estado.cena && !estado.suspensa),
 });
 
+const travel = travelPanel(el("travel"), (covered) => {
+  chamarCena((c) => c.cobrir(covered || !!document.querySelector("dialog[open]")));
+}, (title, id) => identificarCentro(title, estado.mundo.provedores.find((p) => p.id === id)));
+// Walking or piloting into range updates the text selection without moving
+// the camera again. Opening a screen or a source link still requires input.
+function onApproach(place) {
+  if (place?.room) {
+    if (estado.atual !== place.room) selecionar(place.room);
+    return;
+  }
+  const provider = place?.provider;
+  if (!estado.atual && (estado.rack?.provedor ?? null) === (provider ?? null)) {
+    if (provider && place.environment && estado.rack.ambiente !== place.environment) {
+      estado.rack.ambiente = place.environment;
+      atualizarTopo();
+    }
+    return;
+  }
+  if (estado.rack?.semProjeto && !provider) {
+    estado.emptyEnvironment = estado.rack.ambiente;
+    estado.andar = null;
+  }
+  estado.atual = null;
+  estado.rack = provider ? { provedor: provider, ambiente: place.environment } : null;
+  marcarAtual(el("lista"), null);
+  atualizarTopo();
+  desenharAndares();
+}
+const actions = {
+  onApproach,
+  travel, visitLocation, aoEscolher: escolherNoDesenho, visitProvider: verProvedor, openRequest,
+  openArchive: archive.show, aoAbrirTela: abrirTela, aoVerUso: painelUso.mostrar, aoMarcar: selecionar,
+  aoEntrarNoPredio: (_environment, floor) => floor && irAoAndar(floor), aoIrAoAndar: irAoAndar,
+};
+function mapDirectory() {
+  const world = estado.desconectado ? { ...estado.mundo, disconnected: true } : estado.mundo;
+  return workspaceDirectory(world, actions).destinations;
+}
+function refreshDirectory() {
+  if (travel.active === "map") travel.update(mapDirectory());
+}
+el("find").addEventListener("click", () => {
+  if (!estado.mundo || document.querySelector("dialog[open]")) return;
+  if (estado.cena?.find && !estado.suspensa) return chamarCena((c) => c.find());
+  travel.open({
+    owner: "map", title: "Destinations", places: mapDirectory(),
+    prompt: "Search by name, environment or project.",
+    go(id) {
+      const place = mapDirectory().get(id);
+      if (!place) return;
+      if (place.kind === "archive" || place.kind === "usage") return place.activate();
+      if (!estado.cena || estado.suspensa) {
+        if (place.room) return abrirTela(place.room);
+        if (place.activate) return place.activate();
+        place.arrive?.();
+        return el("localizar").click();
+      }
+      place.arrive?.();
+      revelarCena();
+    },
+  });
+});
+
 // A lista continua ao vivo mesmo quando o navegador libera os recursos 3D.
 function aoSuspender(suspensa) {
   estado.suspensa = suspensa;
@@ -961,15 +1096,16 @@ function temWebGL() {
 // A cena 3D é opcional: se o navegador não tiver WebGL, ou o pacote de conteúdo não carregar, a lista continua
 // valendo sozinha (o aviso diz o porquê).
 // (Na prova do recorte a página não abre a cena dela: a prova abre as duas que compara.)
-(parametros.has("provar") ? new Promise(() => {}) : import("./carregar-pacote.js").then((m) => m.cenaComPacote(mode)))
+(parametros.has("provar") ? new Promise(() => {}) : import("./carregar-pacote.js").then((m) => m.cenaComPacote(mode, navigate)))
   .then(({ criarCena }) => {
     // ?soltas desenha as placas uma a uma, como na prova do estilo: serve para comparar com a cena juntada.
     // Marco 4: entrar num prédio que não é o do andar mostrado pede um andar dele; as setas trocam de andar.
-    estado.cena = criarCena(el("tela"), { aoEscolher: escolherNoDesenho, visitProvider: verProvedor, openRequest, openArchive: archive.show, aoAbrirTela: abrirTela, aoVerUso: painelUso.mostrar, aoMarcar: selecionar, aoEntrarNoPredio: (_ambiente, andar) => andar && irAoAndar(andar), aoIrAoAndar: irAoAndar, aoErro: falharCena, aoSuspender, leve: leveInicial(), soltas: parametros.has("soltas"), modo: estado.movimento, ...perfilDaUrl(), relogioManual: estado.relogioManual });
+    estado.cena = criarCena(el("tela"), { ...actions, aoErro: falharCena, aoSuspender, leve: leveInicial(), soltas: parametros.has("soltas"), modo: estado.movimento, ...perfilDaUrl(), relogioManual: estado.relogioManual });
     window.campus = { cena: estado.cena, estado, receber, focar, painel: painelDaTela };
     painelUso.atualizar(estado.mundo, estado.desconectado);
     if (document.querySelector("dialog[open]")) estado.cena.cobrir(true);
     if (estado.mundo) chamarCena((c) => c.mostrar(mundoDaVista(estado.mundo), [{ tipo: "tudo" }], estado.andar));
+    resumeArrival();
     atualizarTopo();
   })
   .catch((erro) => {

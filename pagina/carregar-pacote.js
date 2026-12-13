@@ -18,7 +18,7 @@ async function loadAsset(read) {
 }
 
 /** Lê /pacote.json, importa a entrada e confere os ganchos. Devolve o pacote normalizado. */
-async function readPack(mode) {
+async function readPack(mode, navigate = (url) => globalThis.location.assign(url)) {
   let estado;
   try {
     const pedido = new URLSearchParams(globalThis.location?.search).get("pack");
@@ -46,7 +46,7 @@ async function readPack(mode) {
       seletor.addEventListener("change", () => {
         const url = new URL(globalThis.location.href);
         url.searchParams.set("pack", builtInStyle(seletor.value)?.slug ?? seletor.value);
-        globalThis.location.assign(url);
+        navigate(url);
       }, { once: true });
     }
   }
@@ -57,8 +57,8 @@ function playable(name) {
   return ["studio", "orbital"].includes(builtInStyle(name)?.slug);
 }
 
-export async function carregarPacote() {
-  const { estado, manifesto } = await readPack("isometric");
+export async function carregarPacote(navigate) {
+  const { estado, manifesto } = await readPack("isometric", navigate);
   const { name, entry } = manifesto;
   const base = estado.base === `/pacotes/${name}/` && ["escritorio-facetado", "estacao-orbital"].includes(name) ? estado.base : "/pacote/";
   let modulo;
@@ -75,10 +75,10 @@ export async function carregarPacote() {
 
 let cena = null;
 /** O módulo da cena com o pacote já entregue a ele (uma carga só por página). */
-export function cenaComPacote(mode = "isometric") {
+export function cenaComPacote(mode = "isometric", navigate) {
   if (mode === "flight" || mode === "explore" || mode === "platform") {
     cena ??= Promise.all([
-      readPack(mode),
+      readPack(mode, navigate),
       loadAsset(() => mode === "flight" ? import("./flight.js") : import("./play-host.js")),
       mode === "flight" ? {} : loadAsset(() => mode === "explore" ? import("./play-explore.js") : import("./play-platform.js")),
     ]).then(([{ manifesto }, play, layout]) => {
@@ -89,7 +89,7 @@ export function cenaComPacote(mode = "isometric") {
     });
     return cena;
   }
-  cena ??= Promise.all([carregarPacote(), loadAsset(() => import("./cena.js"))]).then(([pacote, modulo]) => {
+  cena ??= Promise.all([carregarPacote(navigate), loadAsset(() => import("./cena.js"))]).then(([pacote, modulo]) => {
     modulo.usarPacote(pacote);
     return modulo;
   });

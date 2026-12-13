@@ -23,7 +23,8 @@
 .play-hud button { pointer-events: auto; min-height: 44px; touch-action: manipulation; }
 .play-hud button:hover { background: var(--accent); }
 .play-hud button:active { translate: 0 1px; }
-.play-tools { position: absolute; display: flex; gap: 6px; top: 12px; left: 12px; }
+.play-tools { position: absolute; display: flex; gap: 6px; top: 12px; left: 12px; max-width: calc(100% - 78px); }
+.play-tools button { white-space: normal; text-wrap: balance; line-height: 1.2; }
 .play-signs span:not([hidden]) {
   position: absolute; display: block; padding: 4px 9px; line-height: 1.45; font-size: var(--apoio);
   white-space: nowrap; max-width: min(156px, 36%); text-overflow: ellipsis; overflow: hidden;
@@ -42,6 +43,9 @@
 #play-action:hover { border-color: var(--accent); }
 #play-action span { min-width: 0; }
 #play-action bdi { display: block; font-size: var(--apoio); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#play-action small:not([hidden]) { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  font-size: var(--apoio); font-weight: 500; font-variant-numeric: tabular-nums; line-height: 1.26;
+  white-space: normal; text-wrap: balance; overflow-wrap: anywhere; overflow: hidden; }
 #play-action strong { font-size: 1rem; color: var(--accent); }
 #play-action kbd { color: var(--ink); background: var(--paper); }
 #play-hint {
@@ -49,14 +53,27 @@
   font-size: var(--apoio); padding: 5px 11px; font-weight: 550;
 }
 #move-stick, #play-jump { display: none; }
+#travel { width: min(35rem, calc(100vw - 24px)); }
 #travel #travel-from { margin: 12px 0 14px; color: var(--apagado); }
-#travel label { font-weight: 600; }
-#travel-query { width: 100%; min-height: 46px; margin: 6px 0 14px; font: inherit; font-size: 1rem;
+.travel-tools { display: flex; gap: 8px; flex-wrap: wrap; }
+#travel-kind { flex: 1 1 9em; min-height: 46px; padding-inline: 8px; font-size: 1rem; }
+#travel-query { flex: 3 1 9em; min-width: 0; min-height: 46px; font: inherit; font-size: 1rem;
   background: var(--fundo); color: var(--texto); border: 1px solid var(--linha); border-radius: 10px; padding-inline: 10px; }
+#travel #travel-count { color: var(--apagado); font-size: var(--apoio); margin: 12px 0 8px; }
 #travel-results { display: grid; gap: 6px; }
-#travel-results button { display: grid; grid-template-columns: 1fr auto; align-items: center; text-align: start; padding: 10px 14px; gap: 2px 16px; }
+#travel-results button { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; text-align: start; padding: 10px 14px; gap: 2px 16px; overflow-wrap: anywhere; scroll-margin-block: 5rem 8px; }
+#travel-results button[data-kind=request] { border-inline-start: 4px solid var(--precisa); }
+#travel-results button[data-kind=provider] { border-inline-start: 4px solid var(--trabalhando); }
 #travel-results bdi { font-weight: 640; }
 #travel-results span { grid-column: 1; color: var(--apagado); font-size: var(--apoio); }
+#travel-results .limit-row { --meter: var(--saldo); display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; margin-top: 5px; color: var(--texto); }
+#travel-results .limit-row bdi { font-weight: 500; }
+#travel-results .limit-row strong { font-variant-numeric: tabular-nums; }
+#travel-results .limit-row i { grid-column: 1 / -1; height: 4px; border-radius: 4px;
+  background: linear-gradient(to right, var(--meter) var(--remaining), var(--trilho) 0); }
+#travel-results .limit-row.low { --meter: var(--escasso); }
+#travel-results .limit-row.low strong { color: var(--escasso); }
+#travel-results .limit-row.exhausted i { background: repeating-linear-gradient(125deg, var(--trilho) 0 4px, var(--escasso) 4px 6px); }
 #travel-results button::after { grid-column: 2; grid-row: 1 / 3; content: "›"; font-size: 1.45rem; }
 #travel-more { margin-top: 12px; min-height: 44px; width: 100%; }
 @media (any-pointer: coarse), (max-width: 760px) {
@@ -67,7 +84,7 @@
   }
   #move-stick { left: 14px; width: clamp(72px, 21cqi, 103px); aspect-ratio: 1; }
   #move-stick span { width: 41%; aspect-ratio: 1; border-radius: 50%; background: var(--paper); box-shadow: var(--lift); }
-  #play-jump:not([hidden]) { right: 14px; width: 70px; height: 70px; font-size: 1rem; }
+  #play-jump:not([hidden]) { right: 12px; width: clamp(70px, 3rem, 76px); height: 70px; padding: 0; font-size: min(1rem, 24px); }
   #play-action:not([hidden]) { bottom: 20px; max-width: calc(100% - 226px); text-align: center; justify-content: center; }
   #play-action kbd, #play-hint { display: none; }
 }
@@ -141,7 +158,7 @@
 .flight-labels button[data-side=out]::after { bottom: -19px; }
 .flight-labels button[data-side=right]::after { inset: 50% auto auto -4px; transform: translateY(-50%) rotate(45deg); }
 .flight-labels button[data-side=left]::after { inset: 50% -4px auto auto; transform: translateY(-50%) rotate(45deg); }
-.flight-labels button small { text-transform: uppercase; font-size: .67rem; letter-spacing: .1em; color: var(--accent); }
+.flight-labels button small { text-transform: uppercase; font-size: max(12px, .7rem); letter-spacing: .08em; color: var(--accent); }
 .flight-labels button bdi { display: block; max-width: 100%; overflow: hidden; white-space: nowrap;
   text-overflow: ellipsis; font-size: .875rem; font-weight: 640; }
 .flight-labels [data-kind=provider] { --accent: #ffd48b; }
@@ -156,9 +173,8 @@
 [data-gameplay=flight] #play-action kbd { background: var(--accent); }
 [data-gameplay=flight] #play-hint { border: 0; color: #dae4ff; }
 [data-gameplay=flight] .all-systems { margin-bottom: 12px; }
-[data-gameplay=flight] #travel-results :is(bdi, span) { overflow-wrap: anywhere; }
 @container (max-width: 530px) {
-  .flight-speed { top: 15px; padding: 3px 7px; right: 65px; line-height: 30px; font-size: var(--apoio); }
+  .flight-speed { padding: 6px 7px; right: 65px; line-height: 30px; font-size: var(--apoio); }
   .flight-speed::before { content: none; }
   .flight-labels button bdi { font-size: var(--apoio); }
   [data-gameplay=flight] #play-action:not([hidden]) { bottom: 26px; max-width: calc(100% - 192px); padding-inline: 10px; }
@@ -171,6 +187,9 @@
   background-repeat: no-repeat;
   background-size: 13px 2px,13px 2px,13px 2px,13px 2px,2px 13px,2px 13px,2px 13px,2px 13px;
   filter: drop-shadow(0 1px 2px #060c25);
+}
+@container (max-width: 20rem) {
+  .flight-speed { display: none; }
 }
 @container (max-width: 350px) {
   [data-gameplay=flight] #play-action:not([hidden]) { padding-inline: 4px; max-width: calc(100% - 182px); }

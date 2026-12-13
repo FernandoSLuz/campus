@@ -1,72 +1,13 @@
+import { actionPrompt, instrumentLayout } from "./play-controls.js";
+
 const el = (id) => document.getElementById(id);
-const pageSize = 36;
 
-export function travelPanel(dialog, go, cover) {
-  const search = el("travel-query"), results = el("travel-results"), more = el("travel-more");
-  let places, last, limit;
-  function render() {
-    const term = search.value.trim().toLowerCase();
-    const found = [];
-    for (const place of places.values()) {
-      if (term && ![place.label, place.path, place.caption].some((s) => s?.toLowerCase().includes(term))) continue;
-      found.push([place.id, place.label, place.path, place.caption]);
-      if (found.length > limit) break;
-    }
-    const signature = JSON.stringify(found);
-    if (last === signature) return;
-    last = signature;
-    const focused = document.activeElement;
-    const hadFocus = results.contains(focused) || focused === more;
-    const nextIndex = results.childElementCount;
-    const buttons = found.slice(0, limit).map(([id, label, path, caption]) => {
-      const button = document.createElement("button");
-      button.dataset.stop = id;
-      const title = document.createElement("bdi"), info = document.createElement("span");
-      title.textContent = label;
-      info.textContent = [path, caption].filter(Boolean).join(" · ");
-      button.append(title, info);
-      return button;
-    });
-    results.replaceChildren(...buttons);
-    more.hidden = found.length <= limit;
-    if (!buttons.length) results.textContent = "No matching destinations.";
-    if (hadFocus) {
-      const match = focused === more ? buttons[nextIndex] : buttons.find((b) => b.dataset.stop === focused.dataset.stop);
-      (match ?? search).focus();
-    }
-  }
-  search.addEventListener("input", () => { limit = pageSize; render(); });
-  more.addEventListener("click", () => { limit += pageSize; render(); });
-  results.addEventListener("click", (event) => {
-    const id = event.target.closest("button")?.dataset.stop;
-    if (!places.has(id)) return;
-    dialog.close();
-    go(id);
-  });
-  dialog.addEventListener("close", () => cover(false));
-  return {
-    open(from, prompt = "Choose a stop, then interact when you arrive.") {
-      if (dialog.open) return;
-      el("travel-from").textContent = `${from} · ${prompt}`;
-      limit = pageSize;
-      search.value = "";
-      render();
-      cover(true);
-      dialog.showModal();
-      dialog.scrollTop = 0;
-    },
-    update(next) { places = next; if (dialog.open) render(); },
-  };
-}
-
-export function createHUD(canvas, { platform, go, cover }) {
+export function createHUD(canvas, { platform, wake }) {
   const template = el("player-ui").content.cloneNode(true);
-  const hud = template.querySelector(".play-hud"), dialog = template.querySelector("dialog");
+  const hud = template.querySelector(".play-hud");
   canvas.parentElement.append(hud);
-  document.body.append(dialog);
   document.body.classList.add("playing");
   document.querySelector("[data-camera]").hidden = false;
-  const travel = travelPanel(dialog, go, cover);
   const marks = hud.querySelector(".play-signs");
   const action = el("play-action"), change = el("perspective"), home = el("return-stop"), hint = el("play-hint");
   const jump = el("play-jump"), stick = el("move-stick");
@@ -91,9 +32,13 @@ export function createHUD(canvas, { platform, go, cover }) {
   }
   el("guia-teclas").textContent = "N for next request. Focus the scene and use F for the list or U for data centers. A opens the archive outside the scene.";
   document.querySelector("#guia [data-texto=mapaTeclas]").hidden = true;
-  let signs = [], current;
+  let signs = [];
+  const prompt = actionPrompt(action);
+  const controls = instrumentLayout(hud, wake);
   return {
-    travel, jump, stick, knob: stick.firstElementChild, action, change, home,
+    jump, stick, knob: stick.firstElementChild, action, change, home,
+    get actionInset() { return controls.actionInset; },
+    ...prompt,
     setView(first, side) {
       change.textContent = platform ? (side ? "Switch to 3D" : "Switch to 2D") : (first ? "Third person" : "First person");
       hud.classList.toggle("side", side);
@@ -110,27 +55,19 @@ export function createHUD(canvas, { platform, go, cover }) {
         return mark;
       });
       marks.replaceChildren(...signs);
-      current = undefined;
     },
     draw(points, nearby, width, height) {
-      if (current !== nearby) {
-        current = nearby;
-        action.hidden = !nearby;
-        if (nearby) {
-          action.title = [nearby.label, nearby.caption, nearby.action].join(" · ");
-          action.querySelector("bdi").textContent = nearby.label;
-          action.querySelector("strong").textContent = nearby.action;
-        }
-      }
+      prompt.show(nearby);
       // Project in CSS pixels. Reserve room for the toolbar, action and stick.
       const placed = [];
       const size = Math.min(156, width * .36);
+      const labelHeight = Math.ceil(14 + controls.rem * .8125 * 1.45);
       const visible = new Set();
       for (const { i, x, y } of points) {
         if (placed.length >= (width < 600 ? 2 : 5)) break;
-        if (y < 43 || y > height - 114 || (y < 100 && (x < 295 || x + size / 2 > width - 60))) continue;
+        if (y < labelHeight + 6 || y > height - 12 || controls.occupied(x - size / 2, y - labelHeight, size, labelHeight)) continue;
         if (x < size / 2 + 6 || x > width - size / 2 - 6) continue;
-        if (placed.some((a) => Math.abs(a.x - x) < size + 6 && Math.abs(a.y - y) < 40)) continue;
+        if (placed.some((a) => Math.abs(a.x - x) < size + 6 && Math.abs(a.y - y) < labelHeight + 6)) continue;
         signs[i].style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%,-100%)`;
         visible.add(i);
         placed.push({ x, y });
@@ -141,9 +78,9 @@ export function createHUD(canvas, { platform, go, cover }) {
       });
     },
     dispose() {
+      controls.dispose();
       document.body.classList.remove("playing");
       hud.remove();
-      dialog.remove();
     },
   };
 }
