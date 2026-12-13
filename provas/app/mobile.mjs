@@ -18,10 +18,23 @@ function inspect() {
   const controls = Array.from(document.querySelectorAll(".play-hud button, #move-stick, #camera-lista, .camera button[data-acao]"));
   const visible = controls.filter((c) => c.getClientRects().length && c.offsetWidth);
   const problems = [];
+  const ship = campus.cena.medidas().ship;
+  const speed = document.querySelector(".flight-speed");
   for (const item of visible) {
     const name = item.id || item.dataset.body || item.dataset.acao;
     const box = item.getBoundingClientRect();
     if (box.width < 43 || box.height < 43) problems.push([name, "small", box.width, box.height]);
+    if (item.matches("#play-jump, #return-stop, #perspective, #play-action") &&
+      (item.scrollWidth > item.clientWidth + 1 || item.scrollHeight > item.clientHeight + 1)) problems.push([name, "text overflow"]);
+    if (ship && item.id === "play-action" && scene.top + ship.y + ship.r > box.top + 1) problems.push([name, "ship covered"]);
+    if (item.dataset.body) {
+      const kind = item.querySelector("small").getBoundingClientRect();
+      if (kind.left < box.left || kind.right > box.right) problems.push([name, "clipped type"]);
+    }
+    if (speed?.offsetWidth) {
+      const s = speed.getBoundingClientRect();
+      if (box.left < s.right && box.right > s.left && box.top < s.bottom && box.bottom > s.top) problems.push([name, "speed covered"]);
+    }
     if (box.left < scene.left - 1 || box.right > scene.right + 1 ||
       box.top < scene.top - 1 || box.bottom > scene.bottom + 1) problems.push([name, "clipped"]);
     if (!item.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))) problems.push([name, "obscured"]);
@@ -116,7 +129,10 @@ try {
           `${field} changed after WebGL recovery ${JSON.stringify({ before, after })}`);
       }
     }
-    for (const [width, height] of [[390, 844], [320, 568], [844, 390]]) {
+    for (const [width, height, standard = 16] of [
+      [390, 844], [320, 568], [844, 390], [390, 844, 24], [320, 568, 32], [844, 390, 32],
+    ]) {
+      await nav.enviar("Page.setFontSizes", { fontSizes: { standard } });
       await size(width, height);
       await nav.esperarPor(`innerWidth === ${width} && innerHeight === ${height}`);
       await wait(280);
@@ -124,9 +140,10 @@ try {
       assert.equal(layout.width, width);
       assert.ok(layout.count >= 5, "missing touch controls");
       assert.ok(layout.pixels <= layout.css * 1.02, "Light mode should cap the buffer at one pixel per CSS pixel");
-      assert.deepEqual(layout.problems, [], `${mode} at ${width} · ${JSON.stringify(layout.problems)}`);
-      if (mode === "flight" && width === 390) assert.ok(layout.labels >= 1, "no flight markers in portrait");
+      assert.deepEqual(layout.problems, [], `${mode} at ${width}, ${standard}px type · ${JSON.stringify(layout.problems)}`);
+      if (mode === "flight" && width === 390 && standard === 16) assert.ok(layout.labels >= 1, "no flight markers in portrait");
     }
+    await nav.enviar("Page.setFontSizes", { fontSizes: { standard: 16 } });
     assert.deepEqual(await nav.avaliar("window.renderErrors"), []);
     console.log(`${mode} passed touch geometry, drawing budget and offscreen resume (${calls} calls)`);
   }

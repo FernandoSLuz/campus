@@ -48,7 +48,7 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm ci --ignore-scripts
-      - name: Test startup, navigation, zoom, rack activity and the static demo
+      - name: Test all four modes, navigation, mobile layouts and the static demo
         run: |
           browser="$(command -v google-chrome || command -v chromium)"
           test -x "$browser"
