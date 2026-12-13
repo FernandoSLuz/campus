@@ -73,7 +73,7 @@ Run `npm start -- --help` for the full list. Pass options after npm’s `--` sep
 
 ## Exploring the campus
 
-Choose **Gameplay** in the header or open **View**. **Isometric** shows the map. **Explore** lets you walk, run and switch between first and third person. **Platform** gives you a side view or a route with depth. Both character modes start at a fast-travel station. See the [gameplay plan, controls and playable links](docs/gameplay.md).
+Choose **Gameplay** in the header or open **View**. **Isometric** shows the map. **Explore** lets you walk, run and switch between first and third person. **Platform** gives you a side view or a route with depth. Both character modes start at a fast-travel station. **Flight** puts you at the controls of a ship. Visit an environment planet, browse its project moons or use the star chart to jump to a chat, provider or archive. See the [gameplay plan, controls and playable links](docs/gameplay.md).
 
 Use **Style** to switch between the two built-in scenes. **Providers** lists the instances reported by T3 with their environment names. Pick a model and choose **Show rack** to focus it, even on a machine without projects. Each floor fits six provider bays with three racks per bay. Selecting a room or a model brings its rack into view. The catalog shows whether each instance accepts subagent tasks when T3 reports this. If the initial list is shortened, Campus also searches for GPT models and indicates how many models remain omitted.
 
