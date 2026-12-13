@@ -87,3 +87,80 @@
   #play-hint { display: none; }
   #play-action:not([hidden]) { bottom: 10px; }
 }
+
+/* Wayfinding follows each mode's scale, from an arm's-length field guide
+   to a flag at the next jump and illuminated flight instruments. */
+[data-gameplay=explore] .play-signs span:not([hidden]) {
+  border-radius: 18px; border: 1px solid #18243433; border-left: 5px solid var(--ink);
+  padding-inline: 10px 12px;
+}
+[data-gameplay=explore] .play-signs span[data-status=waiting] { border-left-color: var(--precisa); }
+[data-gameplay=explore] .play-signs span[data-status=active] { border-left-color: var(--trabalhando); }
+[data-gameplay=explore] .play-signs span[data-status=done] { border-left-color: var(--concluido); }
+[data-gameplay=explore] .play-signs span[data-status=error] { border-left-color: var(--erro); }
+[data-gameplay=platform] .play-hud :is(button, .play-signs span, #play-hint) {
+  border-radius: 7px; border-width: 2px; box-shadow: 0 3px var(--ink), 0 6px 12px #12163229;
+}
+[data-gameplay=platform] .play-tools button { background: var(--accent); border-color: var(--ink); }
+[data-gameplay=platform] .play-tools button:hover { background: var(--paper); }
+[data-gameplay=platform] .play-signs span { font-weight: 760; }
+[data-gameplay=flight] .play-hud {
+  --ink: #070e28; --paper: #f4f8ff; --accent: #7eeeff; --line: #92cfff6b;
+  --lift: 0 2px 10px #0004;
+}
+[data-gameplay=flight][data-pacote=escritorio-facetado] .play-hud { --accent: #ffcb86; --line: #ffcf9170; }
+[data-gameplay=flight] .play-hud :is(button, #play-hint), .flight-speed {
+  background: #090f2be8; color: var(--paper); border: 1px solid var(--line);
+  border-radius: 11px; font-variant-numeric: tabular-nums;
+}
+[data-gameplay=flight] .play-hud button:hover { background: #232f56; border-color: var(--accent); }
+[data-gameplay=flight] #return-stop { background: var(--accent); color: var(--ink); font-weight: 750; }
+[data-gameplay=flight] #return-stop::before { content: "✧"; font-size: 1.15em; margin-right: 6px; }
+[data-gameplay=flight] #return-stop:hover { background: white; }
+.flight-speed { position: absolute; top: 12px; right: 65px; padding: 10px 14px; line-height: 22px; font-weight: 600; }
+.flight-speed::before { content: "///"; margin-right: 9px; color: var(--accent); letter-spacing: -.06em; }
+.wide .flight-speed { display: none; }
+[data-gameplay=flight] .flight-labels button {
+  position: absolute; top: 0; left: 0; display: grid; gap: 1px; justify-items: center;
+  align-content: center; grid-template-columns: minmax(0, 1fr); padding: 4px 8px; min-height: 44px; line-height: 1.22;
+  background: #0a1231da; border-color: #d3e1ff47;
+}
+.flight-labels button::after {
+  content: ""; position: absolute; inset: auto auto -5px 50%; width: 7px; height: 7px;
+  background: var(--accent); transform: translateX(-50%) rotate(45deg);
+}
+.flight-labels button small { text-transform: uppercase; font-size: .67rem; letter-spacing: .1em; color: var(--accent); }
+.flight-labels button bdi { display: block; max-width: 100%; overflow: hidden; white-space: nowrap;
+  text-overflow: ellipsis; font-size: .875rem; font-weight: 640; }
+.flight-labels [data-kind=provider] { --accent: #ffd48b; }
+.flight-labels [data-kind=moon] { --accent: #d2beff; }
+.flight-labels [data-status=waiting] { --accent: #ffd059; }
+[data-gameplay=flight] #play-action:not([hidden]) { background: #0b1533ef; border-color: var(--accent); }
+[data-gameplay=flight] #play-action:hover { background: #233562; }
+[data-gameplay=flight] #play-action kbd { background: var(--accent); }
+[data-gameplay=flight] #play-hint { border: 0; color: #dae4ff; }
+[data-gameplay=flight] .all-systems { margin-bottom: 12px; }
+[data-gameplay=flight] #travel-results :is(bdi, span) { overflow-wrap: anywhere; }
+@container (max-width: 530px) {
+  .flight-speed { display: none; }
+  .flight-speed::before { content: none; }
+  .flight-labels button bdi { font-size: var(--apoio); }
+  [data-gameplay=flight] #play-action:not([hidden]) { bottom: 26px; max-width: calc(100% - 192px); padding-inline: 10px; }
+}
+.target-lock {
+  position: absolute; inset: 0 auto auto 0; aspect-ratio: 1; color: var(--accent);
+  --corner: linear-gradient(currentColor 0 0);
+  background: var(--corner) 0 0, var(--corner) 100% 0, var(--corner) 0 100%, var(--corner) 100% 100%,
+    var(--corner) 0 0, var(--corner) 100% 0, var(--corner) 0 100%, var(--corner) 100% 100%;
+  background-repeat: no-repeat;
+  background-size: 13px 2px,13px 2px,13px 2px,13px 2px,2px 13px,2px 13px,2px 13px,2px 13px;
+  filter: drop-shadow(0 1px 2px #060c25);
+}
+@container (max-width: 350px) {
+  [data-gameplay=flight] #play-action:not([hidden]) { padding-inline: 4px; max-width: calc(100% - 182px); }
+  [data-gameplay=flight] #return-stop::before { content: none; }
+}
+[data-gameplay=flight] .wide :is(#play-jump, #move-stick) { display: none; }
+[data-gameplay=flight] #play-action[hidden] { display: none; }
+[data-gameplay=flight] #tela:not([data-sobre-sinal]) { cursor: crosshair; }
+[data-gameplay=platform] #tela { cursor: default; }

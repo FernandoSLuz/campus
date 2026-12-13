@@ -76,11 +76,11 @@ export async function carregarPacote() {
 let cena = null;
 /** O módulo da cena com o pacote já entregue a ele (uma carga só por página). */
 export function cenaComPacote(mode = "isometric") {
-  if (mode === "explore" || mode === "platform") {
+  if (mode === "flight" || mode === "explore" || mode === "platform") {
     cena ??= Promise.all([
       readPack(mode),
-      loadAsset(() => import("./play-host.js")),
-      loadAsset(() => mode === "explore" ? import("./play-explore.js") : import("./play-platform.js")),
+      loadAsset(() => mode === "flight" ? import("./flight.js") : import("./play-host.js")),
+      mode === "flight" ? {} : loadAsset(() => mode === "explore" ? import("./play-explore.js") : import("./play-platform.js")),
     ]).then(([{ manifesto }, play, layout]) => {
       if (!playable(manifesto.name)) throw new Error("Select Studio or Orbital to play, or return to Isometric for this pack.");
       const theme = builtInStyle(manifesto.name).slug;

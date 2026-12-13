@@ -222,11 +222,11 @@ try {
       await nav.fechar();
     }
   }
-  for (const [mode, theme] of [["explore", "studio"], ["platform", "orbital"]]) {
+  for (const [mode, theme] of [["explore", "studio"], ["platform", "orbital"], ["flight", "orbital"]]) {
     const nav = await abrirNavegador({ url: `${baseUrl}?mode=${mode}&pack=${theme}&shape=campus&motion=off`, largura: 1280, altura: 720 });
     try {
       await nav.esperarPor(`window.campus?.cena?.medidas().mode === "${mode}" && campus.cena.medidas().draws > 0`, 15000);
-      await nav.avaliar('document.getElementById("play-action").click()');
+      await nav.avaliar(`document.getElementById("${mode === "flight" ? "return-stop" : "play-action"}").click()`);
       await nav.esperarPor('document.querySelector("#travel[open] [data-stop]")');
       const count = await nav.avaliar(`(() => {
         const before = document.querySelectorAll("[data-stop]").length;

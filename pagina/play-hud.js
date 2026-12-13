@@ -1,7 +1,7 @@
 const el = (id) => document.getElementById(id);
 const pageSize = 36;
 
-function travelPanel(dialog, go, cover) {
+export function travelPanel(dialog, go, cover) {
   const search = el("travel-query"), results = el("travel-results"), more = el("travel-more");
   let places, last, limit;
   function render() {
@@ -45,9 +45,9 @@ function travelPanel(dialog, go, cover) {
   });
   dialog.addEventListener("close", () => cover(false));
   return {
-    open(from) {
+    open(from, prompt = "Choose a stop, then interact when you arrive.") {
       if (dialog.open) return;
-      el("travel-from").textContent = `${from} · Choose a stop, then interact when you arrive.`;
+      el("travel-from").textContent = `${from} · ${prompt}`;
       limit = pageSize;
       search.value = "";
       render();

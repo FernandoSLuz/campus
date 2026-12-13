@@ -1,0 +1,281 @@
+import * as THREE from "three";
+import { controls } from "./play-controls.js";
+import { roomKey, providerKey } from "./play-directory.js";
+import { motionDensity, nomeDoRenderizador, perfilDeDesenho } from "./perfil.js";
+import { buildAtlas, planetKey, moonKey, nearestPlanet, sector, distance } from "./flight-data.js";
+import { advance, approach, dockable, flightBounds } from "./flight-pilot.js";
+import { sky, createSector, createPlanets, createSignals, disposeTree } from "./flight-art.js";
+import { createShip } from "./flight-ship.js";
+import { flightHUD } from "./flight-hud.js";
+
+export function start(canvas, host, { theme }) {
+  const abort = new AbortController(), { signal } = abort;
+  const profile = perfilDeDesenho({ renderizador: nomeDoRenderizador(), antialias: host.antialias });
+  let light = !!host.leve, ambient = host.modo, covered = false, suspended = false, disposed = false;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !light && profile.antialias });
+  const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .05, 200);
+  const ship = createShip({ theme }), background = sky(scene, theme);
+  const signals = createSignals();
+  scene.add(signals.mesh);
+  const sun = new THREE.DirectionalLight(0xfff2de, 2.4);
+  sun.position.set(-8, 14, 5);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xafbaff, 1.7), sun, ship.root);
+  const view = new THREE.Vector3();
+  let atlas, bounds, selected, model, floor, planet, nearby, pilot;
+  let system, worlds, systemKey, worldsKey, points = [], nodes = [];
+  let timer, frame = 0, last = 0, draws = 0, width, height, overview = false;
+  const hud = flightHUD(canvas, { go, cover });
+  const input = controls(canvas, hud, { platform: true, interact, wake, change, home: () => chart(), blocked, signal });
+  hud.setView(false);
+
+  function blocked() {
+    return disposed || suspended || covered || document.hidden || !!document.querySelector("dialog[open]") ||
+      (document.getElementById("ajustes").hasAttribute("popover") && document.getElementById("ajustes").matches(":popover-open"));
+  }
+  function wake() {
+    if (atlas && !frame && !blocked()) frame = requestAnimationFrame(draw);
+  }
+  function pause() {
+    clearTimeout(timer);
+    cancelAnimationFrame(frame);
+    frame = last = 0;
+    input.reset();
+    if (pilot) pilot.vx = pilot.vz = pilot.bank = 0;
+  }
+  function cover(value) { covered = value; if (value) pause(); else wake(); }
+  function resize() {
+    width = canvas.clientWidth;
+    height = canvas.clientHeight;
+    if (!width || !height) return;
+    renderer.setSize(width, height, false);
+    wake();
+  }
+  const observer = new ResizeObserver(resize);
+  observer.observe(canvas);
+  resize();
+  document.addEventListener("visibilitychange", () => document.hidden ? pause() : wake(), { signal });
+  document.getElementById("ajustes").addEventListener("toggle", () => blocked() ? pause() : wake(), { signal });
+  canvas.addEventListener("webglcontextlost", (e) => {
+    e.preventDefault();
+    suspended = true;
+    pause();
+    host.aoSuspender(true);
+  }, { signal });
+  canvas.addEventListener("webglcontextrestored", () => {
+    suspended = false;
+    host.aoSuspender(false);
+    resize();
+  }, { signal });
+
+  function announce() {
+    document.dispatchEvent(new CustomEvent("campus:nivel", { detail: {
+      nivel: overview ? "campus" : "predio", rotulo: overview ? "Planet overview" : nearby?.label ?? planet?.label,
+    } }));
+  }
+  function loadSystem(next, target) {
+    planet = next;
+    nodes = sector(planet, target);
+    const key = JSON.stringify(nodes.map((n) => [n.id, n.kind, n.x, n.z, n.status, n.crew]));
+    if (key !== systemKey) {
+      disposeTree(system);
+      system = createSector(nodes, theme);
+      scene.add(system);
+      systemKey = key;
+    }
+  }
+  function jump(id, chosenModel) {
+    const body = atlas?.bodies.get(id);
+    if (!body) return false;
+    const next = atlas.bodies.get(planetKey(body.environment)) ?? planet;
+    selected = id;
+    model = chosenModel;
+    if (body.floor) floor = body.floor;
+    loadSystem(next, body);
+    pilot = approach(nodes.find((n) => n.id === id) ?? next, nodes);
+    nearby = body;
+    overview = false;
+    points = [];
+    hud.setView(overview);
+    pause();
+    announce();
+    wake();
+    return true;
+  }
+  function go(id) {
+    const place = atlas?.bodies.get(id);
+    if (!place) return;
+    // A host selection can itself call focar or verProvedor synchronously.
+    place.arrive?.();
+    if (selected !== id || overview || !place.arrive) jump(id);
+    canvas.focus({ preventScroll: true });
+  }
+  function chart(id) {
+    if (!blocked()) hud.chart(id);
+  }
+  function interact() {
+    if (blocked() || !nearby || overview) return;
+    const body = atlas.bodies.get(nearby.id);
+    if (!body) return;
+    if (body.kind === "planet" || body.kind === "moon") chart(body.id);
+    else body.activate?.(selected === body.id ? model : null);
+  }
+  function change() {
+    if (blocked()) return;
+    overview = !overview;
+    pause();
+    points = [];
+    hud.setView(overview);
+    announce();
+    wake();
+  }
+  function update(world, changes, nextFloor) {
+    const previous = planet;
+    atlas = buildAtlas(world, host);
+    bounds = flightBounds(atlas.planets);
+    hud.update(atlas);
+    const key = JSON.stringify(atlas.planets.map((p) => [p.id, p.offline]));
+    if (key !== worldsKey) {
+      disposeTree(worlds);
+      worlds = createPlanets(atlas.planets, theme);
+      scene.add(worlds);
+      worldsKey = key;
+    }
+    const next = atlas.bodies.get(moonKey(nextFloor));
+    const changed = floor !== nextFloor && !changes?.length;
+    floor = nextFloor;
+    const current = atlas.bodies.get(previous?.id);
+    if (!pilot || !current) {
+      const start = atlas.bodies.get(planetKey(next?.environment ?? atlas.home)) ?? atlas.planets[0];
+      if (start) return jump(start.id);
+      pilot = approach(null, []);
+      selected = nearby = null;
+      loadSystem(null);
+    } else if (changed && next) {
+      return jump(next.id);
+    } else {
+      const target = atlas.bodies.get(selected);
+      if (current.x !== previous.x || current.z !== previous.z) {
+        pilot.x += current.x - previous.x;
+        pilot.z += current.z - previous.z;
+      }
+      loadSystem(current, target);
+      if (selected && !target) {
+        selected = null;
+        nearby = null;
+      } else nearby = target ?? (nearby && dockable(pilot, nodes));
+    }
+    wake();
+  }
+
+  function positionCamera() {
+    const ratio = width / height;
+    const span = overview ? Math.max((bounds.right - bounds.left - 24) / ratio, bounds.front - bounds.back - 23, 36)
+      : Math.max(20, 17 / ratio);
+    const x = overview ? (bounds.right + bounds.left) / 2 : pilot.x;
+    const z = overview ? (bounds.front + bounds.back) / 2 : pilot.z - 7.45;
+    camera.top = span / 2;
+    camera.bottom = -camera.top;
+    camera.right = camera.top * ratio;
+    camera.left = -camera.right;
+    camera.position.set(x, 36 + span, z + 29 + span * 29 / 36);
+    camera.far = 200 + span * 3;
+    camera.lookAt(x, 0, z);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    background(x, z, ratio, renderer.getPixelRatio());
+    points = [];
+    const visible = overview ? atlas.planets : nodes;
+    for (const node of visible) {
+      view.set(node.x, node.y, node.z).project(camera);
+      if (Math.abs(view.x) > 1.1 || Math.abs(view.y) > 1.1) continue;
+      points.push({ node, x: (view.x + 1) * width / 2, y: (1 - view.y) * height / 2, r: node.radius * height / span });
+    }
+  }
+  function draw(now) {
+    frame = 0;
+    if (!width || !height || blocked()) return;
+    try {
+      const command = input.sample();
+      const dt = last ? Math.min(.085, (now - last) / 1000) : 1 / 60;
+      const moving = !overview && advance(pilot, command, dt, nodes, bounds);
+      if (moving) {
+        const next = nearestPlanet(atlas.planets, pilot);
+        const changed = next !== planet || selected;
+        selected = null;
+        if (next !== planet) loadSystem(next);
+        nearby = dockable(pilot, nodes);
+        if (changed) announce();
+      }
+      const speed = Math.hypot(pilot.vx, pilot.vz);
+      ship.root.position.set(pilot.x, 2.8, pilot.z);
+      ship.root.rotation.y = pilot.heading;
+      ship.root.scale.setScalar(overview ? 1.65 : 1.23);
+      ship.animate({ time: now / 1000, throttle: speed / 12, turn: pilot.bank, boost: command.run });
+      const native = light ? 1 : Math.min(1.5, devicePixelRatio);
+      const density = moving ? motionDensity(width, height, native, { software: profile.software, light }) : native;
+      if (renderer.getPixelRatio() !== density) renderer.setPixelRatio(density);
+      system.visible = !overview;
+      positionCamera();
+      const animate = signals.update(nodes, now, !overview && ambient === "vivo" && !host.relogioManual);
+      renderer.render(scene, camera);
+      draws++;
+      if (nearby && !overview) points.sort((a, b) => Number(b.node.id === nearby.id) - Number(a.node.id === nearby.id));
+      hud.draw(points, overview ? null : nearby, speed, width, height, overview);
+      last = moving ? now : 0;
+      clearTimeout(timer);
+      if (moving) wake();
+      else if (animate) timer = setTimeout(wake, light || profile.software ? 250 : 1000 / 12);
+    } catch (error) { host.aoErro(error); }
+  }
+  function pick(event) {
+    const rect = canvas.getBoundingClientRect();
+    const x = event.clientX - rect.left, y = event.clientY - rect.top;
+    return points.filter((p) => Math.hypot(p.x - x, p.y - y) < Math.max(20, p.r))
+      .sort((a, b) => a.r - b.r)[0];
+  }
+  canvas.addEventListener("pointermove", (event) => {
+    if (event.pointerType === "mouse") canvas.toggleAttribute("data-sobre-sinal", !!pick(event));
+  }, { signal });
+  canvas.addEventListener("click", (event) => {
+    if (blocked()) return;
+    const hit = pick(event);
+    if (hit) go(hit.node.id);
+  }, { signal });
+
+  return {
+    mostrar: update, focar: (id) => jump(roomKey(id)),
+    abrirTela(id) { if (!jump(roomKey(id))) return false; host.aoAbrirTela(id); return true; },
+    verProvedor: (id, model) => jump(providerKey(id), model),
+    nivel() {
+      if (overview) return { nivel: "campus", campus: true };
+      const focus = atlas?.bodies.get(selected);
+      if (planet && !["room", "request", "provider"].includes(focus?.kind)) {
+        return { nivel: "predio", campus: true, predio: planet.environment, foco: { nivel: "campus" },
+          mapUsage: planet.environment, project: focus?.floor };
+      }
+      return { nivel: "andar", campus: false };
+    },
+    irPara({ nivel, id, project }) {
+      if (nivel === "campus") { if (!overview) change(); return true; }
+      return jump(project ? moonKey(project) : planetKey(id));
+    },
+    cobrir: cover, definirLeve(value) { light = value; resize(); },
+    definirMovimento(value) { ambient = value; wake(); }, leve: () => light,
+    medidas: () => ({
+      mode: "flight", theme, ambient, pilot: { ...pilot }, planetCount: atlas?.planets.length ?? 0,
+      overview, nearby: nearby?.id, coberta: covered, suspended, draws, calls: renderer.info.render.calls,
+      pulses: signals.mesh.count, route: nodes.map((n) => n.id),
+    }),
+    fechar() {
+      disposed = true;
+      pause();
+      abort.abort();
+      observer.disconnect();
+      canvas.removeAttribute("data-sobre-sinal");
+      hud.dispose();
+      signals.mesh.dispose();
+      disposeTree(scene);
+      renderer.dispose();
+    },
+  };
+}

@@ -19,7 +19,8 @@ estado.nasceu = document.visibilityState;
 estado.ligouEm = null;
 const parametros = new URLSearchParams(location.search);
 const gameplay = el("gameplay");
-const mode = ["explore", "platform"].includes(parametros.get("mode")) ? parametros.get("mode") : "isometric";
+const mode = ["explore", "platform", "flight"].includes(parametros.get("mode")) ? parametros.get("mode") : "isometric";
+document.documentElement.dataset.gameplay = mode;
 gameplay.value = mode;
 function switchMode(next) {
   const url = new URL(location.href);
@@ -412,10 +413,13 @@ function atualizarTopo() {
   const acao = el("acao-local");
   let rotuloAcao;
   if (vista?.nivel === "campus") {
-    partes = [[T.campus.titulo, T.campus.anuncioCampus(m.ambientes.length)]];
+    partes = mode === "flight"
+      ? [["Overview", `Overview · ${m.ambientes.length} ${m.ambientes.length === 1 ? "planet" : "planets"}`]]
+      : [[T.campus.titulo, T.campus.anuncioCampus(m.ambientes.length)]];
   } else if (vista?.nivel === "predio" && vista.campus) {
     const amb = m.ambientes.find((a) => a.id === vista.predio);
     partes = [[T.ambienteGenerico, amb?.nome]];
+    if (vista.project) partes.push([T.nomeProjeto, m.projetos.find((p) => p.id === vista.project)?.nome]);
     if (amb && !amb.alcancavel) detalhe = [[T.status, T.campus.fora(amb.vinculo?.erro)]];
     else if (amb && vista.foco?.nivel === "campus") {
       if (amb.conversasLidas === false && !amb.local) detalhe = [[T.status, T.campus.naoLidas]];
@@ -723,7 +727,7 @@ function entrarNoPredio(botao) {
 function entrarNoAndar(botao) {
   estado.rack = null;
   irAoAndar(botao.dataset.andar);
-  chamarCena((c) => c.irPara?.({ nivel: "predio", id: botao.dataset.ambiente }));
+  chamarCena((c) => c.irPara?.({ nivel: "predio", id: botao.dataset.ambiente, project: botao.dataset.andar }));
   anunciarNivel(botao.dataset.anuncio, "predio");
 }
 
