@@ -181,7 +181,30 @@ try {
   assert.equal(await read("document.querySelector('#uso-limites').hidden"), true);
   await click("#uso .uso-sem-provedor .uso-sala");
   await wait("document.querySelector('dialog.tl[open] .session-command code')?.textContent.endsWith('active-session')");
-  console.log("PASS tool selection, unavailable source, scene isolation, metadata screens, archive and touch");
+
+  // Exercise the complete life cycle in a single tab. The database here
+  // lives exclusively in the throwaway fixture directory.
+  const refresh = async (sql) => {
+    stores.db(".codex/state_10.sqlite", sql);
+    await tools.source("codex").vivo.atualizar();
+  };
+  await refresh("UPDATE threads SET archived = 1");
+  await nav.enviar("Page.navigate", { url: base + "/?tool=codex&mode=platform&motion=off" });
+  await ready("codex");
+  await wait("document.getElementById('aviso').textContent.includes('All sessions are in History')");
+  await click("#open-archive");
+  await wait("document.querySelectorAll('#archive-list [data-chat]').length === 40");
+  await click("#archive-more");
+  await wait("document.querySelectorAll('#archive-list [data-chat]').length === 71");
+  await refresh("DELETE FROM threads");
+  await wait("document.getElementById('aviso').textContent.includes('No saved sessions')");
+  await wait("!document.querySelector('#archive-list [data-chat]')");
+  await read("document.getElementById('archive').close()");
+  await refresh("INSERT INTO threads VALUES ('fresh-session','/private/Delta','gpt-demo','openai',1760000000,0,NULL)");
+  await wait("document.querySelector('[data-abrir-tela]') && document.getElementById('aviso').hidden");
+  assert.equal(await read("document.getElementById('resumo').textContent"), "1 session · 1 on map");
+  assert.equal(await read("campus.estado.erroDaCena == null && !document.getElementById('abrir-uso').hidden"), true);
+  console.log("PASS selection, isolated tools, metadata, touch, history-only, empty and reactivated stores");
 } catch (error) {
   if (nav) {
     await shot("tool-failure");
