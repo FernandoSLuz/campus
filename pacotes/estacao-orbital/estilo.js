@@ -148,7 +148,10 @@ function preparar({ THREE, dados, planta, kit, marcas, modelos, cores, vista = "
 
 function sombreador(alvo, kit) {
   return (x, z, l, prof, y = PISO + 0.03, opacidade = 0.3) => {
-    const s = kit.sombra(l, prof, { opacidade, y });
+    // Keep the broad cast shadow soft, but give small consoles and crew a
+    // firmer contact edge so they stay planted on the deck.
+    const contato = Math.min(0.56, opacidade + (l * prof < 2 ? 0.07 : 0.025));
+    const s = kit.sombra(l, prof, { opacidade: contato, y });
     s.position.x = x;
     s.position.z = z;
     alvo.add(s);

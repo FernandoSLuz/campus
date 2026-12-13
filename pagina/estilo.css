@@ -461,6 +461,12 @@ body.sem-lista { height: 100%; height: 100dvh; min-height: 0; grid-template-rows
   .camera:not([hidden]) { bottom: 8px; left: 8px; padding: 2px; }
   .camera button { width: min(44px, (100vw - 32px) / 7); height: 44px; }
 }
+@media (max-width: 339px) {
+  .camera:not([hidden]) { left: 3px; }
+  .camera button { width: min(44px, (100vw - 12px) / 7); }
+  .camera [data-acao="menos"] { margin-left: 0; }
+  .camera [data-acao="menos"]::before { left: 0; }
+}
 
 /* Ao ampliar o texto numa tela baixa, a câmera ocupa a faixa dos
    andares. Assim a placa pode usar toda a altura útil do desenho. */

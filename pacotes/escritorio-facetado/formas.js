@@ -7,6 +7,10 @@ import { ConvexGeometry } from "three/addons/geometries/ConvexGeometry.js";
 import { fecho } from "../base/geometria.js";
 
 const cache = new Map();
+// Inclined furniture repeats the same few rotations. Reuse those immutable geometry
+// variants instead of cloning once per desk, chair, or prop on every scene build.
+const inclinada = new WeakMap();
+const MAX_INCLINACOES = 32;
 const chave = (...v) => v.map((n) => (typeof n === "number" ? n.toFixed(4) : n)).join("|");
 
 /** Bloco de l por a por p com todas as arestas chanfradas em c, a base em y = 0. c = 0 é caixa simples (12 triângulos). */
@@ -37,8 +41,14 @@ function geoBloco(l, a, p, c) {
 
 const inclinar = (g, rotX, rotZ) => {
   if (!rotX && !rotZ) return g;
+  const key = [rotX || 0, rotZ || 0].join("|");
+  let variants = inclinada.get(g);
+  if (!variants) inclinada.set(g, variants = new Map());
+  const cached = variants.get(key);
+  if (cached) return cached;
   const h = g.clone();
   h.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rotX, 0, rotZ, "ZXY")));
+  if (variants.size < MAX_INCLINACOES) variants.set(key, h);
   return h;
 };
 

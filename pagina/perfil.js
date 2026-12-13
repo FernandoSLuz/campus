@@ -46,5 +46,34 @@ export function perfilDeDesenho({ antialias, ritmo, renderizador = "", teto = RI
 export function motionDensity(width, height, native, { software, light, slow }) {
   const pixels = software ? (light || slow ? 230_000 : 325_000)
     : slow || light ? 660_000 : 2_400_000;
-  return Math.min(native, Math.max(.45, Math.sqrt(pixels / (width * height))));
+  const ceiling = light && slow ? native * .8 : native;
+  return Math.min(ceiling, Math.max(.45, Math.sqrt(pixels / (width * height))));
+}
+
+// Stay at one resolution throughout a move unless consecutive late frames
+// warrant a single downshift. Idle and focus changes always reset the budget.
+export function movementBudget(software) {
+  let misses = 0;
+  return (width, height, native, light, moving, elapsed) => {
+    if (!moving || !elapsed) misses = 0;
+    if (!moving) return native;
+    if (misses < 3) misses = elapsed > 25 && elapsed < 250 ? misses + 1 : 0;
+    return motionDensity(width, height, native, { software, light, slow: misses === 3 });
+  };
+}
+
+// On a phone the list can scroll the whole canvas out of view while the
+// document remains visible. Keep this distinct from modal and tab state.
+export function watchViewport(canvas, onChange) {
+  if (!globalThis.IntersectionObserver) return () => {};
+  let hidden = false;
+  const observer = new IntersectionObserver((entries) => {
+    const last = entries.at(-1);
+    const next = !last.isIntersecting;
+    if (next === hidden) return;
+    hidden = next;
+    onChange(hidden);
+  });
+  observer.observe(canvas);
+  return () => observer.disconnect();
 }

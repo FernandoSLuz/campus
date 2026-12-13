@@ -23,7 +23,7 @@ import { ajustarCartazesSoltos, fatiar, indexarFrentes, juntar, juntarSala, norm
 import { criarSinalizacao } from "./sinalizacao.js";
 import { createSteam } from "./steam.js";
 import { criarEixos, ligarGestos, voltaCurta } from "./orbita.js";
-import { motionDensity, nomeDoRenderizador, perfilDeDesenho } from "./perfil.js";
+import { motionDensity, nomeDoRenderizador, perfilDeDesenho, watchViewport } from "./perfil.js";
 import { T } from "/nucleo/textos.js";
 import { andarEmFoco, arrumarSensor, baiasDesenhadas, campusDoMundo, coresDosModelos, dadosDoAndar, plantaDoAndar, salasNoAndar, PONTE, DURACAO_DA_PASSAGEM } from "./mundo-para-cena.js";
 
@@ -214,8 +214,9 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
 
   // --- O laço -------------------------------------------------------------------------------------
 
+  let offscreen = false;
   function pedirQuadro() {
-    if (relogioManual || v.coberta || v.suspensa || v.fechada) return;
+    if (offscreen || relogioManual || v.coberta || v.suspensa || v.fechada) return;
     if (!v.pendente && document.visibilityState !== "hidden") {
       v.pendente = requestAnimationFrame((t) => {
         try {
@@ -231,7 +232,7 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
   /** Arma o próximo passo no ritmo do desenho. Com a aba escondida, não arma. */
   function armar(gestosDistantes = false, intervaloMinimo = 0) {
     if (relogioManual) return;
-    if (v.pendente || v.coberta || v.suspensa || v.fechada || document.visibilityState === "hidden") return;
+    if (offscreen || v.pendente || v.coberta || v.suspensa || v.fechada || document.visibilityState === "hidden") return;
     // A câmera acompanha a tela só durante a navegação. Uma espera de Live (até 400 ms no modo
     // leve) não deve represar o gesto. Ao chegar, a cena retoma seu ritmo ou para de vez.
     if (v.deslize || v.giro) {
@@ -294,6 +295,12 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
     v.pendente = 0;
     v.armado = 0;
   }
+  const unwatch = relogioManual ? () => {} : watchViewport(canvas, (hidden) => {
+    offscreen = hidden;
+    if (hidden) return desarmar();
+    v.redesenhar = true;
+    pedirQuadro();
+  });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") return desarmar();
     // De volta: o quadro guardado pode ter sido perdido; redesenha inteiro e volta a animar se for o caso.
@@ -1355,10 +1362,10 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
   function prepareMap() {
     if (mapVisited || idleMap != null || relogioManual || !globalThis.requestIdleCallback ||
         !Campus.montarPredio || !sinalizacao || !(v.campus.dados?.predios.length > 1)) return;
-    if (v.coberta || v.suspensa || v.fechada || document.hidden || moving || v.deslize || v.giro) return;
+    if (offscreen || v.coberta || v.suspensa || v.fechada || document.hidden || moving || v.deslize || v.giro) return;
     idleMap = requestIdleCallback((budget) => {
       idleMap = null;
-      if (mapVisited || v.coberta || v.suspensa || v.fechada || document.hidden ||
+      if (offscreen || mapVisited || v.coberta || v.suspensa || v.fechada || document.hidden ||
           moving || input || v.deslize || v.giro) return;
       if (montarCampus(budget) === false) prepareMap();
       else mapVisited = true;
@@ -4563,6 +4570,7 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
       if (idleMap != null) cancelIdleCallback(idleMap);
       desarmar();
       observador.disconnect();
+      unwatch();
       escala?.removeEventListener?.("change", observarEscala);
       canvas.removeEventListener("webglcontextlost", suspender);
       canvas.removeEventListener("webglcontextrestored", retomar);

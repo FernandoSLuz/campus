@@ -34,6 +34,13 @@ const superficie = `
     float alto = .5 + .5 * sin(.082 * p.x + .061 * p.y);
     float nuvem = sin(.12 * p.x - .086 * p.y + .8 * sin(.11 * p.y));
     vec3 cor = mix(cosmos, violeta, .095 * alto * alto + .065 * nuvem * nuvem);
+    // A restrained Milky Way ribbon gives the station a sense of place without
+    // adding meshes, textures, or another draw call. The broad bands disappear
+    // naturally as the pixel footprint grows on narrow phone views.
+    float faixa = .5 + .5 * sin(.043 * p.x - .071 * p.y + .9 * sin(.018 * p.x));
+    float nevoeiro = smoothstep(.62, .98, faixa) * (1. - smoothstep(.0, 1., abs(p.x + .72 * p.y) / (raio.x * 1.9)));
+    cor = mix(cor, mix(violeta, gelo, .22), .075 * nevoeiro);
+    cor += gelo * poeira(p * .31 + 19.7, px * .31, .28) * .45;
     cor += gelo * poeira(p * .57, px * .57, .65) + lua * poeira(p * 1.29, px * 1.29, .49) * .43;
     // Curvatura do planeta além do casco. A sombra do terminador fica em
     // coordenadas do mundo, como o resto do relevo.
