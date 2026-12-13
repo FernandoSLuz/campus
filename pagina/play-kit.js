@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-// All scenery is fixed. Bake transforms and face colours once per route, so
-// the skyline, the furniture and the landscape cost two draws together.
+// Bake transforms and face colours once per route. The skyline, furniture
+// and landscape use two draws. The optional orbital sky is added separately.
 export function scenery(theme) {
   const orbital = theme === "orbital";
   const p = orbital ? {
@@ -73,15 +73,6 @@ export function scenery(theme) {
   }
   function backdrop(width, center, base) {
     if (orbital) {
-      // A ringed planet and an uneven star field give the open station a horizon.
-      const x = center + 7;
-      part(new THREE.IcosahedronGeometry(1, 2), 0x9983df, x, base + 10, -41, 7, 7, 7);
-      ring(x, base + 10, -41, 10, .32, 0xffc591, [1.25, .24, -.3]);
-      ring(x, base + 10, -41, 11, .075, 0xbca4ff, [1.25, .24, -.3]);
-      for (let i = 0; i < 650; i++) {
-        const t = 2.4 * i, r = i % 13 ? .078 : .145;
-        box(center + 61 * Math.sin(t), 32 * Math.sin(9.21 * i), 61 * Math.cos(t), r, r, r, i % 5 ? 0x8b9fc9 : 0xfff7d5, null, true);
-      }
       for (let i = -4; i < 5; i++) {
         const x = center + 9 * i;
         box(x, base - 5, -21, 8.98, .5, 3.5, p.shade);

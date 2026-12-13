@@ -1,4 +1,5 @@
 import { scenery } from "./play-kit.js";
+import { ringedWorld, stationStars } from "./orbital-horizon.js";
 
 export function createExploreWorld({ theme, destinations }) {
   const { p, orbital, box, deck, tree, backdrop, landmark, finish } = scenery(theme);
@@ -135,5 +136,7 @@ export function createExploreWorld({ theme, destinations }) {
   const cameraWalls = [-1, 1].map((side) => ({
     minX: 9 * side - .12, maxX: 9 * side + .12, minZ: -16, maxZ: 17, minY: 0, maxY: 7,
   }));
-  return { root: finish(), surfaces, solids, cameraWalls, spawn: { x: 0, y: 0, z: 8.8, yaw: 0 }, anchors, fallY: -6 };
+  const root = finish();
+  if (orbital) root.add(stationStars(0), ringedWorld(7, 9.45, -41, 7, [1.25, .24, -.3]));
+  return { root, surfaces, solids, cameraWalls, spawn: { x: 0, y: 0, z: 8.8, yaw: 0 }, anchors, fallY: -6 };
 }

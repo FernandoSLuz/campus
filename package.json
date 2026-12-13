@@ -60,6 +60,7 @@
     "pagina/play-physics.js",
     "pagina/play-platform.js",
     "pagina/play-kit.js",
+    "pagina/orbital-horizon.js",
     "pagina/play-controls.js",
     "pagina/play-hud.js",
     "pagina/archive.js",

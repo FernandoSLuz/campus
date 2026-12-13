@@ -42,6 +42,7 @@ const PAGINA_ARQUIVOS = [
   "play-physics.js",
   "play-platform.js",
   "play-kit.js",
+  "orbital-horizon.js",
   "play-controls.js",
   "play-hud.js",
   "archive.js",

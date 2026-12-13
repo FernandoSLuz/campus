@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createExploreWorld } from "../pagina/play-explore.js";
 import { createPlayer, stepPlayer } from "../pagina/play-physics.js";
 import { createPlatformWorld } from "../pagina/play-platform.js";
+import { ringedWorld, stationStars } from "../pagina/orbital-horizon.js";
 
 const themes = ["studio", "orbital"];
 const dimensions = ["2d", "3d"];
@@ -51,6 +52,19 @@ function gapBetween(a, b) {
   const z = Math.max(0, a.minZ - b.maxZ, b.minZ - a.maxZ);
   return Math.hypot(x, z);
 }
+
+test("station stars use one point each, and the planet and rings share a single mesh", () => {
+  const stars = stationStars(0);
+  assert.ok(stars.isPoints);
+  assert.equal(stars.geometry.attributes.position.count, 650);
+  finiteGeometry(stars);
+  const planet = ringedWorld(7, 9.45, -41, 7, [1.25, .24, -.3]);
+  assert.equal(planet.children.length, 0);
+  assert.ok(planet.isMesh && planet.material.forceSinglePass);
+  assert.ok(planet.geometry.index.count / 3 < 2100);
+  assert.ok(Math.abs(planet.material.uniforms.sun.value.length() - 1) < 1e-6);
+  finiteGeometry(planet);
+});
 
 test("explore worlds satisfy the shared walkable-world contract", () => {
   for (const theme of themes) for (const dimension of dimensions) for (const count of counts) {

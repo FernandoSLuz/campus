@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { scenery } from "./play-kit.js";
+import { ringedWorld } from "./orbital-horizon.js";
 
 // Width and spacing allow a walking jump in either direction. In the depth
 // route the backs of adjacent islands alternate, so the player must steer.
@@ -11,12 +12,6 @@ export function createPlatformWorld({ theme, dimension, destinations }) {
   // playable lane clear, including the third dimension of the depth route.
   function horizon(z) { return 1.2 + z * (deep ? .49 : .146); }
   if (orbital) {
-    const x = deep ? -7 : -3.45, y = horizon(-14) + (deep ? 4.8 : 2.4);
-    const r = deep ? 3.3 : 1.5;
-    const sphere = new THREE.SphereGeometry(r, 40, 22);
-    part(sphere, 0x9383f8, x, y, -14, 1, 1, 1);
-    ring(x, y, -14, r * 1.58, r * .069, 0xffbb80, [1.15, -.34, -.2]);
-    ring(x, y, -14, r * 1.8, r * .018, 0xf5d7fd, [1.15, -.34, -.2]);
     for (let j = -3; j < 13; j++) {
       const z = -11, x = 5.7 * j + .73, h = 1.6 + Math.cos(j * 2.62);
       const base = horizon(z) - (deep ? 6 : 4.5);
@@ -235,5 +230,7 @@ export function createPlatformWorld({ theme, dimension, destinations }) {
   sky.frustumCulled = false;
   sky.renderOrder = -1;
   root.add(sky);
+  if (orbital) root.add(ringedWorld(deep ? -7 : -3.45, horizon(-14) + (deep ? 4.8 : 2.4),
+    -14, deep ? 3.3 : 1.5, [1.15, -.34, -.2]));
   return { root, surfaces, solids, spawn: { ...anchors[0] }, anchors, fallY: -4.5 };
 }
