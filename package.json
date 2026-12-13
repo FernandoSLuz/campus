@@ -70,6 +70,8 @@
     "pagina/play-avatar.js",
     "pagina/play-directory.js",
     "pagina/play-world-art.js",
+    "pagina/play-furnishings.js",
+    "pagina/play-boulevard.js",
     "pagina/travel.js",
     "pagina/waypoint.js",
     "pagina/play-explore.js",

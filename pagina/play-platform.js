@@ -1,13 +1,8 @@
 import { createArchBuilder, createSignAtlas, createSkyDome } from "./play-world-art.js";
+import { boulevard, gallery, lowerWalk, stepsBetween } from "./play-boulevard.js";
 import { ringedWorld } from "./orbital-horizon.js";
 
-const STATUS_HEX = {
-  waiting: 0xffb732,
-  active: 0x4da3ff,
-  done: 0x38d98a,
-  error: 0xff5c6c,
-  idle: 0x4ca599,
-};
+import { statusColors as STATUS_HEX, workstation, rackDetail, nextProject } from "./play-furnishings.js";
 
 /**
  * Multi-Story Architectural Cutaway Platform Campus:
@@ -21,7 +16,7 @@ const STATUS_HEX = {
  */
 export function createPlatformWorld({ theme, dimension, destinations, campus = null }) {
   const arch = createArchBuilder(theme);
-  const { p, orbital, box, metal, glass, lit, pillar, foliage, finish } = arch;
+  const { p, orbital, box, metal, glass, lit, pillar, foliage, shadow, finish } = arch;
   const signs = createSignAtlas(theme);
   const deep = dimension === "3d";
   const surfaces = [];
@@ -47,31 +42,6 @@ export function createPlatformWorld({ theme, dimension, destinations, campus = n
 
   // ── 1. LAYERED PARALLAX SKYLINE / ORBITAL HORIZON ─────────────────────────
   const spanX = Math.max(36, destinations.length * 4.5 + neighbors.length * 10 + 14);
-  if (!orbital) {
-    // Distant hillside & sunlit campus city skyline behind the boulevard
-    for (let x = -14; x <= spanX + 14; x += 9.5) {
-      const i = Math.round(x / 9.5);
-      const bh = 7.5 + (Math.abs(i * 7) % 5) * 2.2;
-      box(x, bh / 2 - 2.4, -15, 7.6, bh, 4.4, i % 2 ? 0xc2d5d4 : 0xd6cfc2);
-      glass(x, bh / 2 - 1.6, -12.75, 6.2, bh - 2.4, 0.08, 0x87b7c4);
-      metal(x, bh - 2.35, -15, 7.9, 0.28, 4.6, 0x5c7182);
-    }
-    // Midground park strip & trees behind the street
-    box(spanX / 2 - 4, -2.5, -7.8, spanX + 36, 3.6, 6.2, 0x679869);
-    for (let x = -8; x <= spanX + 10; x += 6.2) {
-      foliage(x, -0.7, -6.6 - (Math.abs(Math.round(x)) % 2) * 1.4, 1.05, Math.abs(Math.round(x)));
-    }
-  } else {
-    // Orbital distant super-structure trusses & docking beacons
-    for (let x = -12; x <= spanX + 12; x += 8.4) {
-      const i = Math.round(x / 8.4);
-      const h = 4.2 + Math.cos(i * 1.9) * 1.6;
-      metal(x, -2.2 + h / 2, -13, 1.1, h, 1.1, 0x2f4166);
-      box(x, -2.2 + h, -13, 3.2, 0.24, 2.2, 0x455d87);
-      lit(x, -2.2 + h + 0.14, -11.9, 2.6, 0.09, 0.08, i % 2 ? p.warm : p.accent);
-    }
-  }
-
   // ── 2. COMPUTE PLAYABLE STOPS: OUTDOOR PLAZA + MULTI-STORY CUTAWAY BLDG ──
   // Index 0 sits on the Outdoor Entrance Plaza beside the Campus Map.
   // Indices 1..N climb smoothly through the multi-story architectural interior
@@ -98,30 +68,29 @@ export function createPlatformWorld({ theme, dimension, destinations, campus = n
   const bRoofY = maxStopY + 3.45;
   const backZ = deep ? -4.35 : -2.15;
 
-  // Architectural building foundation & cutaway rear shell behind all interior rooms
+  boulevard(arch, spanX, bRight + .4);
   if (interiorStops.length) {
-    // Warm architectural travertine/concrete ground terrace & foundation plinth (never pitch black!)
-    box(bMidX, -1.85, backZ + 0.65, bWidth + 0.8, 3.7, 1.9, orbital ? 0x1b2b48 : 0xcbc0ae);
-    lit(bMidX, 0.04, backZ + 1.62, bWidth + 0.4, 0.06, 0.06, orbital ? p.accent : p.warm);
-    // Warm / dark architectural rear interior wall spanning full multi-story height
-    box(bMidX, bRoofY / 2, backZ, bWidth, bRoofY, 0.32, orbital ? 0x182742 : 0xefe6d8);
+    box(bMidX, bRoofY / 2, backZ, bWidth, bRoofY, .32, orbital ? 0x17243e : 0xb77f57);
+    box(bMidX, -.21, backZ + .65, bWidth + .8, .42, 1.9, orbital ? p.metalDark : 0x704d40);
+    lit(bMidX, .024, backZ + 1.54, bWidth + .4, .045, .055, orbital ? p.accent : p.warm);
+    gallery(arch, interiorStops, backZ, bRoofY);
     // Exterior side walls (left west facade with open walk-in archway, right east facade with open archway)
     for (const [wx, dir] of [[bLeft, -1], [bRight, 1]]) {
-      // Upper wall above the open ground-floor lobby archway
-      box(wx, (bRoofY + 2.6) / 2, backZ + 1.1, 0.36, bRoofY - 2.6, 2.5, p.wall);
-      metal(wx, bRoofY / 2, backZ + 0.12, 0.42, bRoofY + 0.2, 0.42, p.metalDark);
-      // Entrance awning over the walk-in lobby archway
-      metal(wx + dir * 0.55, 2.68, 0, 1.35, 0.16, 2.6, p.roof);
-      lit(wx + dir * 1.18, 2.68, 0, 0.08, 0.08, 2.4, orbital ? p.accent : p.warm);
+      const clearance = (dir < 0 ? .45 : stops.at(-1).y) + 2.82;
+      box(wx, (bRoofY + clearance) / 2, backZ + .45, .36, bRoofY - clearance, 1.32, p.wall);
+      metal(wx, bRoofY / 2, backZ + .12, .42, bRoofY + .2, .42, p.metalDark);
+      // Recess the awning behind the jumping lane and the transit board.
+      metal(wx + dir * .42, clearance, backZ + .76, .93, .16, 1.44, p.roof);
+      lit(wx + dir * .42, clearance, backZ + 1.49, .87, .062, .035, orbital ? p.accent : p.warm);
     }
-    // Illuminated Building Name Plaque mounted cleanly between structural columns (zero post overlap!)
-    const activeFloorCount = Math.max(1, (currentEnv.floors ?? []).filter((f) => f.threadCount > 0).length || currentEnv.floorCount || 1);
-    metal(bLeft + 4.4, 4.95, backZ + 0.35, 4.0, 0.84, 0.12, p.metalDark);
+    // Mount the nameplate above the west entrance, within the opening view.
+    const sx = bLeft + Math.min(2.24, bWidth / 2);
+    const sy = Math.min(4.45, bRoofY - .53);
+    metal(sx, sy, backZ + .53, 3.53, .92, .13, p.metalDark);
     signs.addSign({
-      title: currentEnv.label,
-      subtitle: `${currentEnv.local ? "THIS MACHINE" : "LINKED"} · ${floorLabel} · ${activeFloorCount}F`,
+      title: currentEnv.label, subtitle: floorLabel, arrow: "→",
       status: currentEnv.offline ? "offline" : currentEnv.alarm ? "waiting" : "active",
-      x: bLeft + 4.4, y: 4.95, z: backZ + 0.43, width: 3.84, height: 0.74,
+      x: sx, y: sy, z: backZ + .612, width: 3.42, height: .812,
     });
 
     // Architectural roof slab, cornice parapet, skylight ribs, and HUGE ROOFTOP BUILDING SIGN!
@@ -141,44 +110,53 @@ export function createPlatformWorld({ theme, dimension, destinations, campus = n
       x: bMidX, y: bRoofY + 1.24, z: backZ + 1.74, width: signW, height: 1.36,
     });
 
-    // Multi-story architectural floor dividers, structural columns & panoramic rear windows!
-    const stories = Math.max(2, Math.ceil(bRoofY / 3.0));
-    for (let st = 0; st < stories; st++) {
-      const sy = st * 2.85 + 0.45;
-      if (sy > bRoofY - 1.2) break;
-      // Continuous rear architectural window band + horizontal steel spandrel
-      metal(bMidX, sy + 0.02, backZ + 0.16, bWidth - 0.3, 0.12, 0.14, p.metal);
-      glass(bMidX, sy + 1.42, backZ + 0.18, bWidth - 1.2, 1.9, 0.06, p.glass);
-      // Warm interior recessed ceiling light strip per floor
-      lit(bMidX, sy + 2.55, backZ + 0.45, bWidth - 1.4, 0.07, 0.12, orbital ? 0xbef5ff : 0xfff3d4);
-      // Crisp Floor Number Plaque mounted inside the left stair/elevator bay (`1F`, `2F`, `3F`)
-      signs.addSign({
-        title: `${st + 1}F`,
-        subtitle: st === 0 ? "LOBBY & WORK" : st === 1 ? floorLabel : "UPPER WING",
-        status: "idle",
-        x: bLeft + 1.15, y: sy + 1.85, z: backZ + 0.24, width: 1.75, height: 0.54,
-      });
-    }
-
-    // Structural vertical architectural columns dividing the interior bays
-    for (let cx = bLeft + 2.2; cx < bRight - 1.2; cx += 4.4) {
-      metal(cx, bRoofY / 2, backZ + 0.22, 0.24, bRoofY, 0.26, p.metalDark);
-    }
-
-    // Glowing Glass Elevator Shaft inside the west bay of the building!
-    const elX = bLeft + 1.15;
-    const elZ = deep ? -1.25 : 0;
-    glass(elX, bRoofY / 2, backZ + 0.65, 1.65, bRoofY - 0.5, 0.1, 0x8be2f5);
-    for (const dx of [-0.84, 0.84]) {
-      metal(elX + dx, bRoofY / 2, backZ + 0.65, 0.12, bRoofY - 0.2, 0.14, p.metalDark);
-      lit(elX + dx * 0.92, bRoofY / 2, backZ + 0.72, 0.05, bRoofY - 0.6, 0.05, orbital ? p.accent : p.warm);
-    }
-    elevators.push({
-      minX: elX - 0.95, maxX: elX + 0.95,
-      minZ: elZ - 1.2, maxZ: elZ + 1.2,
-      minY: 0.45, maxY: maxStopY,
-    });
   }
+
+  // The lift is on the west side of the map. Its shaft never intersects a
+  // desk or a jump path. Both landings support the player after release.
+  const liftX = -3.48, upper = 3.25;
+  const next = nextProject(currentEnv.floors, campus?.currentFloor);
+  const liftLight = orbital ? p.accent : 0xffce77;
+  const liftTrim = orbital ? 0x417194 : 0x27645c;
+  box(liftX, -.245, -.35, 2.76, .49, 3.13, p.plaza);
+  box(liftX, upper / 2 + 1, -1.38, 2.58, upper + 2.3, .29, liftTrim);
+  glass(liftX, upper / 2 + 1, -1.19, 2.08, upper + 2.12, .044, p.glass);
+  for (const side of [-1, 1]) {
+    metal(liftX + side * 1.22, 2.79, -1.21, .19, 5.58, .33, p.metalDark);
+    lit(liftX + side * 1.02, 2.72, -1.133, .062, 5.42, .054, liftLight);
+    metal(liftX + side * .84, 2.6, -1.13, .066, 5.2, .055, p.metal);
+  }
+  for (let j = 0; j < 9; j++) {
+    metal(liftX, .4 + j * .55, -1.12, 1.54, .07, .045, liftTrim);
+  }
+  for (const y of [0, upper]) {
+    const height = y + 2.16;
+    metal(liftX, height, -.98, 2.4, .62, .28, p.metalDark);
+    signs.addSign({
+      title: y ? next?.label ?? "Floor directory" : "Project lift",
+      subtitle: y ? "ENTER · S TO DESCEND" : "W / S · RIDE LIFT", arrow: y ? "↓" : "↑",
+      x: liftX, y: height, z: -.82, width: 2.29, height: .55,
+    });
+    surfaces.push({ minX: liftX - 1.38, maxX: liftX + 1.38, minZ: -1.19, maxZ: 1.19, y });
+  }
+  // Clear centre for the car and rider to pass through the upper landing.
+  for (const dir of [-1, 1]) metal(liftX + dir * 1.266, upper - .1, -.09, .198, .2, 2.6, p.roof);
+  metal(liftX, upper - .1, -1.235, 2.32, .2, .17, p.roof);
+  metal(liftX, 5.76, -.63, 2.95, .18, 1.82, p.roof);
+  lit(liftX, 5.64, .23, 2.67, .045, .067, liftLight);
+  elevators.push({ minX: liftX - 1.13, maxX: liftX + 1.13, minZ: -.95, maxZ: .95, minY: 0, maxY: upper });
+  portals.push(
+    { id: "lift", kind: "lift", label: "Project lift", caption: "W or S", action: "Ride up",
+      x: liftX, z: 0, y: 0, targetY: upper, radius: .95 },
+    { id: next?.key ?? "transit", kind: next ? "project" : "travel", label: next?.label ?? "Floor directory",
+      caption: "S to descend", action: next ? "Enter floor" : "Choose floor", x: liftX, z: 0, y: upper, radius: 1.4 },
+  );
+  const car = createArchBuilder(theme);
+  car.lit(liftX, -.074, 0, 2.32, .14, 2.26, p.metalDark);
+  car.lit(liftX, -.075, 1.15, 2.18, .07, .05, liftLight);
+  for (const dx of [-.98, .98]) car.lit(liftX + dx, .038, 0, .072, .042, 2.09, liftLight);
+  const liftCar = car.finish();
+  liftCar.name = "project-lift";
 
   // ── 4. FURNISH EACH STOP: OUTDOOR MAP PLAZA + INTERIOR ROOMS & RACKS ──────
   function buildRoomFurniture(place, px, y, pz, idx) {
@@ -194,7 +172,7 @@ export function createPlatformWorld({ theme, dimension, destinations, campus = n
       metal(px, y + 1.32, pz, 2.1, 1.54, 0.16, p.metalDark);
       signs.addCampusMap({
         title: "CAMPUS MAP",
-        subtitle: "ENTER BUILDINGS TO EXPLORE FLOORS · ENTER TRAVEL",
+        subtitle: "← PROJECT LIFT     ·     WORKSPACES →",
         environments: envs,
         currentId: currentEnv.id,
         x: px, y: y + 1.32, z: pz + 0.1, width: 1.98, height: 1.42,
@@ -208,11 +186,12 @@ export function createPlatformWorld({ theme, dimension, destinations, campus = n
         metal(px + dx, y + 1.08, pz, 0.84, 2.1, 0.78, 0x162236);
         glass(px + dx, y + 1.08, pz + 0.4, 0.74, 1.92, 0.04, 0x3b86b8);
       }
+      rackDetail(arch, place, px, y, pz, true);
       const provInfo = (currentEnv.providers ?? []).find((pr) => pr.id === place.id);
       signs.addRackDisplay({
         label: place.label,
         signal: place.signal || provInfo?.signal || (place.status === "active" ? "RUNNING" : "STANDBY"),
-        fraction: place.balances?.[0]?.fraction ?? provInfo?.fraction ?? null,
+        fraction: place.mainBalance?.fraction ?? provInfo?.fraction ?? null,
         status: place.status,
         x: px, y: y + 1.36, z: pz + 0.44, width: 1.52, height: 0.94,
       });
@@ -243,32 +222,20 @@ export function createPlatformWorld({ theme, dimension, destinations, campus = n
       return;
     }
 
-    // Furnished Thread Workroom inside the cutaway building (desk, glowing monitor, status header!)
-    for (const dx of [-0.74, 0.74]) metal(px + dx, y + 0.44, pz, 0.09, 0.84, 0.68, p.metal);
-    box(px, y + 0.86, pz, 1.88, 0.1, 0.86, orbital ? 0x3b5378 : p.wood);
-    metal(px - 0.1, y + 1.18, pz - 0.12, 0.12, 0.52, 0.1, p.metalDark);
-    metal(px - 0.1, y + 1.52, pz - 0.08, 1.24, 0.72, 0.08, p.metalDark);
-    signs.addMonitorScreen({
-      label: place.label,
-      status: place.status,
-      x: px - 0.1, y: y + 1.52, z: pz - 0.02, width: 1.14, height: 0.62,
-    });
-    // Status beacon tower on corner of desk + crisp overhead room plaque
-    metal(px + 0.74, y + 1.05, pz + 0.12, 0.16, 0.24, 0.16, p.metalDark);
-    lit(px + 0.74, y + 1.22, pz + 0.12, 0.15, 0.15, 0.15, stHex);
-    metal(px, y + 2.28, pz + 0.1, 2.22, 0.48, 0.1, p.metalDark);
-    lit(px, y + 2.02, pz + 0.14, 2.08, 0.05, 0.04, stHex);
+    workstation(arch, signs, place, px, y + .072, pz);
+    metal(px, y + 2.33, pz + 0.1, 2.22, 0.48, 0.1, p.metalDark);
+    lit(px, y + 2.07, pz + 0.14, 2.08, 0.05, 0.04, stHex);
     signs.addSign({
       title: place.label,
       subtitle: place.caption || (place.kind === "request" ? "NEEDS INPUT" : `STUDIO ${idx}`),
       status: place.status,
-      x: px, y: y + 2.28, z: pz + 0.16, width: 2.12, height: 0.42,
+      x: px, y: y + 2.33, z: pz + 0.16, width: 2.12, height: 0.42,
     });
   }
 
   for (const { place, i, x, y, z, w, d } of stops) {
     const cz = z - 0.45;
-    const px = x + 0.47;
+    const px = x + (i ? .47 : .79);
     const pz = z - 1.21;
     const isOutdoor = i === 0;
 
@@ -277,19 +244,9 @@ export function createPlatformWorld({ theme, dimension, destinations, campus = n
       box(x, y - 0.26, cz, w + 0.6, 0.52, d + 0.4, p.plaza);
       box(x, y - 0.02, cz, w + 0.5, 0.06, d + 0.3, orbital ? 0x263856 : 0xebe0ce);
       lit(x, y - 0.02, cz + d / 2 + 0.16, w * 0.85, 0.06, 0.06, orbital ? p.accent : p.warm);
-      // Street lamp & tree framing the outdoor entrance plaza
-      metal(x - 1.55, y + 1.6, cz - 1.15, 0.14, 3.2, 0.14, p.metalDark);
-      lit(x - 1.35, y + 3.12, cz - 1.15, 0.5, 0.1, 0.22, orbital ? p.accent : 0xfff0cc);
-      if (!orbital) foliage(x - 2.2, y - 0.1, cz - 1.55, 0.88, 1);
-      // Directional street arrow pointing straight into Building A!
-      metal(x + 1.55, y + 0.72, cz - 0.9, 0.1, 1.44, 0.1, p.metalDark);
-      signs.addSign({
-        title: currentEnv.label,
-        subtitle: "ENTER BUILDING",
-        arrow: "→",
-        status: currentEnv.offline ? "offline" : "active",
-        x: x + 1.55, y: y + 1.46, z: cz - 0.82, width: 1.55, height: 0.44,
-      });
+      // The map faces the playable lane. Its supports double as wayfinding.
+      shadow(.32, .01, -1.14, 3.25, 1.3, .32);
+      for (let j = 0; j < 4; j++) lit(1.49 + .14 * j, .022, .03, .068, .018, .65, orbital ? p.accent : 0xffcf81);
     } else {
       // Interior Architectural Floor Slab (clean steel I-beam soffit + oak/titanium decking + edge glow!)
       box(x, y - 0.12, cz, w, 0.24, d, orbital ? 0x253754 : 0xece1cf);
@@ -300,39 +257,43 @@ export function createPlatformWorld({ theme, dimension, destinations, campus = n
         glass(x, y + 0.34, cz + d / 2 - 0.08, w - 0.4, 0.56, 0.04, p.glass);
         metal(x, y + 0.62, cz + d / 2 - 0.08, w - 0.36, 0.05, 0.07, p.metal);
       }
-      // Visual architectural diagonal stair stringer connecting from previous floor level
-      if (i > 1) {
-        const prev = stops[i - 1];
-        const dy = y - prev.y;
-        if (Math.abs(dy) > 0.2) {
-          const sx = (prev.x + x) / 2;
-          const sy = (prev.y + y) / 2 - 0.08;
-          const sz = (prev.z + z) / 2 - 0.65;
-          const tilt = Math.atan2(dy, x - prev.x);
-          metal(sx, sy, sz, 1.35, 0.1, 0.65, p.metal, [0, 0, tilt]);
-          lit(sx, sy + 0.06, sz + 0.33, 1.25, 0.03, 0.03, orbital ? p.accent : p.warm, [0, 0, tilt]);
-        }
-      }
+      stepsBetween(arch, surfaces, stops[i - 1], stops[i]);
     }
 
     buildRoomFurniture(place, px, y, pz, i);
-    solids.push({ minX: px - 1.05, maxX: px + 1.05, minZ: pz - 0.56, maxZ: pz + 0.56, minY: y, maxY: y + 2.18 });
+    solids.push({ minX: px - 1.05, maxX: px + 1.05, minZ: pz - 0.56, maxZ: pz + 0.56, minY: y, maxY: y + 2.61 });
     surfaces.push({
       minX: x - w / 2, maxX: x + w / 2,
       minZ: cz - d / 2, maxZ: cz + d / 2,
       y,
-      oneWay: y > 0.6,
+      oneWay: y >= 2.6,
     });
     anchors.push({
       id: place.id,
-      x: x - 0.52, y, z, yaw: Math.PI / 2,
+      x: x - (isOutdoor ? .734 : .52), y, z, yaw: Math.PI / 2,
       labelX: px, labelY: y + 2.68, labelZ: pz,
     });
   }
 
+  lowerWalk(arch, signs, surfaces, stops);
   // ── 5. NEIGHBORING ENVIRONMENT BUILDINGS CONTINUING DOWN THE AVENUE ───────
   // Walk out the east side of Building A to see & enter every other Environment building!
-  let cursorX = bRight + 3.2;
+  const last = stops.at(-1);
+  const count = neighbors.length ? Math.max(0, Math.ceil(last.y / 1.32) - 1) : 0;
+  // On short projects the last room can be the highest point of the building.
+  // Add steps based on the drop so the player can jump back from the street.
+  let exitX = last.x + last.w / 2;
+  for (let i = 1; i <= count; i++) {
+    const x = last.x + i * 3.34, y = last.y * (1 - i / (count + 1));
+    const z = last.z * (1 - i / (count + 1));
+    box(x, y - .135, z, 2.72, .27, 2.82, p.floor);
+    metal(x, y - .29, z, 2.61, .1, 2.71, p.metalDark);
+    lit(x, y - .095, z + 1.41, 2.38, .06, .034, liftLight);
+    for (const side of [-1, 1]) metal(x + side * .88, y / 2 - .29, z - .89, .14, y, .17, p.metalDark);
+    surfaces.push({ minX: x - 1.36, maxX: x + 1.36, minZ: z - 1.41, maxZ: z + 1.41, y });
+    exitX = x + 1.36;
+  }
+  let cursorX = exitX + 1.92;
   neighbors.forEach((env, idx) => {
     const nbW = 6.2;
     const nbFloors = Math.max(2, Math.min(4, (env.floorCount || 1) + 1));
@@ -341,10 +302,11 @@ export function createPlatformWorld({ theme, dimension, destinations, campus = n
     const nbZ = deep ? -2.2 : -1.45;
     const accentHex = env.offline ? 0x8d99ae : env.alarm ? 0xffb732 : (orbital ? p.accent : p.accent);
 
-    // Connecting boulevard sidewalk walkway leading up to the building's entrance
-    box(nbX - 1.2, -0.22, 0, nbW + 3.4, 0.44, 3.0, p.plaza);
-    lit(nbX - 1.2, 0.02, 1.4, nbW + 2.6, 0.05, 0.05, accentHex);
-    surfaces.push({ minX: cursorX - 2.6, maxX: cursorX + nbW + 0.8, minZ: -1.5, maxZ: 1.5, y: 0 });
+    const minX = cursorX - 1.4;
+    const maxX = cursorX + nbW + 1.4;
+    box(nbX, -.22, 0, nbW + 2.8, .44, 3, p.plaza);
+    lit(nbX, .015, 1.4, nbW + 2.5, .025, .065, accentHex);
+    surfaces.push({ minX, maxX, minZ: -1.5, maxZ: 1.5, y: 0 });
 
     // Multi-story cutaway facade of the neighboring Environment building
     box(nbX, nbH / 2, nbZ, nbW, nbH, 2.2, env.offline ? p.offline : (idx % 2 ? p.wallAlt : p.wall));
@@ -363,9 +325,17 @@ export function createPlatformWorld({ theme, dimension, destinations, campus = n
       status: env.offline ? "offline" : env.alarm ? "waiting" : "active",
       x: nbX, y: nbH + 1.05, z: nbZ + 0.92, width: 5.15, height: 1.04,
     });
-    // Ground-floor illuminated entrance archway portal
-    metal(nbX, 2.25, nbZ + 1.35, 2.6, 0.16, 0.7, p.metalDark);
-    lit(nbX, 2.25, nbZ + 1.7, 2.4, 0.07, 0.05, accentHex);
+    // An eye-level nameplate is still readable when the roof is offscreen.
+    const door = nbZ + 1.24;
+    for (const side of [-1, 1]) {
+      metal(nbX + side * 1.2, 1.14, door, .15, 2.28, .23, p.metalDark);
+      box(nbX + side * .57, 1.08, door, 1.08, 2.16, .059, orbital ? 0x132947 : 0x285458);
+      lit(nbX + side * .094, 1.13, door + .045, .042, 1.32, .02, accentHex);
+    }
+    metal(nbX, 2.47, door, 3.24, .66, .33, p.metalDark);
+    signs.addSign({ title: env.label, subtitle: env.offline ? "OFFLINE · INSPECT" : "ENTER BUILDING",
+      status: env.offline ? "offline" : "active", x: nbX, y: 2.47, z: door + .18, width: 3.08, height: .585 });
+    if (deep) solids.push({ minX: cursorX, maxX: cursorX + nbW, minY: 0, maxY: nbH, minZ: nbZ - 1.1, maxZ: door + .13 });
     portals.push({
       id: env.key,
       kind: "environment",
@@ -380,7 +350,7 @@ export function createPlatformWorld({ theme, dimension, destinations, campus = n
     cursorX += nbW + 2.8;
   });
 
-  const extras = [signs.buildMesh(), createSkyDome(theme)];
+  const extras = [liftCar, signs.buildMesh(), createSkyDome(theme)];
   if (orbital) extras.push(ringedWorld(deep ? 8 : 6, deep ? 11 : 8, -28, deep ? 5.2 : 3.2, [1.15, -0.34, -0.2]));
   const root = finish(extras);
 
@@ -389,6 +359,7 @@ export function createPlatformWorld({ theme, dimension, destinations, campus = n
     surfaces,
     solids,
     elevators,
+    liftCar,
     portals,
     spawn: { ...anchors[0] },
     anchors,

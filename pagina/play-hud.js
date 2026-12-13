@@ -2,13 +2,14 @@ import { actionPrompt, instrumentLayout } from "./play-controls.js";
 
 const el = (id) => document.getElementById(id);
 
-export function createHUD(canvas, { platform, wake }) {
+export function createHUD(canvas, { platform, wake, go }) {
   const template = el("player-ui").content.cloneNode(true);
   const hud = template.querySelector(".play-hud");
   canvas.parentElement.append(hud);
   document.body.classList.add("playing");
   document.querySelector("[data-camera]").hidden = false;
   const marks = hud.querySelector(".play-signs");
+  marks.removeAttribute("aria-hidden");
   const action = el("play-action"), change = el("perspective"), home = el("return-stop"), hint = el("play-hint");
   const jump = el("play-jump"), stick = el("move-stick");
   jump.hidden = !platform;
@@ -42,7 +43,7 @@ export function createHUD(canvas, { platform, wake }) {
     dd.textContent = copy;
     guide.append(dt, dd);
   }
-  el("guia-teclas").textContent = "N for next request. Focus the scene and use F for the list or U for data centers. A opens the archive outside the scene.";
+  el("guia-teclas").textContent = "Focus the scene and use F for the list. Use U for data centers when available. A opens history or archived chats outside the scene.";
   document.querySelector("#guia [data-texto=mapaTeclas]").hidden = true;
 
   let signs = [], isFirst = false, isSide = false, isLocked = false;
@@ -80,7 +81,13 @@ export function createHUD(canvas, { platform, wake }) {
     },
     setRoute(route) {
       signs = route.map((place) => {
-        const mark = document.createElement("span");
+        const mark = document.createElement("button");
+        mark.type = "button";
+        mark.className = "stop-marker";
+        mark.dataset.target = place.id;
+        mark.title = `Travel to ${place.label}`;
+        mark.setAttribute("aria-label", mark.title);
+        mark.addEventListener("click", () => go(place.id));
         mark.dataset.status = place.status;
         mark.textContent = place.label;
         mark.dir = "auto";
@@ -94,14 +101,16 @@ export function createHUD(canvas, { platform, wake }) {
       // Project in CSS pixels. Reserve room for the toolbar, action and stick.
       const placed = [];
       const size = Math.min(156, width * .36);
-      const labelHeight = Math.ceil(14 + controls.rem * .8125 * 1.45);
+      const labelHeight = Math.max(44, Math.ceil(16 + controls.rem * .8125 * 1.45));
       const visible = new Set();
       for (const { i, x, y } of points) {
-        if (placed.length >= (width < 600 ? 2 : 5)) break;
+        if (placed.length >= (width < 600 ? 2 : 4)) break;
+        if (isLocked || signs[i].dataset.target === nearby?.id) continue;
         if (y < labelHeight + 6 || y > height - 12 || controls.occupied(x - size / 2, y - labelHeight, size, labelHeight)) continue;
         if (x < size / 2 + 6 || x > width - size / 2 - 6) continue;
         if (placed.some((a) => Math.abs(a.x - x) < size + 6 && Math.abs(a.y - y) < labelHeight + 6)) continue;
-        signs[i].style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%,-100%)`;
+        const transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%,-100%)`;
+        if (signs[i].style.transform !== transform) signs[i].style.transform = transform;
         visible.add(i);
         placed.push({ x, y });
       }

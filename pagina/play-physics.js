@@ -69,14 +69,20 @@ function resolveAxis(player, axis, amount, world) {
   player[axis === "x" ? "vx" : "vz"] = 0;
 }
 
-function surfaceAt(world, x, z, y) {
+function surfaceAt(world, x, z, y, canStep = false) {
   let best = null;
   for (const surface of world.surfaces ?? []) {
     if (!rectContains(surface, x, z, RADIUS)) continue;
     const top = number(surface.y);
-    // A player can land on a lower surface while falling, but never snap down
-    // through a large gap.  The upper bound permits stepping onto low ledges.
-    if (top <= y + 0.55 && (!best || top > best.y)) best = { ...surface, y: top };
+    if (surface.step) {
+      // Resolve a whole flight one tread at a time. The wider collision
+      // radius is still used to catch a player landing close to an edge.
+      if (canStep && rectContains(surface, x, z) && Math.abs(top - y) < .31) return surface;
+      if (x < surface.minX || x > surface.maxX) continue;
+    }
+    // A one-way landing above a falling player's feet must not hide a lower
+    // floor. Only allow a step up while already standing on another surface.
+    if (top <= y + (canStep ? .55 : 0) + EPSILON && (!best || top > best.y)) best = surface;
   }
   return best;
 }
@@ -114,7 +120,28 @@ export function stepPlayer(player, input = {}, world = {}, dt = 0, options = {})
   const delta = clamp(number(dt), 0, 0.08);
   const platform = Boolean(options.platform);
   const side = Boolean(options.side);
-  const ix = number(input.x), iz = side ? 0 : number(input.z);
+  const shaft = platform ? inElevator(world, player.x, player.z, player.y) : null;
+  // Start from a landing, never catch a character jumping past the shaft.
+  // One deliberate tap is enough for touch users. Keep the cabin on its rail
+  // until it docks, even if the stick is released part-way through the ride.
+  if (!shaft) player.liftTarget = null;
+  if (shaft && player.grounded && !input.jump && Math.abs(number(input.x)) < .55) {
+    if (input.up && !input.down && player.y < shaft.maxY - EPSILON) player.liftTarget = shaft.maxY;
+    if (input.down && !input.up && player.y > shaft.minY + EPSILON) player.liftTarget = shaft.minY;
+  }
+  if (shaft && player.liftTarget != null) {
+    const gap = player.liftTarget - player.y;
+    const speed = 3.8;
+    player.vx = player.vz = player.jumpBuffer = player.coyoteTime = 0;
+    player.grounded = Math.abs(gap) <= speed * delta + EPSILON;
+    player.vy = player.grounded ? 0 : Math.sign(gap) * speed;
+    player.y = player.grounded ? player.liftTarget : player.y + player.vy * delta;
+    if (player.grounded) player.liftTarget = null;
+    return false;
+  }
+  const ix = number(input.x);
+  const vertical = shaft && Math.abs(ix) < .55 && (input.up || input.down) && !input.jump;
+  const iz = side || vertical ? 0 : number(input.z);
   const length = Math.hypot(ix, iz);
   const nx = length > 1 ? ix / length : ix;
   const nz = length > 1 ? iz / length : iz;
@@ -134,27 +161,17 @@ export function stepPlayer(player, input = {}, world = {}, dt = 0, options = {})
   }
   if (side) { player.z = 0; player.vz = 0; }
 
-  const shaft = platform ? inElevator(world, player.x, player.z, player.y) : null;
-  const ridingUp = Boolean(shaft && input.up && !input.down);
-  const ridingDown = Boolean(shaft && input.down && !input.up);
-  const dropThrough = Boolean(platform && input.down && input.jump && player.grounded && !ridingUp);
+  const dropThrough = Boolean(platform && input.down && input.jump && player.grounded &&
+    surfaceAt(world, player.x, player.z, player.y)?.oneWay);
 
   player.coyoteTime = player.grounded ? COYOTE_TIME : Math.max(0, player.coyoteTime - delta);
   player.jumpBuffer = (input.jump && !dropThrough) ? JUMP_BUFFER : Math.max(0, player.jumpBuffer - delta);
   if (dropThrough) {
-    const currentSurface = surfaceAt(world, player.x, player.z, player.y);
-    if (currentSurface?.oneWay) {
-      player.y -= 0.14;
-      player.vy = -1.6;
-      player.grounded = false;
-      player.coyoteTime = 0;
-    }
-  } else if (ridingUp) {
-    player.vy = 4.6;
+    player.y -= 0.14;
+    player.vy = -1.6;
     player.grounded = false;
-  } else if (ridingDown) {
-    player.vy = -4.6;
-    player.grounded = false;
+    player.coyoteTime = 0;
+    player.jumpBuffer = 0;
   } else if (platform && player.jumpBuffer > 0 && (player.grounded || player.coyoteTime > 0)) {
     player.vy = JUMP_SPEED;
     player.grounded = false;
@@ -163,7 +180,7 @@ export function stepPlayer(player, input = {}, world = {}, dt = 0, options = {})
   }
 
   const oldY = player.y;
-  if (!ridingUp && !ridingDown && (platform || !player.grounded)) player.vy -= GRAVITY * delta;
+  if (platform || !player.grounded) player.vy -= GRAVITY * delta;
   resolveAxis(player, "x", player.vx * delta, world);
   resolveAxis(player, "z", player.vz * delta, world);
   if (exploreBounds) {
@@ -171,18 +188,16 @@ export function stepPlayer(player, input = {}, world = {}, dt = 0, options = {})
     player.z = clamp(player.z, exploreBounds.minZ + RADIUS, exploreBounds.maxZ - RADIUS);
   }
   if (side) { player.z = 0; player.vz = 0; }
-  let nextY = player.y + player.vy * delta;
-  if (shaft) nextY = clamp(nextY, shaft.minY, shaft.maxY);
+  const nextY = player.y + player.vy * delta;
   let landed = null;
-  if (player.vy <= 0 && !ridingDown) {
-    const surface = surfaceAt(world, player.x, player.z, oldY);
+  if (player.vy <= 0) {
+    const surface = surfaceAt(world, player.x, player.z, oldY, player.grounded);
     const descendingOntoSurface = surface && oldY >= surface.y - EPSILON && nextY <= surface.y + EPSILON;
     const steppingUp = surface && player.grounded && surface.y > oldY && surface.y - oldY <= 0.55 + EPSILON;
-    if (descendingOntoSurface || steppingUp) landed = surface.y;
+    const steppingDown = surface?.step && player.grounded && surface.y < oldY && oldY - surface.y < .31;
+    if (descendingOntoSurface || steppingUp || steppingDown) landed = surface.y;
     const solidTop = landOnSolids(world, player.x, player.z, oldY, nextY);
     if (solidTop !== null && (landed === null || solidTop > landed)) landed = solidTop;
-  } else if (ridingDown && shaft && nextY <= shaft.minY + EPSILON) {
-    landed = shaft.minY;
   }
   if (landed !== null) {
     player.y = landed;

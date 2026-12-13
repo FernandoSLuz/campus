@@ -34,6 +34,20 @@
 .play-signs span[data-status=active] { border-color: var(--trabalhando); }
 .play-signs span[data-status=done] { border-color: var(--concluido); }
 .play-signs span[data-status=error] { border-color: var(--erro); }
+.play-hud .stop-marker:not([hidden]) {
+  position: absolute; display: block; font-size: var(--apoio); line-height: 1.35;
+  padding: 5px 25px 5px 11px; color: var(--ink); max-width: min(156px, 36%); min-width: 44px;
+  border-radius: 11px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  border-left: 4px solid var(--ink); direction: ltr;
+}
+.stop-marker::after {
+  content: ""; position: absolute; right: 11px; top: calc(50% - 4px);
+  width: 6px; height: 6px; border: solid currentColor; border-width: 2px 2px 0 0; transform: rotate(45deg);
+}
+.play-hud .stop-marker[data-status=waiting]:not([hidden]) { border-left-color: var(--precisa); }
+.play-hud .stop-marker[data-status=active]:not([hidden]) { border-left-color: var(--trabalhando); }
+.play-hud .stop-marker[data-status=done]:not([hidden]) { border-left-color: var(--concluido); }
+.play-hud .stop-marker[data-status=error]:not([hidden]) { border-left-color: var(--erro); }
 #play-action:not([hidden]) {
   position: absolute; bottom: 54px; left: 50%; transform: translateX(-50%);
   width: max-content; max-width: min(27rem, 88%); padding: 9px 14px;
@@ -202,7 +216,7 @@
 [data-gameplay=explore] #tela { cursor: crosshair; }
 [data-gameplay=platform] #tela { cursor: default; }
 
-/* PC game Pointer Lock reticle (Explore 3D + Flight Star Fox aim) */
+/* PC game Pointer Lock reticle (Explore 3D + Flight Chase aim) */
 .game-reticle {
   position: absolute; top: 50%; left: 50%; width: 22px; height: 22px;
   transform: translate(-50%, -50%); pointer-events: none;
@@ -223,7 +237,7 @@
   background: #091326d9; color: #f4f8ff; border-color: var(--accent);
 }
 
-/* Star Fox dual-ring flight aiming reticle (outer near ring + inner far pipper) */
+/* Dual-ring flight aiming reticle (outer near ring + inner far pipper) */
 .flight-aim {
   position: absolute; inset: 0; pointer-events: none; overflow: hidden;
 }

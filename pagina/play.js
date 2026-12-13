@@ -68,7 +68,7 @@ export function createGame(canvas, host, { theme, mode, build }) {
   let layout, route = [], directory, floor, geometryKey, routeKey, model, player, nearby, checkpoint = 0;
   let pitch = 0, respawns = 0, currentEnvironment, lastStop, smoothCamY = 1.4;
   const abort = new AbortController(), { signal } = abort;
-  const hud = createHUD(canvas, { platform, wake });
+  const hud = createHUD(canvas, { platform, wake, go });
   const input = controls(canvas, hud, {
     platform,
     pointerLock: !platform,
@@ -111,9 +111,9 @@ export function createGame(canvas, host, { theme, mode, build }) {
     nativeRatio = light ? 1 : Math.min(1.5, devicePixelRatio);
     renderer.setDrawingBufferSize(width, height, nativeRatio);
     perspective.aspect = width / height;
-    perspective.fov = platform ? clamp(44 / perspective.aspect, 44, 60) : width < height ? 72 : 58;
+    perspective.fov = platform ? clamp(46 / perspective.aspect, 45, 55) : width < height ? 72 : 58;
     perspective.updateProjectionMatrix();
-    const half = clamp(9.8 / perspective.aspect, 4.9, 10.6);
+    const half = clamp(6.1 / perspective.aspect, 4.25, 5.65);
     flat.top = half;
     flat.bottom = -half;
     flat.right = half * perspective.aspect;
@@ -152,7 +152,7 @@ export function createGame(canvas, host, { theme, mode, build }) {
     player.grounded = true;
     if (spawn && first) player.yaw = 0;
     pitch = 0;
-    smoothCamY = player.y * 0.72 + 1.45;
+    smoothCamY = player.y * .84 + 1.18;
     avatar.root.rotation.y = platform ? Math.PI / 2 : Math.PI - player.yaw;
     input.reset();
     lastTime = 0;
@@ -202,8 +202,9 @@ export function createGame(canvas, host, { theme, mode, build }) {
       side,
       currentEnvironment,
       floor,
-      route.map((p) => [p.kind === "request" ? "room" : p.kind, p.label, p.status, p.signal ?? ""]),
-      (campus?.environments ?? []).map((e) => [e.id, e.label, e.offline, e.alarm, e.floorCount, e.threadCount]),
+      route.map((p) => [p.kind, p.label, p.status, p.signal, p.mainBalance?.fraction]),
+      (campus?.environments ?? []).map((e) => [e.id, e.label, e.offline, e.alarm, e.floorCount, e.threadCount,
+        e.id === currentEnvironment ? e.floors.map((f) => [f.id, f.label]) : null]),
     ]);
     const labels = JSON.stringify(route.map((p) => [p.id, p.label, p.status]));
     if (labels !== routeKey) {
@@ -258,6 +259,10 @@ export function createGame(canvas, host, { theme, mode, build }) {
   function interact() {
     if (!nearby || blocked() || !hud.shows(nearby)) return;
     if (nearby.kind === "travel") return find();
+    if (nearby.kind === "lift") {
+      player.liftTarget = nearby.targetY;
+      return wake();
+    }
     if (nearby.isPortal) {
       input.releaseLock();
       if (nearby.id === "transit") return find();
@@ -287,7 +292,7 @@ export function createGame(canvas, host, { theme, mode, build }) {
       let bestPortal = 2.25;
       for (const portal of layout.portals) {
         const d = distance(portal, player);
-        if (Math.abs(portal.y - player.y) > .45 || d > bestPortal) continue;
+        if (Math.abs(portal.y - player.y) > .45 || d > bestPortal || d > (portal.radius ?? Infinity)) continue;
         bestPortal = d;
         nearby = { ...portal, isPortal: true };
       }
@@ -313,6 +318,11 @@ export function createGame(canvas, host, { theme, mode, build }) {
       inputFrame.jump = false;
     }
     nearest();
+    if (layout.liftCar) {
+      const lift = layout.elevators[0];
+      const inside = player.x >= lift.minX && player.x <= lift.maxX && player.z >= lift.minZ && player.z <= lift.maxZ;
+      if (inside && (player.liftTarget != null || player.grounded)) layout.liftCar.position.y = clamp(player.y, lift.minY, lift.maxY);
+    }
     const speed = Math.hypot(player.vx, player.vz);
     if (speed > .1) avatar.root.rotation.y = Math.atan2(player.vx, player.vz);
     else if (!platform) avatar.root.rotation.y = Math.PI - player.yaw;
@@ -322,29 +332,35 @@ export function createGame(canvas, host, { theme, mode, build }) {
     shadow.position.set(player.x, player.y + .04, player.z);
     return speed > 0 || !player.grounded || Math.abs(player.vy) > .01 || x || z || inputFrame.turn;
   }
-  function cameraForPlayer() {
+  function cameraForPlayer(dt) {
     const camera = side ? flat : perspective;
     const { x, y, z, yaw } = player;
     avatar.root.visible = !first;
     if (platform) {
-      const center = x + clamp(width / height * 1.85, Math.min(2.4, 3.8 * width / height), 3.6);
-      const targetY = y * 0.78 + 1.95;
-      smoothCamY += (targetY - smoothCamY) * 0.16;
-      const pullback = clamp(height / width, 1, 1.24);
-      camera.position.set(center, smoothCamY + (side ? 1.5 : 5.2 * pullback), z + (side ? 15.2 : 12.2 * pullback));
-      camera.lookAt(center, smoothCamY + 0.45, z - (side ? 0 : 0.8));
+      const aspect = width / height;
+      const lead = clamp(aspect * 1.42, .74, 2.4);
+      const center = x + lead;
+      const targetY = y * .84 + 1.18;
+      const gap = targetY - smoothCamY;
+      smoothCamY = Math.abs(gap) < .01 ? targetY : smoothCamY + gap * (1 - Math.exp(-dt * 11));
+      const pullback = clamp(.91 / aspect, 1, 1.1);
+      camera.position.set(center, smoothCamY + (side ? 1.2 : 4.45 * pullback), z + (side ? 15.2 : 9.45 * pullback));
+      camera.lookAt(center, smoothCamY + .43, z - (side ? 0 : .8));
     } else if (first) {
       const speed = Math.hypot(player.vx, player.vz);
       const bob = player.grounded && speed > 0.3 ? Math.sin(elapsed * 10.5) * 0.032 : 0;
       camera.position.set(x, y + 1.62 + bob, z);
       camera.rotation.set(pitch - .02, -yaw, 0, "YXZ");
     } else {
-      point.set(x, y + 1.26, z);
+      // Lift the eyeline in the courtyard so the full entrance, nameplate
+      // and roof stay together. Follow the same arc back into the atrium.
+      const outside = THREE.MathUtils.smoothstep(z, 5, 11);
+      point.set(x, y + 1.26 + outside * .2, z);
       function boom(angle) {
         direction.set(-Math.sin(yaw) * Math.cos(angle), Math.sin(angle), Math.cos(yaw) * Math.cos(angle));
-        return cameraDistance(point, direction, 5.2, layout.obstacles);
+        return cameraDistance(point, direction, 5.2 + outside * .58, layout.obstacles);
       }
-      const angle = .30 - pitch;
+      const angle = .3 - outside * .129 - pitch;
       let d = boom(angle);
       if (d < 3.6 && angle < .72) d = boom(.72);
       avatar.root.visible = d > 2.1;
@@ -359,8 +375,9 @@ export function createGame(canvas, host, { theme, mode, build }) {
     try {
       const dt = lastTime ? clamp((now - lastTime) / 1000, 0, .08) : 1 / 60;
       elapsed += dt;
-      const moving = move(dt);
-      const camera = cameraForPlayer();
+      const walking = move(dt);
+      const camera = cameraForPlayer(dt);
+      const moving = walking || (platform && Math.abs(smoothCamY - (player.y * .84 + 1.18)) >= .01);
       // A large prompt can cover the player's feet on a short display.
       // Shift the projection, leaving collision probes and jump physics alone.
       const offset = first ? 0 : clamp(hud.actionInset - height * .32, 0, height * .22);
@@ -375,6 +392,8 @@ export function createGame(canvas, host, { theme, mode, build }) {
       draws++;
       const points = [];
       layout.anchors.forEach((a, i) => {
+        // Do not project indoor labels through the entrance facade.
+        if (!platform && player.z > 6.15 && a.labelZ < 5.4) return;
         if (first && nearby && i !== checkpoint && distance(a, player) > 4) return;
         point.set(a.labelX, a.labelY, a.labelZ).project(camera);
         if (point.z < -1 || point.z > 1 || Math.abs(point.x) > 1) return;

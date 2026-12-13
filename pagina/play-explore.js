@@ -1,13 +1,7 @@
 import { createArchBuilder, createSignAtlas, createSkyDome } from "./play-world-art.js";
 import { ringedWorld } from "./orbital-horizon.js";
 
-const STATUS_HEX = {
-  waiting: 0xffb732,
-  active: 0x4da3ff,
-  done: 0x38d98a,
-  error: 0xff5c6c,
-  idle: 0x4ca599,
-};
+import { statusColors as STATUS_HEX, workstation, rackDetail, nextProject } from "./play-furnishings.js";
 
 /**
  * Architectural 3D Explore Campus:
@@ -21,7 +15,7 @@ const STATUS_HEX = {
  */
 export function createExploreWorld({ theme, destinations, campus = null }) {
   const arch = createArchBuilder(theme);
-  const { p, orbital, box, metal, glass, lit, pillar, foliage, tiledFloor, finish } = arch;
+  const { p, orbital, box, metal, glass, lit, pillar, foliage, shadow, tiledFloor, finish } = arch;
   const signs = createSignAtlas(theme);
   const solids = [];
   const anchors = [];
@@ -79,9 +73,56 @@ export function createExploreWorld({ theme, destinations, campus = null }) {
   }
 
   // Luminous promenade center runner leading straight from spawn through the main entrance
-  box(0, 0.014, 1.2, 3.6, 0.016, 26.8, orbital ? 0x18253d : 0xe9decb);
+  box(0, .014, 1.2, 3.6, .016, 26.8, orbital ? 0x18253d : 0xcab294);
   for (const side of [-1, 1]) {
-    lit(side * 1.84, 0.024, 1.2, 0.075, 0.016, 26.2, orbital ? p.accent : p.warm);
+    box(side * 1.882, .022, 1.2, .15, .023, 26.4, orbital ? p.metalDark : 0x4b695d);
+    // Broad shadow of the canopy and narrow amber ribbons guide the eye
+    // to the open walkway. Nothing on the route uses a coplanar decal.
+    shadow(side * 1.5, .035, 5.01, 6.44, 4.61, .38);
+    lit(side * 1.836, .04, 1.2, .047, .014, 26.22, orbital ? p.accent : 0xffc175);
+    for (let j = 0; j < 13; j++) {
+      const cz = 13.8 - j * 2;
+      box(side * 1.705, .027, cz, .16, .009, .075, orbital ? p.metal : 0x977754);
+      box(side * 1.704, .026, cz - .164, .16, .006, .032, orbital ? p.metalDark : 0xb09474);
+    }
+    for (const az of [10.14, 9.67, 5.28, 4.81, -1.5, -6.5]) {
+      box(side * .178, .033, az, .388, .012, .104, orbital ? 0x69c0db : 0x42675e,
+        { rot: [0, -side * .48, 0] });
+    }
+  }
+
+  // A planted forecourt in Studio, life-support cabinets and lit ribs on
+  // the station. Keep the route to the directory and entrance unobstructed.
+  for (const side of [-1, 1]) {
+    const x = side * 3.61;
+    shadow(x, .004, 6.61, 3.53, 2.76, .39);
+    if (orbital) {
+      block(x, 6.51, .96, .57, 1.68);
+      metal(x, .35, 6.51, 1.88, .70, 1.1, 0x172139);
+      metal(x, .701, 6.51, 1.92, .09, 1.14, p.metal);
+      for (let j = -1; j <= 1; j++) {
+        const cx = x + j * .53;
+        pillar(cx, 1.127, 6.5, .214, .78, p.metalDark, { bucket: "metal", seg: 8 });
+        pillar(cx, 1.53, 6.5, .22, .148, p.metal, { top: .68, bucket: "metal", seg: 8 });
+        for (const yy of [.865, 1.4]) pillar(cx, yy, 6.5, .22, .039, j ? p.accent : p.warm, { bucket: "lit", seg: 8 });
+        lit(cx, .48, 7.07, .3, .047, .029, j ? p.accent : p.warm);
+      }
+    } else {
+      block(x, 6.52, .98, .62, 2.29);
+      box(x, .21, 6.52, 1.93, .42, 1.18, 0x885139);
+      box(x, .44, 6.52, 2.01, .12, 1.23, 0xd9a873);
+      box(x, .512, 6.52, 1.84, .039, 1.1, 0x336648);
+      for (let j = -1; j <= 1; j++) foliage(x + j * .59, .34, 6.5, j ? .333 : .51, j + 1);
+    }
+    const seatX = side * 5.89;
+    block(seatX, 10.65, .99, .37, .94);
+    shadow(seatX, .003, 10.65, 2.88, 1.52);
+    for (const dx of [-.72, .72]) metal(seatX + dx, .238, 10.65, .093, .476, .56, p.metalDark);
+    for (let j = 0; j < 4; j++) {
+      box(seatX, .492, 10.384 + j * .179, 1.93, .074, .155, p.wood);
+      if (j < 2) box(seatX, .662 + j * .18, 10.333, 1.93, .146, .089, p.wood);
+    }
+    for (const dx of [-.69, .69]) metal(seatX + dx, .614, 10.269, .066, .58, .047, p.metalDark);
   }
 
   // Outdoor promenade perimeter benches, planters, street lamps & trees
@@ -112,7 +153,9 @@ export function createExploreWorld({ theme, destinations, campus = null }) {
   // Outdoor Wayfinding Pylon on the left side of the plaza (points to Wings & Zones)
   const pylonX = -3.4;
   const pylonZ = 9.8;
-  block(pylonX, pylonZ, 0.45, 0.32, 2.8);
+  shadow(pylonX, .003, pylonZ, 2.16, 1.34, .41);
+  block(pylonX, pylonZ, .48, .32, 2.8);
+  block(pylonX + .08, pylonZ + .14, .86, .06, 2.5);
   metal(pylonX, 1.35, pylonZ, 0.24, 2.7, 0.24, p.metalDark);
   box(pylonX, 0.12, pylonZ, 0.92, 0.24, 0.64, p.roof);
   lit(pylonX, 2.72, pylonZ, 0.34, 0.08, 0.34, orbital ? p.accent : p.warm);
@@ -127,9 +170,9 @@ export function createExploreWorld({ theme, destinations, campus = null }) {
   });
   box(pylonX + 0.08, 1.70, pylonZ + 0.14, 1.72, 0.46, 0.08, p.metalDark, { bucket: "metal" });
   signs.addSign({
-    title: neighbors[0] ? neighbors[0].label : "Data Center",
-    subtitle: neighbors[0] ? (neighbors[0].offline ? "OFFLINE WING" : "LINKED BUILDING") : "SERVERS & USAGE",
-    arrow: "←",
+    title: neighbors[0]?.label ?? (orbital ? "Transport beacon" : "Transit kiosk"),
+    subtitle: neighbors[0] ? (neighbors[0].offline ? "OFFLINE WING" : "LINKED BUILDING") : "DIRECTORY & FAST TRAVEL",
+    arrow: neighbors[0] ? "←" : "→",
     status: neighbors[0]?.offline ? "offline" : neighbors[0]?.alarm ? "waiting" : "idle",
     x: pylonX + 0.08, y: 1.70, z: pylonZ + 0.195, width: 1.66, height: 0.42,
   });
@@ -214,12 +257,57 @@ export function createExploreWorld({ theme, destinations, campus = null }) {
 
   // Building front facade walls left & right of open entrance archway
   const frontWallW = (bMaxX - doorHalf);
+  box(0, 4.69, bFrontZ, doorHalf * 2, 1.8, .4, orbital ? 0x1d2e46 : 0x355d53);
+  // A planted roof in Studio and a docking gantry on Orbital give the two
+  // entrances different silhouettes. The centre remains clear for the sign.
+  metal(0, bH + .02, bFrontZ, 21.52, .21, 1.02, orbital ? 0x17283f : 0x2d534e);
+  lit(0, bH - .046, bFrontZ + .53, 20.84, .036, .062, orbital ? p.accent : 0xffd18a);
+  for (const side of [-1, 1]) {
+    const x = side * 5.82;
+    metal(x, bH + .147, bFrontZ - .45, 5.86, .185, 1.58, orbital ? p.metal : p.wallAlt);
+    if (orbital) {
+      for (let j = 0; j < 6; j++) {
+        const sx = side * (3.31 + j * .9);
+        metal(sx, 6.28, bFrontZ - .59, .824, 1.09, .086, 0x294c82, [-.59, 0, 0]);
+        metal(sx, 6.23, bFrontZ - .8, .085, .91, .14, p.metalDark);
+        lit(sx, 6.732, bFrontZ - .889, .75, .038, .057, p.accent);
+      }
+      pillar(side * 2.77, 6.38, bFrontZ - .34, .084, 1.51, p.metalDark, { bucket: "metal" });
+      pillar(side * 2.77, 7.19, bFrontZ - .34, .09, .162, p.warm, { bucket: "lit" });
+    } else {
+      box(x, 5.96, bFrontZ - .4, 5.73, .311, 1.42, 0x93553a);
+      for (let j = 0; j < 7; j++) {
+        const offset = 3.46 + j * .773;
+        foliage(side * offset, 5.86, bFrontZ - .50, .35 + .069 * (j % 3), j + (side > 0 ? 1 : 3));
+      }
+      for (const k of [-2.63, -1.32, 0, 1.32, 2.63]) metal(x + k, 6.18, bFrontZ + .35, .052, .7, .06, 0x2d534e);
+      metal(x, 6.51, bFrontZ + .35, 5.41, .064, .083, 0x315454);
+    }
+  }
   for (const side of [-1, 1]) {
     const cx = side * (doorHalf + frontWallW / 2);
+    // Metal reveals around the window and a recessed timber sill.
+    metal(cx, .91, bFrontZ + .127, frontWallW, .131, .433, orbital ? 0x17283f : 0x34584f);
+    metal(cx, 3.868, bFrontZ + .138, frontWallW, .143, .415, orbital ? 0x1d3051 : 0x34584f);
     // Lower architectural plinth + upper spandrel + full-height glass curtain wall
     box(cx, 0.45, bFrontZ, frontWallW, 0.9, 0.38, p.wallAlt);
     box(cx, 4.75, bFrontZ, frontWallW, 1.7, 0.42, p.wall);
     glass(cx, 2.45, bFrontZ, frontWallW - 0.4, 3.05, 0.1, p.glass);
+    for (let j = 0; j < 11; j++) {
+      const sx = side * (doorHalf + .32 + j * .714);
+      box(sx, 4.76, bFrontZ + .253, .124, 1.62, .186, orbital ? p.metalDark : p.wood);
+      if (orbital && j % 3 === 0) lit(sx, 4.22, bFrontZ + .354, .063, .43, .04, p.accent);
+    }
+    for (const j of [0, 1, 2, 3, 4]) {
+      const ax = side * (3.38 + j * .61);
+      metal(ax, 3.534, bFrontZ + .586, .11, .13, 1.6, orbital ? p.metalDark : 0x9b633b);
+    }
+    for (const front of [-1, 1]) {
+      const bx = side * (doorHalf - .072);
+      const bz = bFrontZ + front * .27;
+      metal(bx, 1.8, bz, .213, 3.6, .264, orbital ? 0x375579 : 0x2c5147);
+      lit(bx - side * .055, 1.79, bz + .138, .039, 3.23, .019, orbital ? p.accent : 0xffdb91);
+    }
     // Steel curtain-wall mullions
     for (let m = 0; m <= 3; m++) {
       const mx = side * (doorHalf + (m / 3) * (frontWallW - 0.15));
@@ -227,9 +315,9 @@ export function createExploreWorld({ theme, destinations, campus = null }) {
     }
     // Collidable front wall segments (leaving center entrance wide open!)
     solid(
-      Math.min(side * doorHalf, side * bMaxX),
-      Math.max(side * doorHalf, side * bMaxX),
-      bFrontZ - 0.26, bFrontZ + 0.26, bH,
+      Math.min(side * (doorHalf - .18), side * bMaxX),
+      Math.max(side * (doorHalf - .18), side * bMaxX),
+      bFrontZ - .41, bFrontZ + .41, bH,
     );
   }
 
@@ -242,7 +330,11 @@ export function createExploreWorld({ theme, destinations, campus = null }) {
   // Grand entrance awning canopy + Crisp Illuminated Building Facade Sign at eye-friendly height!
   metal(0, 3.68, bFrontZ + 0.66, 9.2, 0.22, 1.8, p.roof);
   lit(0, 3.57, bFrontZ + 1.52, 8.8, 0.07, 0.07, orbital ? p.accent : p.warm);
-  metal(0, 4.38, bFrontZ + 0.26, 8.2, 1.18, 0.2, p.metalDark);
+  metal(0, 4.44, bFrontZ + .432, 6.67, 1.29, .145, p.metalDark);
+  for (const side of [-1, 1]) {
+    metal(side * 3.44, 4.43, bFrontZ + .393, .17, 1.37, .29, orbital ? 0x213455 : 0x34584f);
+    for (const y of [4.04, 4.38, 4.72]) lit(side * 3.44, y, bFrontZ + .55, .072, .189, .034, orbital ? p.accent : p.warm);
+  }
   const activeFloorCount = Math.max(1, (currentEnv.floors ?? []).filter((f) => f.threadCount > 0).length || currentEnv.floorCount || 1);
   const envSubtitle = currentEnv.offline
     ? "OFFLINE ENVIRONMENT"
@@ -251,7 +343,7 @@ export function createExploreWorld({ theme, destinations, campus = null }) {
     title: currentEnv.label,
     subtitle: envSubtitle,
     status: currentEnv.alarm ? "waiting" : currentEnv.offline ? "offline" : "active",
-    x: 0, y: 4.38, z: bFrontZ + 0.39, width: 7.9, height: 1.06,
+    x: 0, y: 4.44, z: bFrontZ + .521, width: 6.55, height: 1.184,
   });
 
   // Side panoramic glass curtain walls (x = ±10.6) + Back architectural wall (z = -14.2)
@@ -265,11 +357,13 @@ export function createExploreWorld({ theme, destinations, campus = null }) {
     for (let z = bBackZ; z <= bFrontZ; z += 4.9) {
       metal(wx, bH / 2, z, 0.34, bH, 0.34, p.metalDark);
     }
+    block(wx, midZ, .2, len / 2, bH);
     cameraWalls.push({ minX: wx - 0.2, maxX: wx + 0.2, minZ: bBackZ - 1, maxZ: bFrontZ + 1, minY: 0, maxY: 7 });
   }
   // Back wall
+  cameraWalls.push({ minX: -bMaxX, maxX: bMaxX, minZ: bBackZ - .25, maxZ: bBackZ + .25, minY: 0, maxY: bH });
   box(0, bH / 2, bBackZ, bMaxX * 2, bH, 0.42, p.wall);
-  glass(0, 3.6, bBackZ + 0.08, 12.0, 2.4, 0.1, p.glass);
+  glass(0, 3.6, bBackZ + 0.28, 12.0, 2.4, 0.1, p.glass);
   metal(0, bH - 0.25, bBackZ, bMaxX * 2 + 0.4, 0.5, 0.6, p.roof);
 
   // Soaring architectural skylight ribs & warm recessed ceiling LED cove beams (open above!)
@@ -289,10 +383,12 @@ export function createExploreWorld({ theme, destinations, campus = null }) {
   metal(0, 3.72, 2.6, 6.8, 0.86, 0.12, p.metalDark);
   signs.addSign({
     title: `${floorLabel} · Atrium`,
-    subtitle: "← WORK STUDIOS   ·   DATA CENTER →   ·   ARCHIVE ↑",
+    subtitle: "← ELEVATOR    ·    MAIN AISLE ↑    ·    EXIT ↓",
     status: "idle",
-    x: 0, y: 3.72, z: 2.68, width: 6.55, height: 0.76, doubleSided: true,
+    x: 0, y: 3.72, z: 2.68, width: 6.55, height: 0.76,
   });
+
+  signs.addSign({ title: "Exit to plaza", subtitle: "TRANSIT & ENVIRONMENTS", arrow: "↑", x: 0, y: 3.72, z: 2.52, width: 6.55, height: .76, rotY: Math.PI });
 
   // Glass Elevator & Floor Directory Core inside the front-left lobby (x = -8.4, z = 3.0)
   const elX = -8.6;
@@ -303,13 +399,13 @@ export function createExploreWorld({ theme, destinations, campus = null }) {
   lit(elX + 1.29, 2.7, elZ - 0.88, 0.08, 4.8, 0.08, orbital ? p.accent : p.warm);
   lit(elX + 1.29, 2.7, elZ + 0.88, 0.08, 4.8, 0.08, orbital ? p.accent : p.warm);
   // Elevator floor directory header sign
-  const otherFloor = (currentEnv.floors ?? []).find((f) => f.id !== campus?.currentFloor);
+  const otherFloor = nextProject(currentEnv.floors, campus?.currentFloor);
   signs.addSign({
     title: "ELEVATOR · FLOORS",
     subtitle: otherFloor ? `NEXT: ${otherFloor.label}` : `${Math.max(1, currentEnv.floorCount || 1)} FLOOR ACTIVE`,
     arrow: "↕",
     status: "active",
-    x: elX + 1.3, y: 3.45, z: elZ, width: 1.9, height: 0.56, rotY: Math.PI / 2,
+    x: elX + 1.33, y: 3.45, z: elZ, width: 1.9, height: 0.56, rotY: Math.PI / 2,
   });
   portals.push({
     id: otherFloor ? otherFloor.key : "transit",
@@ -337,6 +433,7 @@ export function createExploreWorld({ theme, destinations, campus = null }) {
     box(x, 0.014, z, bayW - 0.16, 0.016, bayD - 0.16, orbital ? 0x1d2e4c : 0xe5d8c4);
     // Back & side frosted-glass architectural partitions framed in brushed aluminum
     for (const dz of [-bayD / 2, bayD / 2]) {
+      block(x, z + dz, bayW / 2, .06, wallH);
       metal(x, 0.06, z + dz, bayW, 0.12, 0.08, p.metalDark);
       metal(x, wallH, z + dz, bayW, 0.1, 0.08, p.metalDark);
       glass(x, wallH / 2, z + dz, bayW - 0.18, wallH - 0.24, 0.05, p.glass);
@@ -358,25 +455,9 @@ export function createExploreWorld({ theme, destinations, campus = null }) {
       rotY: side > 0 ? -Math.PI / 2 : Math.PI / 2,
     });
 
-    // Architectural desk + dual glowing code monitors inside the studio
-    box(x + side * 0.22, 0.025, z, 1.95, 0.05, 1.05, p.metalDark, { bucket: "metal" });
-    for (const dx of [-0.72, 0.72]) metal(x + side * 0.22 + dx, 0.44, z, 0.09, 0.86, 0.76, p.metal);
-    box(x + side * 0.22, 0.88, z, 1.96, 0.1, 0.96, orbital ? 0x3b5378 : p.wood);
-    // Monitor stand + sleek widescreen monitor facing the approach
-    const mx = x + side * 0.22;
-    metal(mx, 1.18, z - 0.14, 0.14, 0.52, 0.12, p.metalDark);
-    metal(mx, 1.54, z - 0.1, 1.28, 0.76, 0.08, p.metalDark);
-    signs.addMonitorScreen({
-      label: place.label,
-      status: place.status,
-      x: mx, y: 1.54, z: z - 0.04, width: 1.18, height: 0.66,
-    });
-    // Status beacon lamp on corner of desk
-    metal(mx + 0.76, 1.05, z + 0.18, 0.16, 0.24, 0.16, p.metalDark);
-    lit(mx + 0.76, 1.22, z + 0.18, 0.14, 0.14, 0.14, stHex);
-    // Ergonomic keyboard + chair silhouette
-    metal(mx - 0.06, 0.96, z + 0.22, 0.78, 0.04, 0.26, p.metalDark);
-    solid(x - 0.95, x + 0.95, z - 0.55, z + 0.55, 2.1);
+    const mx = x + side * .22;
+    workstation(arch, signs, place, mx, .024, z);
+    block(mx, z, 1, .55, 2.1);
   }
 
   function buildServerBay(place, x, z, side) {
@@ -395,11 +476,12 @@ export function createExploreWorld({ theme, destinations, campus = null }) {
       }
     }
     // Live Provider Name + Usage Gauge Screen mounted directly onto the right cabinet front!
+    rackDetail(arch, place, x, .043, z);
     const provInfo = (currentEnv.providers ?? []).find((pr) => pr.id === place.id);
     signs.addRackDisplay({
       label: place.label,
       signal: place.signal || provInfo?.signal || (active ? "RUNNING" : "STANDBY"),
-      fraction: place.balances?.[0]?.fraction ?? provInfo?.fraction ?? null,
+      fraction: place.mainBalance?.fraction ?? provInfo?.fraction ?? null,
       status: place.status,
       x: x, y: 1.56, z: z + 0.51, width: 1.64, height: 1.02,
     });
@@ -438,9 +520,16 @@ export function createExploreWorld({ theme, destinations, campus = null }) {
   for (const [i, place] of destinations.entries()) {
     if (i === 0) {
       // Outdoor Campus Directory Map Kiosk — angled cleanly on the right of the entry promenade
-      const kx = 2.15;
+      const kx = 2.61;
       const kz = 9.35;
-      box(kx, 0.06, kz, 2.85, 0.12, 1.25, p.roof);
+      shadow(kx, .025, kz, 4.16, 2.14, .43);
+      box(kx, .06, kz, 2.85, .12, 1.25, p.roof);
+      for (const dx of [-1.24, 1.24]) {
+        box(kx + dx, .49, kz, .29, .74, .37, orbital ? 0x345883 : p.wood);
+        lit(kx + dx, 1.66, kz + .145, .052, 1.53, .049, orbital ? p.accent : 0xffcd72);
+      }
+      metal(kx, .49, kz, 2.23, .13, .55, p.metalDark);
+      lit(kx, .48, kz + .282, .63, .034, .018, orbital ? p.accent : p.warm);
       for (const sx of [-1.24, 1.24]) metal(kx + sx, 1.32, kz, 0.14, 2.52, 0.26, p.metalDark);
       metal(kx, 2.62, kz, 2.95, 0.18, 0.82, p.roof);
       lit(kx, 2.52, kz + 0.38, 2.68, 0.06, 0.06, orbital ? p.accent : p.warm);
@@ -455,7 +544,7 @@ export function createExploreWorld({ theme, destinations, campus = null }) {
       block(kx, kz, 1.44, 0.52, 2.7);
       anchors.push({
         id: place.id,
-        x: 1.45, y: 0, z: 10.95, yaw: 0.18,
+        x: 1.45, y: 0, z: 10.95, yaw: .61,
         labelX: kx, labelY: 2.95, labelZ: kz,
       });
       continue;
@@ -493,7 +582,7 @@ export function createExploreWorld({ theme, destinations, campus = null }) {
       x: x - side * 2.15,
       y: 0,
       z: z + 1.15,
-      yaw: side > 0 ? -Math.PI / 2 : Math.PI / 2,
+      yaw: Math.atan2(side * 2.15, 1.15),
       labelX: x,
       labelY: 3.15,
       labelZ: z,

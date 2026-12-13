@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Vector3 } from "three";
+import { Box3, Vector3 } from "three";
 import { createShip } from "../pagina/flight-ship.js";
 import { createAvatar } from "../pagina/play-avatar.js";
 import { movementBudget } from "../pagina/perfil.js";
@@ -18,11 +18,26 @@ test("a sustained slowdown reduces mobile resolution once, then restores it at r
 });
 
 for (const theme of ["studio", "orbital"]) {
-  test(`${theme} uses a bounded number of rigid character batches`, () => {
+  test(`${theme} articulates the limbs in five batches and keeps a foot planted`, () => {
     const avatar = createAvatar({ theme });
     let count = 0;
     avatar.root.traverse((part) => { if (part.isMesh) count++; });
-    assert.ok(count >= 5 && count <= 7);
+    assert.equal(count, 5);
+    const body = avatar.root.children[0];
+    const limbs = body.children.filter((part) => part.isGroup);
+    const vertices = limbs.map((limb) => limb.children[0].geometry.attributes.position);
+    const rest = vertices.map((a) => a.array.slice());
+    const bounds = new Box3();
+    for (let i = 0; i < 84; i++) {
+      avatar.animate({ time: i / 60, speed: i < 3 ? 0 : i < 44 ? 4.8 : 7.6 });
+      bounds.setFromObject(avatar.root, true);
+      assert.ok(Math.abs(bounds.min.y) < .001, "a grounded boot stays on the surface");
+      assert.ok(bounds.max.y > 1.5 && bounds.max.y < 1.86);
+    }
+    assert.equal(limbs.length, 4);
+    for (const attr of vertices) assert.ok(attr.version > 20);
+    avatar.animate({ time: 2, speed: 0 });
+    for (const i of [0, 1]) assert.deepEqual(vertices[i].array, rest[i], "knees return to the rest pose without drift");
   });
 
   test(`${theme} flight keeps one shared exhaust draw and no collapsed triangles`, () => {

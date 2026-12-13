@@ -43,6 +43,8 @@ const PAGINA_ARQUIVOS = [
   "play-avatar.js",
   "play-directory.js",
   "play-world-art.js",
+  "play-furnishings.js",
+  "play-boulevard.js",
   "travel.js",
   "waypoint.js",
   "play-explore.js",

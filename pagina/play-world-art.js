@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
 const HAS_CANVAS = typeof document !== "undefined" && typeof document.createElement === "function";
@@ -11,7 +10,7 @@ const HAS_CANVAS = typeof document !== "undefined" && typeof document.createElem
 export function applyStudioLighting(renderer, scene, theme, { light = false } = {}) {
   const orbital = theme === "orbital";
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = orbital ? 1.12 : 1.06;
+  renderer.toneMappingExposure = orbital ? 1.01 : .91;
 
   let envTarget = null;
   let envMap = null;
@@ -22,7 +21,7 @@ export function applyStudioLighting(renderer, scene, theme, { light = false } = 
       envTarget = pmrem.fromScene(envScene, 0.04);
       envMap = envTarget.texture;
       scene.environment = envMap;
-      if ("environmentIntensity" in scene) scene.environmentIntensity = orbital ? 0.85 : 0.92;
+      if ("environmentIntensity" in scene) scene.environmentIntensity = orbital ? .70 : .56;
       envScene.dispose();
       pmrem.dispose();
     } catch {
@@ -92,42 +91,44 @@ export function createFloorTexture(theme) {
   return tex;
 }
 
-/**
- * Unified High-DPI Signage Atlas: packs ALL architectural maps, building signs,
- * directional wayfinding arrows, floor plaques, room headers, live monitors and
- * provider rack usage gauges onto ONE shared CanvasTexture (= 1 single draw call!).
- */
+// Pack the map, signs and monitors into shelves grouped by height. Each
+// overflow page has its own texture so a crowded floor cannot reuse a sign.
 export function createSignAtlas(theme) {
   const orbital = theme === "orbital";
-  const W = 2048;
-  const H = 1024;
-  const canvas = makeCanvas(W, H);
-  const ctx = canvas?.getContext("2d") ?? null;
-  if (ctx) {
-    ctx.fillStyle = orbital ? "#0a1224" : "#1a2433";
-    ctx.fillRect(0, 0, W, H);
-  }
-
-  let cursorX = 8;
-  let cursorY = 8;
-  let rowH = 0;
-  const quads = [];
-
+  const W = 2048, H = 1024, gap = 8;
+  const pages = [];
+  let ctx, quads;
   function alloc(w, h) {
-    const pw = Math.min(W - 16, Math.max(64, Math.ceil(w)));
-    const ph = Math.min(H - 16, Math.max(32, Math.ceil(h)));
-    if (cursorX + pw + 8 > W) {
-      cursorX = 8;
-      cursorY += rowH + 8;
-      rowH = 0;
+    let page, shelf, loss = Infinity;
+    for (const candidate of pages) {
+      for (const row of candidate.rows) {
+        if (row.height >= h && row.height - h < loss && row.next + w + gap <= W) {
+          loss = row.height - h;
+          page = candidate;
+          shelf = row;
+        }
+      }
     }
-    if (cursorY + ph + 8 > H) {
-      // Fallback safely to last valid slot if saturated
-      return { x: 8, y: Math.max(8, H - ph - 8), w: pw, h: ph };
+    if (!shelf) {
+      page = pages.find((p) => p.next + h + gap <= H);
+      if (!page) {
+        const canvas = makeCanvas(W, H);
+        const context = canvas?.getContext("2d") ?? null;
+        if (context) {
+          context.fillStyle = orbital ? "#0a1224" : "#1a2433";
+          context.fillRect(0, 0, W, H);
+        }
+        page = { canvas, ctx: context, quads: [], rows: [], next: gap };
+        pages.push(page);
+      }
+      shelf = { y: page.next, height: h, next: gap };
+      page.next += h + gap;
+      page.rows.push(shelf);
     }
-    const rect = { x: cursorX, y: cursorY, w: pw, h: ph };
-    cursorX += pw + 8;
-    rowH = Math.max(rowH, ph);
+    ctx = page.ctx;
+    quads = page.quads;
+    const rect = { x: shelf.next, y: shelf.y, w, h };
+    shelf.next += w + gap;
     return rect;
   }
 
@@ -136,13 +137,14 @@ export function createSignAtlas(theme) {
     const raw = String(text ?? "").trim();
     if (ctx.measureText(raw).width <= maxWidth) return raw;
     let lo = 0;
-    let hi = raw.length;
+    const chars = Array.from(raw);
+    let hi = chars.length;
     while (lo < hi) {
       const mid = (lo + hi + 1) >> 1;
-      if (ctx.measureText(raw.slice(0, mid) + "…").width <= maxWidth) lo = mid;
+      if (ctx.measureText(chars.slice(0, mid).join("") + "…").width <= maxWidth) lo = mid;
       else hi = mid - 1;
     }
-    return raw.slice(0, Math.max(1, lo)) + "…";
+    return chars.slice(0, lo).join("") + "…";
   }
 
   function roundedRect(x, y, w, h, r) {
@@ -157,23 +159,18 @@ export function createSignAtlas(theme) {
     const v1 = 1 - (rect.y + 1) / H;
     const v0 = 1 - (rect.y + rect.h - 1) / H;
 
-    const makeFace = (flip) => {
-      const g = new THREE.PlaneGeometry(width, height);
-      const uv = g.attributes.uv;
-      uv.setXY(0, u0, v1);
-      uv.setXY(1, u1, v1);
-      uv.setXY(2, u0, v0);
-      uv.setXY(3, u1, v0);
-      const m = new THREE.Matrix4().compose(
-        new THREE.Vector3(x, y, z),
-        new THREE.Quaternion().setFromEuler(new THREE.Euler(rotX, rotY + (flip ? Math.PI : 0), 0, "YXZ")),
-        new THREE.Vector3(1, 1, 1),
-      );
-      g.applyMatrix4(m);
-      return g.index ? g.toNonIndexed() : g;
+    const face = (angle, tilt) => {
+      const matrix = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(tilt, angle, 0, "YXZ"));
+      matrix.setPosition(x, y, z);
+      const point = new THREE.Vector3();
+      const xyz = [];
+      for (const dy of [height / 2, -height / 2]) for (const dx of [-width / 2, width / 2]) {
+        point.set(dx, dy, 0).applyMatrix4(matrix).toArray(xyz, xyz.length);
+      }
+      quads.push({ xyz, uv: [u0, v1, u1, v1, u0, v0, u1, v0] });
     };
-    quads.push(makeFace(false));
-    if (doubleSided) quads.push(makeFace(true));
+    face(rotY, rotX);
+    if (doubleSided) face(rotY + Math.PI, -rotX);
   }
 
   const STATUS_COLOR = {
@@ -305,9 +302,16 @@ export function createSignAtlas(theme) {
 
   /** Crisp Building Rooftop / Overhead Zone Sign (e.g. "LYRA STATION · THIS MACHINE", "DATA CENTER"). */
   function addSign({ title, subtitle = "", accent, status = "idle", arrow = "", x, y, z, width, height, rotY = 0, rotX = 0, doubleSided = false }) {
-    const rect = alloc(384, 112);
+    // Keep the typeface at its native aspect ratio on the wide entrance
+    // lintels as well as the short desk plates.
+    const w = Math.round(Math.max(256, Math.min(832, width * 112 / height))), h = 112;
+    const scale = width > 4.5 ? 1 : .75;
+    const rect = alloc(Math.ceil(w * scale), h * scale);
     if (ctx) {
-      const { x: rx, y: ry, w, h } = rect;
+      const rx = 0, ry = 0;
+      ctx.save();
+      ctx.translate(rect.x, rect.y);
+      ctx.scale(scale, scale);
       const bar = accent || STATUS_COLOR[status] || (orbital ? "#6be5f5" : "#f5b84c");
       ctx.fillStyle = orbital ? "#0b172c" : "#172334";
       ctx.fillRect(rx, ry, w, h);
@@ -319,23 +323,50 @@ export function createSignAtlas(theme) {
       ctx.fillRect(rx + 14, ry, w - 14, 2);
       ctx.fillRect(rx + 14, ry + h - 2, w - 14, 2);
 
+      const motif = !arrow && width > 5 && w > 560;
       const leftPad = 28;
-      const arrowW = arrow ? 52 : 0;
+      const arrowW = arrow ? 52 : motif ? 109 : 0;
+      if (motif) {
+        ctx.save();
+        ctx.translate(rx + w - 59, ry + 56);
+        ctx.strokeStyle = bar;
+        ctx.lineWidth = 4;
+        ctx.lineJoin = "round";
+        if (orbital) {
+          ctx.beginPath();
+          ctx.arc(0, 0, 24, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 43, 10, -.46, 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          for (let i = -1; i <= 1; i++) {
+            const x = i * 21;
+            const top = -21 - i * 9;
+            ctx.fillStyle = i ? bar : "#e6eff8";
+            ctx.beginPath(); ctx.moveTo(x - 8, top); ctx.lineTo(x + 8, top - 7);
+            ctx.lineTo(x + 8, 32 - Math.abs(i) * 9); ctx.lineTo(x - 8, 25 - Math.abs(i) * 9);
+            ctx.closePath(); ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
       if (arrow) {
         ctx.font = "800 44px system-ui, sans-serif";
         ctx.fillStyle = bar;
         ctx.fillText(arrow, rx + w - 52, ry + 70);
       }
 
-      ctx.font = subtitle ? "700 30px system-ui, -apple-system, sans-serif" : "700 36px system-ui, -apple-system, sans-serif";
+      ctx.font = subtitle ? "700 34px system-ui, -apple-system, sans-serif" : "700 38px system-ui, -apple-system, sans-serif";
       ctx.fillStyle = "#f7fbff";
       ctx.fillText(trimText(title, w - leftPad - arrowW - 14), rx + leftPad, subtitle ? ry + 50 : ry + 68);
 
       if (subtitle) {
-        ctx.font = "600 18px system-ui, -apple-system, sans-serif";
+        ctx.font = "650 21px system-ui, -apple-system, sans-serif";
         ctx.fillStyle = bar;
         ctx.fillText(trimText(subtitle.toUpperCase(), w - leftPad - arrowW - 14), rx + leftPad, ry + 86);
       }
+      ctx.restore();
     }
     placePanel(rect, { x, y, z, width, height, rotY, rotX, doubleSided });
   }
@@ -368,14 +399,11 @@ export function createSignAtlas(theme) {
       if (typeof fraction === "number" && Number.isFinite(fraction)) {
         const clamped = Math.max(0, Math.min(1, fraction));
         ctx.fillStyle = clamped <= 0.15 ? "#ff5c6c" : clamped <= 0.35 ? "#ffb732" : "#38d98a";
-        if (clamped > 0.01) {
-          roundedRect(bx + 2, by + 2, Math.max(8, (bw - 4) * clamped), bh - 4, 4);
-          ctx.fill();
-        }
+        ctx.fillRect(bx + 2, by + 2, (bw - 4) * clamped, bh - 4);
       } else {
-        ctx.fillStyle = active ? "#4da3ff" : "#4b6280";
-        roundedRect(bx + 2, by + 2, (bw - 4) * (active ? 0.65 : 0.25), bh - 4, 4);
-        ctx.fill();
+        ctx.fillStyle = "#adc2da";
+        ctx.font = "600 14px system-ui, sans-serif";
+        ctx.fillText("Limit unavailable", bx + 8, by + 17);
       }
 
       // Status LED row
@@ -401,34 +429,68 @@ export function createSignAtlas(theme) {
       ctx.fillStyle = "#08101c";
       ctx.fillText(trimText(label, w - 16), rx + 8, ry + 16);
 
-      // Stylized code/terminal lines
-      const widths = [0.76, 0.52, 0.86, 0.64, 0.44, 0.72];
-      widths.forEach((ratio, i) => {
-        ctx.fillStyle = i === 1 ? bar : i % 2 ? "#7bb8ff" : "#cfe6ff";
-        ctx.fillRect(rx + 12 + (i % 3) * 10, ry + 36 + i * 14, (w - 42) * ratio, 6);
-      });
+      // A status glyph, console prompt and task lane. The strokes are
+      // decorative, so the screen never invents a speed or a completion %.
+      ctx.save();
+      ctx.translate(rx, ry);
+      ctx.fillStyle = "#132944";
+      roundedRect(9, 36, 74, 78, 10);
+      ctx.fill();
+      ctx.strokeStyle = bar;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(46, 75, 26, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = bar;
+      ctx.font = "700 29px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(({ active: "›_", done: "✓", waiting: "?", error: "!" })[status] ?? "Ⅱ", 46, 84);
+      ctx.textAlign = "left";
+      for (let i = 0; i < 4; i++) {
+        const ox = i === 1 || i === 2 ? 104 : 94;
+        ctx.fillStyle = i === 0 ? "#d7f2ff" : bar;
+        ctx.fillRect(ox, 39 + i * 13, i % 2 ? 21 : 31, 5);
+        ctx.fillStyle = i === 2 ? "#88a6da" : "#526c91";
+        ctx.fillRect(ox + (i % 2 ? 27 : 37), 39 + i * 13, 57 - i * 6, 5);
+      }
+      ctx.font = "700 13px system-ui, sans-serif";
+      ctx.fillStyle = bar;
+      const state = { active: "RUNNING", waiting: "NEEDS INPUT", done: "COMPLETE", error: "ERROR" };
+      ctx.fillText(state[status] ?? "IDLE", 94, 109);
+      ctx.restore();
     }
     placePanel(rect, { x, y, z, width, height, rotY });
   }
 
-  function buildMesh() {
-    if (!quads.length) return null;
-    const geometry = mergeGeometries(quads, false);
-    let texture = null;
-    if (canvas) {
-      texture = new THREE.CanvasTexture(canvas);
+  function buildPage({ canvas, quads }) {
+    const positions = new Float32Array(quads.length * 12);
+    const uv = new Float32Array(quads.length * 8);
+    const indices = new Uint16Array(quads.length * 6);
+    quads.forEach((face, i) => {
+      positions.set(face.xyz, i * 12);
+      uv.set(face.uv, i * 8);
+      const j = i * 4;
+      indices.set([j, j + 2, j + 1, j + 2, j + 3, j + 1], i * 6);
+    });
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+    const texture = canvas ? new THREE.CanvasTexture(canvas) : null;
+    if (texture) {
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.anisotropy = 4;
-      texture.needsUpdate = true;
     }
-    const material = new THREE.MeshBasicMaterial({
-      map: texture,
-      color: 0xffffff,
-      toneMapped: false,
-    });
-    const mesh = new THREE.Mesh(geometry, material);
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }));
     mesh.name = "architectural-signage-atlas";
     return mesh;
+  }
+  function buildMesh() {
+    if (!pages.length) return null;
+    if (pages.length === 1) return buildPage(pages[0]);
+    const signs = new THREE.Group();
+    for (const page of pages) signs.add(buildPage(page));
+    return signs;
   }
 
   return { addCampusMap, addSign, addRackDisplay, addMonitorScreen, buildMesh };
@@ -450,7 +512,7 @@ export function createArchBuilder(theme) {
     roof: 0x324873, accent: 0x55e5ff, warm: 0xffb856, green: 0x2fa886,
     white: 0xe6f6ff, danger: 0xff5c6c, offline: 0x4b586e,
   } : {
-    plaza: 0xdfd3bf, floor: 0xf2e8d9, wall: 0xf7f2e8, wallAlt: 0xe7dac7,
+    plaza: 0xd2bfa8, floor: 0xe6d8c5, wall: 0xeadfca, wallAlt: 0xcbbba8,
     wood: 0xc28351, metal: 0x76899c, metalDark: 0x445566, glass: 0x7fc0d1,
     roof: 0x4a5f73, accent: 0x3ba89a, warm: 0xf2ae46, green: 0x4f8c60,
     white: 0xfffaf0, danger: 0xd94f5c, offline: 0x75808f,
@@ -458,27 +520,109 @@ export function createArchBuilder(theme) {
 
   const buckets = { matte: [], metal: [], glass: [], lit: [] };
   const cube = new THREE.BoxGeometry(1, 1, 1);
-  const ico = new THREE.IcosahedronGeometry(1, 1);
+  const ico = new THREE.SphereGeometry(1, 8, 6);
   const cylCache = new Map();
-  const matrix = new THREE.Matrix4();
-  const color = new THREE.Color();
+  const matrix = new THREE.Matrix4(), normalMatrix = new THREE.Matrix3();
+  const position = new THREE.Vector3(), normal = new THREE.Vector3(), scale = new THREE.Vector3();
+  const angle = new THREE.Euler(), rotation = new THREE.Quaternion(), color = new THREE.Color();
+  const contacts = [];
 
   function addPart(bucket, source, hex, x, y, z, w, h, d, rot = null) {
-    matrix.compose(
-      new THREE.Vector3(x, y, z),
-      new THREE.Quaternion().setFromEuler(new THREE.Euler(...(rot ?? [0, 0, 0]))),
-      new THREE.Vector3(w, h, d),
-    );
-    const g = source.index ? source.toNonIndexed() : source.clone();
-    g.applyMatrix4(matrix);
-    g.deleteAttribute("uv");
-    const count = g.attributes.position.count;
-    const rgb = new Float32Array(count * 3);
-    color.setHex(hex);
-    for (let i = 0; i < rgb.length; i += 3) color.toArray(rgb, i);
-    g.setAttribute("color", new THREE.BufferAttribute(rgb, 3));
-    buckets[bucket].push(g);
+    buckets[bucket].push({ source, hex, x, y, z, w, h, d, rot });
+  }
+
+  // Copy a primitive directly into its material batch. Keep shared vertices
+  // and reuse scratch vectors instead of cloning a geometry per bolt or panel.
+  function batch(parts, name) {
+    let vertices = 0, indices = 0;
+    for (const { source } of parts) {
+      vertices += source.attributes.position.count;
+      indices += source.index?.count ?? source.attributes.position.count;
+    }
+    const points = new Float32Array(vertices * 3);
+    const normals = new Float32Array(vertices * 3);
+    const colors = new Uint8Array(vertices * 3);
+    const faces = vertices >= 65535 ? new Uint32Array(indices) : new Uint16Array(indices);
+    let base = 0, face = 0;
+    for (const { source, hex, x, y, z, w, h, d, rot } of parts) {
+      const pos = source.attributes.position, n = source.attributes.normal;
+      const fast = !rot && (source === cube || (w === h && h === d));
+      if (!fast) {
+        if (rot) rotation.setFromEuler(angle.set(...rot));
+        else rotation.identity();
+        matrix.compose(position.set(x, y, z), rotation, scale.set(w, h, d));
+        normalMatrix.getNormalMatrix(matrix);
+      }
+      color.setHex(hex);
+      const rgb = [color.r * 255, color.g * 255, color.b * 255];
+      const p = pos.array, ns = n.array, flat = name === "lit" || name === "glass";
+      for (let i = 0, offset = base * 3; i < p.length; i += 3, offset += 3) {
+        if (fast) {
+          points[offset] = x + w * p[i];
+          points[offset + 1] = y + h * p[i + 1];
+          points[offset + 2] = z + d * p[i + 2];
+          normals[offset] = ns[i];
+          normals[offset + 1] = ns[i + 1];
+          normals[offset + 2] = ns[i + 2];
+        } else {
+          position.fromArray(p, i).applyMatrix4(matrix).toArray(points, offset);
+          normal.fromArray(ns, i).applyNormalMatrix(normalMatrix).toArray(normals, offset);
+        }
+        // A subtle gradient grounds vertical faces, even without shadow maps.
+        const shade = flat ? 1 : .92 + .08 * Math.max(-1, Math.min(1, 2 * p[i + 1])) + .09 * Math.min(0, normals[offset + 1]);
+        colors[offset] = Math.round(rgb[0] * shade);
+        colors[offset + 1] = Math.round(rgb[1] * shade);
+        colors[offset + 2] = Math.round(rgb[2] * shade);
+      }
+      const index = source.index?.array;
+      const count = index?.length ?? pos.count;
+      for (let i = 0; i < count; i++) faces[face++] = base + (index ? index[i] : i);
+      base += pos.count;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(points, 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
+    g.setAttribute("color", new THREE.BufferAttribute(colors, 3, true));
+    g.setIndex(new THREE.BufferAttribute(faces, 1));
     return g;
+  }
+
+  // Soft grounding on a known floor plane. Three concentric ellipses share
+  // one transparent batch, no per-light shadow render or extra texture.
+  function shadow(x, y, z, width, depth, opacity = .27) {
+    contacts.push({ x, y, z, width, depth, opacity });
+  }
+
+  function contactMesh() {
+    const segments = 12;
+    const pos = [], rgba = [], indices = [];
+    const ink = new THREE.Color(orbital ? 0x020617 : 0x382c38);
+    for (const { x, y, z, width, depth, opacity } of contacts) {
+      const start = pos.length / 3;
+      pos.push(x, y + .008, z);
+      rgba.push(ink.r, ink.g, ink.b, opacity);
+      for (const [radius, alpha] of [[.43, .81], [.72, .22], [1, 0]]) {
+        const ring = pos.length / 3;
+        for (let j = 0; j < segments; j++) {
+          const rad = 2 * Math.PI * j / segments;
+          pos.push(x + width * radius * .5 * Math.cos(rad), y + .008, z - depth * radius * .5 * Math.sin(rad));
+          rgba.push(ink.r, ink.g, ink.b, opacity * alpha);
+          const a = ring + j, b = ring + (j + 1) % segments;
+          if (ring === start + 1) indices.push(start, a, b);
+          else indices.push(a - segments, a, b, a - segments, b, b - segments);
+        }
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(rgba, 4));
+    g.setIndex(indices);
+    const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({
+      vertexColors: true, transparent: true, depthWrite: false, toneMapped: false,
+    }));
+    mesh.renderOrder = 1;
+    mesh.name = "contact-shadows";
+    return mesh;
   }
 
   function box(x, y, z, w, h, d, hex, { bucket = "matte", rot = null } = {}) {
@@ -499,10 +643,11 @@ export function createArchBuilder(theme) {
     return addPart(bucket, cylCache.get(key), hex, x, y, z, r, h, r);
   }
   function foliage(x, y, z, s, idx = 0) {
-    const leaf = [0x4c8d5e, 0x629e68, 0x3f7e6c, 0xd4857a][idx % 4];
+    const leaf = [0x397459, 0x649653, 0x28675e, 0xbb6260][Math.abs(idx) % 4];
     pillar(x, y + s * 0.85, z, s * 0.14, s * 1.7, 0x6d4b37, { top: 0.72, seg: 7 });
     addPart("matte", ico, leaf, x, y + s * 2.05, z, s * 1.05, s * 1.28, s * 1.05);
-    addPart("matte", ico, leaf, x + s * 0.56, y + s * 1.75, z + s * 0.22, s * 0.68, s * 0.78, s * 0.68);
+    addPart("matte", ico, leaf, x + s * .56, y + s * 1.75, z + s * .22, s * .68, s * .78, s * .68);
+    addPart("matte", ico, Math.abs(idx) % 4 === 3 ? 0xe79178 : 0x93b459, x - s * .52, y + s * 2.13, z + s * .12, s * .68, s * .73, s * .72);
   }
 
   /** Textured tiled ground slab for crisp perspective scale & depth cues. */
@@ -530,7 +675,7 @@ export function createArchBuilder(theme) {
       ["lit", new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })],
       ["glass", new THREE.MeshStandardMaterial({
         vertexColors: true, roughness: 0.12, metalness: 0.2, transparent: true, opacity: orbital ? 0.32 : 0.26,
-        depthWrite: false, side: THREE.DoubleSide,
+        depthWrite: false, side: THREE.FrontSide,
       })],
     ];
     for (const [name, material] of specs) {
@@ -538,16 +683,17 @@ export function createArchBuilder(theme) {
         material.dispose();
         continue;
       }
-      const mesh = new THREE.Mesh(mergeGeometries(buckets[name], false), material);
+      const mesh = new THREE.Mesh(batch(buckets[name], name), material);
       mesh.name = `arch-${name}`;
       if (name === "glass") mesh.renderOrder = 3;
       root.add(mesh);
     }
+    if (contacts.length) root.add(contactMesh());
     for (const extra of extras) if (extra) root.add(extra);
     return root;
   }
 
-  return { p, orbital, box, metal, glass, lit, pillar, foliage, tiledFloor, finish };
+  return { p, orbital, box, metal, glass, lit, pillar, foliage, shadow, tiledFloor, finish };
 }
 
 /**
@@ -560,14 +706,14 @@ export function createSkyDome(theme) {
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
-      uniforms: { orbital: { value: orbital ? 1 : 0 } },
+      defines: orbital ? { ORBITAL: 1 } : {},
       vertexShader: `varying vec3 dir;
         void main() {
           dir = normalize(position);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }`,
       fragmentShader: `varying vec3 dir;
-        uniform float orbital;
+
         float hash(vec2 p) {
           p = fract(p * vec2(123.34, 456.21));
           p += dot(p, p + 45.32);
@@ -575,9 +721,10 @@ export function createSkyDome(theme) {
         }
         void main() {
           vec3 d = normalize(dir);
-          float h = clamp(d.y * 0.5 + 0.5, 0.0, 1.0);
+
           vec3 sunDir = normalize(vec3(0.46, 0.34, -0.82));
           float sunDot = max(0.0, dot(d, sunDir));
+          #ifndef ORBITAL
           // Studio golden-afternoon sky with realistic Rayleigh horizon gradient & soft clouds
           vec3 zenith = vec3(0.18, 0.44, 0.78);
           vec3 horizon = vec3(0.84, 0.90, 0.96);
@@ -593,6 +740,8 @@ export function createSkyDome(theme) {
           }
 
           // Orbital deep-space nebula sky with Milky Way band & star pinpoints
+          gl_FragColor = vec4(studio, 1.0);
+          #else
           vec3 space = mix(vec3(0.02, 0.04, 0.10), vec3(0.06, 0.09, 0.21), smoothstep(-0.2, 0.6, d.y));
           float band = exp(-5.5 * abs(d.y - 0.38 * d.x + 0.14 * sin(d.z * 3.2)));
           vec3 neb = mix(vec3(0.08, 0.24, 0.46), vec3(0.44, 0.16, 0.34), 0.5 + 0.5 * sin(d.x * 4.0 + d.z * 2.5));
@@ -605,12 +754,12 @@ export function createSkyDome(theme) {
           float jitterX = hash(cell + 19.3) - 0.5;
           float jitterY = hash(cell + 47.1) - 0.5;
           float dist = length(local - vec2(jitterX, jitterY) * 0.52);
-          float star = step(0.955, rnd) * smoothstep(0.18, 0.02, dist);
+          float star = step(0.955, rnd) * (1.0 - smoothstep(0.02, 0.18, dist));
           vec3 starTint = mix(vec3(0.72, 0.88, 1.0), vec3(1.0, 0.86, 0.68), step(0.68, hash(cell + 91.7)));
           space += star * starTint * (0.55 + 0.65 * hash(cell + 17.3));
 
-          vec3 col = mix(studio, space, orbital);
-          gl_FragColor = vec4(col, 1.0);
+          gl_FragColor = vec4(space, 1.0);
+          #endif
         }`,
     }),
   );
