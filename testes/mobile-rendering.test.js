@@ -64,6 +64,7 @@ for (const theme of ["studio", "orbital"]) {
     const idle = plumes[0].scale.z;
     ship.animate({ time: 1, throttle: 1, turn: -1, boost: true });
     assert.ok(plumes[0].scale.z > idle);
+    assert.equal(plumes[0].scale.x, 1, "boost keeps the exhaust aligned with the nozzles");
     ship.root.updateMatrixWorld();
     for (const part of parts) assert.ok(part.matrixWorld.elements.every(Number.isFinite));
   });

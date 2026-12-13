@@ -2,15 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { SUN_DIR } from "./flight-sky.js";
 
-/**
- * Next-Gen Star Fox × Star Citizen Interceptor:
- * - Strictly 3 batched GPU meshes (hull, glazed trim/canopy, volumetric 3D plasma exhaust)
- *   for blazing mobile & desktop frame rates (passes mobile draw-call contracts!).
- * - Dynamic vertex-shader wing sweep during Shift afterburner boost!
- * - Sculpted stealth nose, Arwing-style swept wings + angled tail stabilizers,
- *   twin heavy plasma ion nacelles, glowing port/starboard wingtip nav lights,
- *   and volumetric 3D crossed-plane Mach-diamond plasma plumes + wingtip trails!
- */
+// The hull, canopy and engines use separate materials so the ship can animate in a few batches.
 export function createShip({ theme = "orbital" } = {}) {
   const warm = theme === "studio";
   const paint = warm ? 0xd9472f : 0x2a5ae0;
@@ -71,7 +63,7 @@ export function createShip({ theme = "orbital" } = {}) {
   loft([[-0.18, 0, -0.20, 0.18, 0.05], [0.58, 0, -0.17, 0.14, 0.06], [0.96, 0, -0.08, 0.08, 0.04]], shadow);
   for (let i = 0; i < 3; i++) coat(new THREE.BoxGeometry(0.24 - i * 0.035, 0.018, 0.045).translate(0, 0.40 - i * 0.015, 0.20 + i * 0.105), frame);
 
-  // Swept Arwing wings, canted winglets, ventral stabilizers, nav tips & twin plasma nacelles
+  // Swept wings, canted winglets and twin nacelles.
   for (const side of [-1, 1]) {
     loft([[-0.92, 0.20 * side, -0.01, 0.03, 0.02], [-0.18, 0.58 * side, -0.02, 0.36, 0.10],
       [0.48, 1.02 * side, 0.01, 0.72, 0.10], [0.84, 1.54 * side, 0.05, 0.28, 0.06], [1.00, 1.84 * side, 0.06, 0, 0]], hull);
@@ -96,7 +88,7 @@ export function createShip({ theme = "orbital" } = {}) {
     loft([[-0.55, side * 0.39, 0.13, 0.024, 0.014], [0.30, side * 0.35, 0.22, 0.044, 0.024]], hull);
   }
 
-  // Metallic armor & canopy shaders with smooth boost wing-sweep vertex displacement!
+  // Both materials follow the same wing sweep while boosting.
   const sweepUniform = { value: 0 };
   const skin = new THREE.ShaderMaterial({
     side: THREE.DoubleSide, vertexColors: true,
@@ -126,15 +118,20 @@ export function createShip({ theme = "orbital" } = {}) {
         float sun = max(0.0, dot(normal, key));
         float spec = max(0.0, dot(key, bounce));
         float panel = smoothstep(-0.2, 0.85, bounce.y - 0.3 * bounce.x);
+        float nozzle = smoothstep(.66, 1.05, local.z) * (1.0 - smoothstep(.14, .48, abs(abs(local.x) - .58)));
+        float rib = pow(max(0.0, cos(16.0 * atan(local.y - .03, abs(local.x) - .58))), 3.0);
         float strip = exp(-14.0 * abs(bounce.y + 0.22 * bounce.x - 0.40));
         float seam = abs(fract((local.z - 0.28 * abs(local.x)) * 2.4) - 0.5);
         float joint = 1.0 - smoothstep(0.0, max(0.018, fwidth(seam)), seam);
         vec3 base = paint * (0.20 + sun * 0.96) * (0.94 - 0.30 * joint);
         vec3 light = vec3(0.58, 0.78, 1.0) * (0.19 * panel + 0.24 * strip + 0.62 * fresnel);
         light += vec3(1.0, 0.90, 0.76) * (1.55 * pow(spec, 34.0) + 0.48 * pow(spec, 8.0));
+        base *= 1.0 - .35 * nozzle * rib;
+        light += accent * nozzle * (.11 + .15 * rib);
         #ifdef GLAZED
           base = paint * (0.58 + 1.85 * panel) + accent * 0.35;
-          light *= 1.28;
+          float reflection = 1.0 - smoothstep(.01, .14, abs(bounce.y - .23));
+          light = light * 1.16 + reflection * vec3(.43, .58, .72);
         #endif
         gl_FragColor = vec4(base + light, 1.0);
         #include <colorspace_fragment>
@@ -145,7 +142,8 @@ export function createShip({ theme = "orbital" } = {}) {
   canopyMat.uniforms.sweep = sweepUniform;
   batches.forEach((b, i) => bank.add(new THREE.Mesh(mergeGeometries(b), i ? canopyMat : skin)));
 
-  // 3rd and final mesh: Volumetric 3D crossed-plane Mach-diamond plasma plumes + wingtip trails!
+  // Both jets share a draw. Change plume radius in the shader so the exhaust
+  // stays centered in each nozzle even while boosting.
   const plumePlanes = [];
   for (const x of [-0.58, 0.58]) {
     for (const rotZ of [0, Math.PI / 2, Math.PI / 4, -Math.PI / 4]) {
@@ -166,6 +164,7 @@ export function createShip({ theme = "orbital" } = {}) {
       },
       side: THREE.DoubleSide,
       transparent: true,
+      forceSinglePass: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       vertexShader: `varying vec2 nozzle;
@@ -180,7 +179,7 @@ export function createShip({ theme = "orbital" } = {}) {
           float t = nozzle.y;
           float u = abs(nozzle.x);
           float flicker = 0.92 + 0.08 * sin(time * 42.0 - t * 18.0);
-          float radius = 0.14 + 0.05 * intensity - 0.11 * t;
+          float radius = 0.14 + 0.054 * intensity - 0.11 * t;
           float r = u / max(0.015, radius);
           float diamond = 0.72 + 0.28 * pow(max(0.0, cos(t * 22.0 - time * 28.0)), 4.0);
           float core = exp(-r * r * 2.4 - t * 2.8) * diamond * flicker;
@@ -197,17 +196,17 @@ export function createShip({ theme = "orbital" } = {}) {
 
   let currentSweep = 0;
 
-  function animate({ time, throttle = 0, turn = 0, pitch = 0, boost = false, rollAngle = 0 }) {
+  function animate({ time, dt = 1 / 60, throttle = 0, turn = 0, pitch = 0, boost = false, rollAngle = 0 }) {
     bank.rotation.z = -0.42 * turn + rollAngle;
     bank.rotation.x = pitch * 0.55 - 0.07 * throttle;
 
     const targetSweep = boost ? 1 : 0;
-    currentSweep += (targetSweep - currentSweep) * 0.16;
+    currentSweep += (targetSweep - currentSweep) * (dt >= 1 ? 1 : 1 - Math.exp(-10.5 * dt));
     sweepUniform.value = currentSweep;
 
     const pulse = 0.94 + 0.06 * Math.sin(time * 28);
     const level = Math.max(0.24, Math.min(1.6, throttle * (boost ? 1.55 : 1.05)));
-    jets.scale.set(boost ? 1.16 : 1, boost ? 1.16 : 1, (0.58 + level * (boost ? 1.48 : 0.92)) * pulse);
+    jets.scale.set(1, 1, (0.58 + level * (boost ? 1.48 : 0.92)) * pulse);
     jets.material.uniforms.intensity.value = level;
     jets.material.uniforms.time.value = time;
   }

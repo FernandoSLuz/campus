@@ -42,8 +42,7 @@ function bake(renderer, field) {
   }
 }
 
-// Primary star direction positioned cleanly in the upper-left sky vista so the
-// blazing sun & horizontal anamorphic Star Citizen lens flare shine beside the planet!
+// Keep the sun beside the planet on the initial approach.
 export const SUN_DIR = new THREE.Vector3(-0.48, 0.25, -0.84).normalize();
 
 const skySphereVertex = `varying vec3 dir;
@@ -87,7 +86,7 @@ const skySphereFragment = `
     float dust = f.r * 0.62 + h.g * 0.38 + flecks.b * 0.16;
     float rift = 1.0 - smoothstep(0.37, 0.66, h.x + 0.22 * (f.b - 0.5));
 
-    // Deep Star Citizen palette: rich obsidian navy + ionized sapphire/teal + warm gold dust
+    // Sapphire and teal gas with warm dust near the star.
     vec3 deepSpace = mix(vec3(0.008, 0.015, 0.038), vec3(0.016, 0.012, 0.032), warm);
     vec3 coolGas = mix(vec3(0.055, 0.24, 0.44), vec3(0.28, 0.11, 0.24), warm);
     vec3 hotGas = mix(vec3(0.56, 0.27, 0.19), vec3(0.95, 0.46, 0.14), warm);
@@ -258,7 +257,7 @@ export function sky(renderer, scene, theme) {
   };
 }
 
-// ── 4-LAYER STAR CITIZEN HERO PLANET SHADERS ─────────────────────────────────
+// The globe and the outer atmosphere share one sphere.
 const globeVertex = `varying vec3 n, worldPos, sight;
   void main(){
     n = normalize(mat3(modelMatrix) * normal);
@@ -334,11 +333,17 @@ const globeShader = `
 
     // Nocturnal city & orbital transit lights clustering along coastlines on the dark hemisphere!
     float cityMask = smoothstep(0.42, 0.72, b.r * 0.6 + c.x * 0.4) * coast * (1.0 - ice) * (1.0 - smoothstep(0.015, 0.085, abs(h - 0.53)));
-    float citySpark = smoothstep(0.56, 0.86, triplanar(p, 11.5, off).a);
+    float citySpark = smoothstep(0.55, 0.84, triplanar(p, 11.5, off).a);
     float nightFactor = (1.0 - lit) * (1.0 - cover * 0.78);
     col += vec3(1.0, 0.66, 0.24) * (0.06 * cityMask + 2.55 * cityMask * citySpark) * nightFactor;
 
-    // Fiery crimson-amber sunset twilight scattering along the terminator!
+    // Faint auroral curtains are confined to polar latitudes at night.
+    float pole = abs(p.y + .08 * sin(p.x * 7.0 + p.z * 3.0));
+    float ribbon = exp(-72.0 * abs(pole - .82 - .034 * (c.b - .5)));
+    float curtain = .28 + .72 * smoothstep(.28, .74, b.a + .09 * sin(34.0 * p.x + time * .08));
+    col += mix(vec3(.09, .76, .61), vec3(.69, .30, .14), warm) * ribbon * curtain * nightFactor * .57;
+
+    // Light scattered along the terminator.
     col += vec3(0.38, 0.12, 0.04) * twilight * (0.65 + 0.35 * (1.0 - face));
 
     // Inner atmospheric Fresnel scattering rim
@@ -355,41 +360,7 @@ const globeShader = `
   }
 `;
 
-// Elevated Rotating Volumetric Cloud Shell catching sunset light
-const cloudShader = `
-  varying vec3 n, sight;
-  uniform sampler2D field;
-  uniform float seed, frozen, time;
-  uniform vec3 sunDir;
-
-  vec4 triplanar(vec3 p, float scale, vec2 off) {
-    vec3 w = pow(abs(p), vec3(4.0));
-    w /= max(0.0001, w.x + w.y + w.z);
-    return texture2D(field, p.yz * scale + off) * w.x
-         + texture2D(field, p.xz * scale + off + vec2(0.17, 0.43)) * w.y
-         + texture2D(field, p.xy * scale + off + vec2(0.61, 0.23)) * w.z;
-  }
-
-  void main() {
-    vec3 p = normalize(n);
-    vec3 sun = normalize(sunDir);
-    float day = dot(p, sun);
-    float lit = smoothstep(-0.18, 0.65, day);
-    vec2 off = vec2(seed + 0.4, seed * 1.37 + 0.1);
-    float a = time * 0.014;
-    vec3 rotP = vec3(p.x * cos(a) - p.z * sin(a), p.y, p.x * sin(a) + p.z * cos(a));
-    vec4 swirl = triplanar(rotP, 0.65, off);
-    vec4 wisp = triplanar(rotP + 0.16 * swirl.yzx, 1.85, off + vec2(0.2, 0.5));
-    float density = swirl.r * 0.58 + wisp.g * 0.42;
-    float cover = smoothstep(0.48, 0.74, density) * (1.0 - frozen * 0.85);
-    if (cover < 0.01) discard;
-    float twilight = exp(-abs(day + 0.04) * 13.0);
-    vec3 col = mix(vec3(0.04, 0.07, 0.14), vec3(0.96, 0.98, 1.0), lit);
-    col += vec3(0.85, 0.38, 0.16) * twilight * 0.65;
-    gl_FragColor = vec4(col, cover * 0.86);
-  }
-`;
-
+// Each sector has its own ocean, land and coastal shelf colours.
 const biomes = [
   [0x04244d, 0x4b7d5e, 0x35c9d4], // Terran sapphire & emerald
   [0x4e1c17, 0xd87c44, 0xffbe66], // Hurston copper canyon

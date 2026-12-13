@@ -129,7 +129,7 @@ try {
   assert.equal(braked.vx, 0);
   assert.equal(braked.vz, 0);
 
-  // C toggles Inside Cockpit <-> Star Fox chase view; Q triggers a barrel roll.
+  // C toggles Inside Cockpit <-> chase view; Q triggers a barrel roll.
   assert.equal(initial.cockpit, false);
   await key("KeyC", "c", 67);
   await wait(`${game}.cockpit === true`);

@@ -11,15 +11,7 @@ function makeCanvas(w, h) {
   return c;
 }
 
-/**
- * First-Person 3D Sculpted Star Citizen × Star Fox Cockpit (only 5 draw calls!):
- * - Curved brushed-titanium & carbon canopy A-pillars + upper bow arch visibly
- *   framing the outer edges of the viewport while keeping the center panoramic!
- * - Raised angled physical dashboard displaying ALL 3 LIVE HIGH-DPI MFDs completely
- *   unclipped (Left: Tactical Orbital Radar · Center: Flight Telemetry · Right: Live Provider Bars!)
- * - Projected 3D Holographic Canopy HUD (Artificial Horizon, Pitch Ladder, Heading Tape, Aim Pipper)
- * - Smooth G-force inertia & banking lag!
- */
+// Camera-mounted canopy, instruments and projected horizon share the pilot’s pose.
 export function createCockpit({ theme = "orbital" } = {}) {
   const warm = theme === "studio";
   const accentHex = warm ? 0xffb856 : 0x38e8ff;
@@ -63,7 +55,7 @@ export function createCockpit({ theme = "orbital" } = {}) {
   addBox(solidParts, hullMid, 0, -0.24, -0.98, 0.44, 0.022, 0.14, [0.06, 0, 0]);
   addBox(trimParts, accentHex, 0, -0.23, -0.91, 0.36, 0.005, 0.006);
 
-  // Sculpted Star Citizen canopy A-pillar struts & upper bow arch visibly framing the 16:9 corners!
+  // Canopy pillars frame the edges and leave the sightline clear.
   for (const side of [-1, 1]) {
     // Angled side console backing behind left/right MFDs
     addBox(solidParts, hullDark, side * 0.56, -0.44, -0.95, 0.52, 0.28, 0.12, [0.06, -side * 0.34, 0]);
@@ -272,7 +264,7 @@ export function createCockpit({ theme = "orbital" } = {}) {
     ctx.fillText(trim(ctx, nearby ? nearby.label : "Approach any moon or station", 276), 372, 232);
     ctx.font = "600 13px monospace";
     ctx.fillStyle = accentCss;
-    ctx.fillText(trim(ctx, nearby ? (nearby.signal || nearby.caption || "") : "C: Star Fox · V: Map · Q/E: Roll", 276), 372, 258);
+    ctx.fillText(trim(ctx, nearby ? (nearby.signal || nearby.caption || "") : "C: Chase · V: Map · Q/E: Roll", 276), 372, 258);
 
     // 3. RIGHT MFD — Full Live Provider Telemetry Bars
     const provs = (planet?.providers ?? []).slice(0, 4);
@@ -286,17 +278,21 @@ export function createCockpit({ theme = "orbital" } = {}) {
         ctx.font = "700 16px system-ui, sans-serif";
         ctx.fillStyle = "#f2f8ff";
         ctx.fillText(trim(ctx, pr.label, 195), 706, y + 14);
-        const frac = pr.balances?.[0]?.fraction;
+        const reading = pr.mainBalance;
         const active = pr.status === "active";
         ctx.font = "700 14px monospace";
         ctx.fillStyle = active ? "#4cebff" : "#ffca73";
-        const pct = typeof frac === "number" ? `${Math.round(frac * 100)}%` : (active ? "RUN" : "IDLE");
-        ctx.fillText(pct, 960, y + 14);
+        ctx.textAlign = "right";
+        ctx.fillText(reading?.left ?? (active ? "RUN" : "—"), 1002, y + 14);
+        ctx.textAlign = "left";
+        ctx.font = "600 13px system-ui, sans-serif";
+        ctx.fillStyle = "#b3cde6";
+        ctx.fillText(trim(ctx, reading ? [reading.from, reading.window].filter(Boolean).join(" · ") : "Limit unavailable", 296), 706, y + 32);
+        if (!reading) return;
         ctx.fillStyle = "#10233d";
-        ctx.fillRect(706, y + 24, 296, 16);
-        const fillW = typeof frac === "number" ? Math.max(8, Math.round(frac * 292)) : (active ? 196 : 82);
-        ctx.fillStyle = typeof frac === "number" && frac <= 0.15 ? "#ff5c6c" : active ? "#4cebff" : "#f5b84c";
-        ctx.fillRect(708, y + 26, fillW, 12);
+        ctx.fillRect(706, y + 38, 296, 6);
+        ctx.fillStyle = reading.fraction <= 0.15 ? "#ff5c6c" : reading.fraction <= 0.35 ? "#ffb732" : "#4cebff";
+        ctx.fillRect(706, y + 38, reading.fraction * 296, 6);
       });
     }
 

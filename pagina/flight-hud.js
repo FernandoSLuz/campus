@@ -4,8 +4,8 @@ import { actionPrompt, instrumentLayout } from "./play-controls.js";
 const el = (id) => document.getElementById(id);
 const categories = { planet: "Planet", moon: "Project", room: "Chat", request: "Request", provider: "Provider", archive: "Archive" };
 const help = [
-  ["Pilot (Star Fox / Cockpit)", "Click the scene to lock & hide the mouse for Star Fox aim steering (Esc releases cursor). Fly with WASD or arrows, hold Shift for afterburner boost, Q/E for barrel roll, and Space to brake."],
-  ["Two flight views + Star map", "Press C to switch between Inside Cockpit (live MFDs & holographic HUD) and Star Fox chase view. Press V for the Galaxy Star Map. Press R to search the Star chart."],
+  ["Pilot (Chase / Cockpit)", "Click the scene to lock & hide the mouse for mouse steering (Esc releases cursor). Fly with WASD or arrows, hold Shift for afterburner boost, Q/E for barrel roll, and Space to brake."],
+  ["Two flight views + Star map", "Press C to switch between Inside Cockpit (live MFDs & holographic HUD) and chase view. Press V for the Galaxy Star Map. Press R to search the Star chart."],
   ["Dock", "Press Enter, click while mouse-locked, or use the action button to browse a planet or moon, open a chat, check usage or browse the archive."],
   ["Read the sky", "Each planet is an environment. Moons are projects. Satellites are chats, with companion drones for subagents and a gold halo for requests. Cyan rings carry active provider stations. Asteroids hold archived chats."],
 ];
@@ -25,7 +25,7 @@ export function flightHUD(canvas, { go, travel, wake }) {
   home.textContent = "Star chart";
   home.title = "Search the star chart (R)";
 
-  // Dedicated Cockpit <-> Star Fox view toggle button right inside the toolbar!
+  // Dedicated Cockpit <-> Chase view toggle button right inside the toolbar!
   const secondary = document.createElement("button");
   secondary.type = "button";
   secondary.id = "flight-camera";
@@ -41,7 +41,7 @@ export function flightHUD(canvas, { go, travel, wake }) {
   reticle.className = "target-lock";
   reticle.setAttribute("aria-hidden", "true");
 
-  // Star Fox dual-ring aiming reticle (outer tracking ring + inner depth pipper)
+  // Dual-ring aiming reticle (outer tracking ring + inner depth pipper)
   const aim = document.createElement("div");
   aim.className = "flight-aim";
   aim.setAttribute("aria-hidden", "true");
@@ -63,7 +63,7 @@ export function flightHUD(canvas, { go, travel, wake }) {
     guide.append(dt, dd);
   }
   document.querySelector(".como-girar").textContent = help[0][1];
-  el("guia-teclas").textContent = "C switches Cockpit / Star Fox. Q/E barrel roll. V opens Star map. R opens Star chart. N for next request. F list, U data centers, A archive.";
+  el("guia-teclas").textContent = "C switches Cockpit / Chase. Q/E barrel roll. V opens Star map. R opens Star chart. F opens the list, U opens data centers when available, A opens history or archived chats.";
   document.querySelector("#guia [data-texto=mapaTeclas]").hidden = true;
   canvas.setAttribute("aria-label", help.map((h) => h[1]).join(" ") + " Tab leaves the scene.");
   const prompt = actionPrompt(action);
@@ -75,7 +75,7 @@ export function flightHUD(canvas, { go, travel, wake }) {
     if (isWide) {
       hint.textContent = "Select a planet to warp there  ·  V to return to flight";
     } else if (isLocked) {
-      hint.textContent = `${isCockpit ? "Cockpit" : "Star Fox"} · Mouse steer · WASD fly · Shift boost · Q/E roll · C view · Esc release`;
+      hint.textContent = `${isCockpit ? "Cockpit" : "Chase"} · Mouse steer · WASD fly · Shift boost · Q/E roll · C view · Esc release`;
     } else {
       hint.textContent = "Click scene for mouse flight · WASD fly · Shift boost · Q/E roll · C Cockpit · V Map";
     }
@@ -119,8 +119,8 @@ export function flightHUD(canvas, { go, travel, wake }) {
     },
     setCameraMode(cockpit) {
       isCockpit = Boolean(cockpit);
-      secondary.textContent = isCockpit ? "Star Fox" : "Cockpit";
-      secondary.title = isCockpit ? "Switch to external Star Fox chase view (C)" : "Switch to inside Cockpit view (C)";
+      secondary.textContent = isCockpit ? "Chase" : "Cockpit";
+      secondary.title = isCockpit ? "Switch to external chase view (C)" : "Switch to inside Cockpit view (C)";
       hud.classList.toggle("cockpit-active", isCockpit);
       refreshHint();
     },
@@ -144,7 +144,7 @@ export function flightHUD(canvas, { go, travel, wake }) {
         speed.style.setProperty("--throttle", Math.min(100, Math.round(velocity * 100 / 19)) + "%");
       }
 
-      // Star Fox dual-ring depth aim reticle in external chase view when mouse-locked or aiming
+      // Dual-ring depth aim reticle in external chase view when mouse-locked or aiming
       const showAim = !wide && !isCockpit && (isLocked || Math.abs(aimX) > 0.02 || Math.abs(aimY) > 0.02);
       aim.hidden = !showAim;
       if (showAim) {

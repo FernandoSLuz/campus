@@ -114,6 +114,8 @@ try {
     if (mode === "flight") {
       await wait(150);
       const before = await skyPixels();
+      const lens = await nav.avaliar(`${metrics}.fov`);
+      assert.ok(Number.isFinite(lens));
       assert.ok(before.bright > 10 && before.dark > 500 && before.blue > 60, JSON.stringify(before));
       await read(() => {
         window.loss = document.querySelector("#tela").getContext("webgl2").getExtension("WEBGL_lose_context");
@@ -124,10 +126,15 @@ try {
       await read(() => window.loss.restoreContext());
       await nav.esperarPor(`!${metrics}.suspended && ${draws} > ${count}`);
       const after = await skyPixels();
+      assert.equal(await nav.avaliar(`${metrics}.fov`), lens, "a stationary camera must not drift after recovery");
       for (const field of Object.keys(before)) {
         assert.ok(Math.abs(after[field] - before[field]) < Math.max(5, before[field] * .08),
           `${field} changed after WebGL recovery ${JSON.stringify({ before, after })}`);
       }
+      const frozen = await nav.avaliar(`${metrics}.effectTime`);
+      await read(() => campus.cena.definirMovimento("parado"));
+      await wait(120);
+      assert.equal(await nav.avaliar(`${metrics}.effectTime`), frozen, "Off must preserve shader time");
     }
     for (const [width, height, standard = 16] of [
       [390, 844], [320, 568], [844, 390], [390, 844, 24], [320, 568, 32], [844, 390, 32],

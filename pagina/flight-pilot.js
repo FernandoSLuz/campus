@@ -8,7 +8,7 @@ export function approach(node, obstacles) {
   const pilot = { x: 0, y: 2.2, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, pitch: 0, bank: 0, roll: 0, rollDir: 0 };
   if (!node) return pilot;
   // Place the starfighter directly in front of the target looking straight toward it,
-  // clear of solid planets/moons in both Star Fox chase and Cockpit views.
+  // clear of solid planets/moons in both chase and Cockpit views.
   let best = Infinity;
   const screenZ = (z, y) => (36 * z - 29 * y) / Math.hypot(36, 29);
   const planet = node.kind === "planet";
@@ -80,11 +80,11 @@ export function advance(pilot, input, seconds, nodes, bounds) {
     const targetVy = Math.abs(forwardSpeed) > 0.5 ? Math.sin(pilot.pitch) * forwardSpeed * 0.65 : (2.2 - pilot.y) * 0.4;
     pilot.vy += (targetVy - pilot.vy) * (1 - Math.exp(-5 * dt));
 
-    // Subtle yaw turn assistance when banking with A/D (Star Fox feel!) without breaking straight strafing
+    // Subtle yaw turn assistance when banking with A/D without breaking straight strafing
     const steerBank = clamp(ix * 0.9 + (input.aimX ?? 0) * 0.85, -1, 1);
     pilot.bank += (steerBank - pilot.bank) * (1 - Math.exp(-9 * dt));
 
-    // Advance Star Fox barrel roll if triggered
+    // Advance barrel roll if triggered
     if (pilot.roll > 0) {
       pilot.roll = Math.max(0, pilot.roll - dt / 0.56);
     }
