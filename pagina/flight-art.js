@@ -2,179 +2,125 @@ import * as THREE from "three";
 import { scenery } from "./play-kit.js";
 import { orbitHeight } from "./flight-data.js";
 
-const noise = `
-float hash(vec3 p) {
-  p = fract(p * vec3(.1031,.1030,.0973));
-  p += dot(p, p.yzx + 33.33);
-  return fract((p.x+p.y)*p.z);
-}
-float clouds(vec3 p) {
-  vec3 a=floor(p), t=fract(p);
-  t=t*t*(3.-2.*t);
-  vec3 i=vec3(1,0,0);
-  return mix(mix(mix(hash(a),hash(a+i),t.x),mix(hash(a+i.yxy),hash(a+i.xxy),t.x),t.y),
-    mix(mix(hash(a+i.yyx),hash(a+i.xyx),t.x),mix(hash(a+i.yxx),hash(a+1.),t.x),t.y),t.z);
-}
-float terrain(vec3 p) {
-  return .52*clouds(p)+.28*clouds(p*2.1+11.)+.14*clouds(p*4.4)+.06*clouds(p*9.5);
-}`;
-
-// The expensive part of the nebula is interpolated from a coarse grid.
-// Stars use screen-space point sprites, preserving their size at any zoom.
-export function sky(scene, theme) {
-  const shift = new THREE.Vector2(), aspect = { value: 1 }, offset = { value: shift };
-  const dust = new THREE.Mesh(new THREE.PlaneGeometry(2, 2, 144, 92), new THREE.ShaderMaterial({
-    depthWrite: false, depthTest: false,
-    uniforms: { offset, aspect, warm: { value: Number(theme === "studio") } },
-    vertexShader: `${noise}
-      uniform vec2 offset;
-      uniform float aspect, warm;
-      varying vec3 shade;
-      void main() {
-        vec2 p = position.xy*vec2(aspect,1.)+offset*.0025;
-        float f=terrain(vec3(p*2.1,6.94));
-        float w=p.y-.46*p.x-.13+.94*(f-.5);
-        float n=terrain(vec3(p*4.,3.5+f));
-        float ribbon=exp(-abs(w)*3.)*(.22+.95*n*n);
-        float haze=pow(max(0.,f-.17),2.)*(.45+.95*ribbon);
-        shade=vec3(.023,.039,.105)+mix(vec3(.053,.132,.261),vec3(.155,.058,.147),warm)*haze;
-        shade+=mix(vec3(.172,.124,.345),vec3(.36,.11,.211),warm)*ribbon;
-        shade+=vec3(.062,.34,.41)*haze*smoothstep(.2,1.15,-p.x);
-        shade+=vec3(.123,.056,.11)*exp(-3.*length(p-vec2(.85,.58)));
-        gl_Position=vec4(position.xy,1.,1.);
-      }`,
-    fragmentShader: `varying vec3 shade;
-      void main(){gl_FragColor=vec4(shade,1.);}`,
-  }));
-  let seed = 15354;
-  const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
-  const points = new Float32Array(1850 * 3);
-  for (let i = 0; i < points.length; i++) points[i] = random();
-  const stars = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(points, 3)),
-    new THREE.ShaderMaterial({
-      depthWrite: false, depthTest: false, transparent: false, blending: THREE.AdditiveBlending,
-      uniforms: { offset, aspect, density: { value: 1 } },
-      vertexShader: `uniform vec2 offset;
-        uniform float aspect, density;
-        varying float power;
-        void main() {
-          power=position.z;
-          vec2 p=fract(position.xy-offset*(.003+.004*power)/vec2(aspect,1.));
-          gl_Position=vec4(p*2.-1.,1.,1.);
-          gl_PointSize=density*(1.1+power*1.25+12.*pow(power,96.));
-        }`,
-      fragmentShader: `varying float power;
-        void main() {
-          vec2 v=abs(gl_PointCoord-.5)*2.;
-          float light=1.-smoothstep(0.,1.,length(v));
-          if (power>.945) light=exp(-length(v)*4.)+.65*exp(-min(v.x,v.y)*35.)*(1.-max(v.x,v.y));
-          gl_FragColor=vec4(mix(vec3(.62,.84,1.),vec3(1.,.8,.63),step(.72,fract(234.*power))),
-            light*(.27+.69*power));
-        }`,
-    }));
-  dust.frustumCulled = stars.frustumCulled = false;
-  dust.renderOrder = -100;
-  stars.renderOrder = -99;
-  scene.add(dust, stars);
-  return (x, z, ratio, density) => {
-    aspect.value = ratio;
-    shift.set(x, -z);
-    stars.material.uniforms.density.value = density;
-  };
-}
-
-const globeVertex = `varying vec3 n;
-  void main() {
-    n=normal;
-    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-  }`;
-const globeFragment = `${noise}
-  varying vec3 n;
-  uniform float seed, frozen, warm;
-  uniform vec3 sea, reef, soil, snow;
-  void main() {
-    vec3 p=normalize(n);
-    vec3 eye=normalize(vec3(0.,36.,29.));
-    vec3 sun=normalize(vec3(-.87,.78,-.12));
-    float face=clamp(dot(eye,p),0.,1.);
-    float edge=pow(1.-face,2.8);
-    vec3 lat=p*3.4+seed;
-    float continent=terrain(lat+clouds(lat*2.));
-    float ridge=terrain(lat*4.);
-    float h=continent+.15*ridge;
-    float water=smoothstep(.33,.575,h);
-    vec3 ocean=mix(sea,reef,water*water);
-    vec3 land=mix(soil*.63,soil*1.16,smoothstep(.27,.69,ridge));
-    land=mix(land,snow,smoothstep(.67,.74,h));
-    vec3 surface=mix(ocean,land,smoothstep(.564,.574,h));
-    surface+=.20*snow*(1.-smoothstep(.002,.01,abs(h-.566)));
-    float ice=smoothstep(.92,1.05,abs(p.y)+.2*ridge);
-    surface=mix(surface,snow,ice);
-    vec3 wind=p*vec3(3.6,10.,3.6)+seed*.7+continent*2.;
-    float cover=terrain(wind);
-    surface=mix(surface,vec3(.905,.973,1.),smoothstep(.54,.69,cover)*.83);
-    float day=dot(p,sun);
-    vec3 color=surface*(.085+.91*smoothstep(-.17,1.,day));
-    color+=vec3(.031,.064,.161)*(1.-smoothstep(-.33,.62,day));
-    float lights=step(.87,hash(floor(p*143.)))*(1.-smoothstep(.001,.04,abs(h-.588)));
-    color+=lights*vec3(1.,.64,.22)*(1.-smoothstep(-.55,-.02,day));
-    color+=pow(max(dot(p,normalize(eye+sun)),0.),38.)*.125*(1.-smoothstep(.53,.58,h));
-    color+=mix(vec3(.32,.82,1.),vec3(1.,.68,.48),warm)*edge*(.42+1.08*smoothstep(-.55,.92,day));
-    color=color/(1.+max(vec3(0.),color-.705)*.89);
-    color=mix(color,vec3(dot(color,vec3(.24,.63,.13))),frozen*.86);
-    gl_FragColor=vec4(color,1.);
-  }`;
-const colors = [
-  [0x073b92, 0x26d5dd, 0x84d5ae, 0xfff2cf], [0x742a52, 0xff9052, 0xffbf79, 0xffeed0],
-  [0x231673, 0x7466d8, 0xe9a4d5, 0xfbdeeb], [0x105071, 0x5ab8e7, 0xbbe9fd, 0xffffff],
-];
-function globe(planet, theme) {
-  const warm = Number(theme === "studio");
-  const [sea, reef, soil, snow] = colors[(planet.index + warm) % colors.length].map((hex) =>
-    ({ value: new THREE.Color(hex).convertLinearToSRGB() }));
-  const earth = new THREE.Mesh(new THREE.SphereGeometry(planet.radius, 72, 48), new THREE.ShaderMaterial({
-    uniforms: { seed: { value: 7.48 + planet.index * 2.67 }, frozen: { value: Number(planet.offline) },
-      warm: { value: warm }, sea, reef, soil, snow },
-    vertexShader: globeVertex, fragmentShader: globeFragment,
-  }));
-  earth.position.set(planet.x, planet.y, planet.z);
-  const aura = new THREE.Mesh(earth.geometry, new THREE.ShaderMaterial({
-    side: THREE.BackSide, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
-    uniforms: { warm: { value: warm } }, vertexShader: globeVertex,
-    fragmentShader: `varying vec3 n; uniform float warm;
-      void main() {
-        float facing=dot(normalize(n),normalize(vec3(0.,36.,29.)));
-        float rim=pow(clamp(-facing*1.7,0.,1.),6.);
-        gl_FragColor=vec4(mix(vec3(.21,.57,1.),vec3(.96,.39,.23),warm),rim*.7);
-      }`,
-  }));
-  aura.scale.setScalar(1.235);
-  earth.add(aura);
-  return earth;
-}
-
 export function disposeTree(root) {
   root?.removeFromParent();
-  root?.traverse((object) => { object.geometry?.dispose(); object.material?.dispose(); });
+  root?.traverse((object) => {
+    if (object.isInstancedMesh) object.dispose();
+    object.geometry?.dispose();
+    object.material?.dispose();
+  });
 }
 
-export function createPlanets(planets, theme) {
-  const root = new THREE.Group();
-  for (const planet of planets) root.add(globe(planet, theme));
-  return root;
+// One continuous inclined belt with a separate lane for each live relay.
+// The penumbra is the shadow of the actual planet projected onto that belt.
+function rings(center, stations, field, theme) {
+  const geometry = new THREE.RingGeometry(5.27, stations.at(-1).orbit + .35, 156).rotateX(-Math.PI / 2);
+  const a = geometry.attributes.position;
+  for (let i = 0; i < a.count; i++) a.setY(i, orbitHeight(a.getX(i), a.getZ(i)) - center.y);
+  const states = new Float32Array(5);
+  stations.forEach((n, j) => { states[j] = Number(n.status === "active"); });
+  const belt = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, transparent: true, depthWrite: false, forceSinglePass: true,
+    uniforms: { field, activeLanes: { value: states }, warm: { value: Number(theme === "studio") },
+      outer: { value: stations.at(-1).orbit + .35 } },
+    vertexShader: `varying vec3 pos;
+      void main(){pos=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader: `
+      uniform sampler2D field;
+      uniform float activeLanes[5], warm, outer;
+      varying vec3 pos;
+      void main(){
+        float r=length(pos.xz), lane=(r-5.65)/.48;
+        float d=abs(fract(lane+.5)-.5);
+        float activeRing=activeLanes[clamp(int(floor(lane+.5)),0,4)];
+        vec3 sun=normalize(vec3(-.807,.324,-.493));
+        float shadow=dot(pos,sun)<0.?smoothstep(4.15,4.9,length(cross(pos,sun))):1.;
+        vec4 stripes=texture2D(field,vec2(.39,r*.412));
+        float dust=texture2D(field,pos.xz*.13).a;
+        float width=clamp(fwidth(lane),.04,.23);
+        float rim=1.-smoothstep(.0,width*1.45,d);
+        float gap=1.-smoothstep(.32,.43,d);
+        float threads=sin(r*79.)*(1.-smoothstep(.06,.18,width));
+        float opacity=(.39+.55*stripes.z+.17*threads+.19*dust)*gap;
+        opacity+=.08+rim*.4;
+        opacity*=smoothstep(5.27,5.62,r)*(1.-smoothstep(outer-.32,outer,r));
+        vec3 dustColor=mix(vec3(.45,.53,.69),vec3(1.,.83,.61),clamp(stripes.x-.13+warm*.3,0.,1.));
+        vec3 color=dustColor*(.15+.68*shadow)*(.21+stripes.y*.79+.31*dust);
+        vec3 light=mix(vec3(1.,.65,.28),vec3(.15,.86,1.),activeRing);
+        color+=light*(.085*gap+.69*rim)*(.59+shadow*.41);
+        gl_FragColor=vec4(color,clamp(opacity,0.,.97));
+      }`,
+  }));
+  belt.position.set(center.x, center.y, center.z);
+  belt.renderOrder = 2;
+  return belt;
 }
+
+function moons(nodes, field) {
+  const rocks = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 32, 20), new THREE.ShaderMaterial({
+    uniforms: { field },
+    vertexShader: `varying vec3 n, sight;
+      varying float phase;
+      void main(){
+        vec4 p=instanceMatrix*vec4(position,1.);
+        phase=dot(instanceMatrix[3].xz,vec2(.168,.21));
+        n=normal;
+        sight=cameraPosition-(modelMatrix*p).xyz;
+        gl_Position=projectionMatrix*modelViewMatrix*p;
+      }`,
+    fragmentShader: `
+      uniform sampler2D field;
+      varying float phase;
+      varying vec3 n, sight;
+      float crater(vec2 p) {
+        vec2 id=floor(p);
+        vec3 seed=fract(vec3(id.xyx)*vec3(.105,.152,.097));
+        seed+=dot(seed,seed.yzx+32.44);
+        seed=fract((seed.xxy+seed.yzz)*seed.zyx);
+        float r=length(fract(p)-.5+(seed.xy-.5)*.53)/(.09+.175*seed.z);
+        return smoothstep(.59,.99,r)-smoothstep(1.,1.41,r)-.61*(1.-smoothstep(.61,.94,r));
+      }
+      void main() {
+        vec3 p=normalize(n);
+        float face=clamp(dot(p,normalize(sight)),0.,1.);
+        vec2 q=vec2(p.x,.6272*p.y-.7784*p.z)/(1.+.97*max(0.,dot(p,vec3(0.,.7784,.6272))))+phase;
+        vec4 r=texture2D(field,q*.88);
+        vec4 m=texture2D(field,q*1.52+.023*r.yx);
+        float cr=.15*crater(q*8.+.08*m.xy)+.064*crater(q*22.);
+        float roughness=m.b*.11+r.b*.145+.12*cr;
+        vec2 slope=vec2(dFdx(roughness),dFdy(roughness));
+        float elevation=dot(p,vec3(-.80,.43,-.405))+dot(slope,vec2(-1.6,1.2));
+        float light=smoothstep(-.085,1.,elevation);
+        float stone=.23+r.r*.43+.37*m.g+.49*(m.z-.42)+cr;
+        vec3 base=mix(vec3(.44,.52,.67),vec3(.96,.89,.8),m.r);
+        vec3 color=stone*base*(.094+1.46*light)+vec3(.014,.022,.051);
+        color+=vec3(.19,.28,.48)*pow(1.-face,4.)*(.42+light);
+        gl_FragColor=vec4(color,1.);
+      }`,
+  }), nodes.length);
+  const matrix = new THREE.Matrix4();
+  nodes.forEach(({ x, y, z, radius }, i) => {
+    rocks.setMatrixAt(i, matrix.makeScale(radius, radius, radius).setPosition(x, y, z));
+  });
+  return rocks;
+}
+
 
 // One opaque and one emissive batch for all the small orbital installations.
-export function createSector(nodes, theme) {
+export function createSector(nodes, theme, field) {
   const { box, ball, pillar, ring, finish } = scenery(theme);
   const root = new THREE.Group(), center = nodes[0];
-  const gold = 0xffbf60, light = 0xe1f2ff, blue = 0x243870, ink = 0x121c42, cyan = 0x67efff;
+  const gold = 0xf2aa48, light = 0xb5c2d6, ink = 0x121c31, cyan = 0x55e5ff;
+  const stations = nodes.filter((node) => node.kind === "provider");
+  const projects = nodes.filter((node) => node.kind === "moon");
+  if (projects.length) root.add(moons(projects, field));
+  if (stations.length) root.add(rings(center, stations, field, theme));
   const bands = [], inks = [];
-  function band(x, y, z, radius, thickness, color, slope) {
+  function band(x, y, z, radius, thickness, color) {
     const rgb = new THREE.Color(color);
     function push(t, r) {
       const dx = r * Math.cos(t), dz = r * Math.sin(t);
-      bands.push(x + dx, slope ? orbitHeight(dx, dz) : y, z + dz);
+      bands.push(x + dx, y, z + dz);
       inks.push(rgb.r, rgb.g, rgb.b);
     }
     for (let i = 0; i < 120; i++) {
@@ -183,54 +129,55 @@ export function createSector(nodes, theme) {
       push(b, radius + thickness); push(a, radius + thickness); push(a, radius);
     }
   }
-  if (center?.moons.length) band(center.x, 0, center.z, 11, .027, 0x475e9b);
+  if (center?.moons.length) band(center.x, 0, center.z, 11, .025, 0x334259);
   for (const n of nodes) {
     const { kind, x, y, z } = n;
     if (kind === "planet") continue;
     if (kind === "moon") {
-      const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(1.18, 2),
-        new THREE.MeshStandardMaterial({ color: 0xa8a5cc, flatShading: true, roughness: .94 }));
-      rock.position.set(x, y, z);
-      root.add(rock);
-      for (let i = 0; i < 7; i++) {
-        const a = i * 2.4, r = .22 + .12 * i;
-        ball(x + r * Math.cos(a), y + Math.sqrt(1.29 - r * r), z + r * Math.sin(a),
-          .13 + i * .03, .095, .165 + i * .015, 0x777593);
-      }
-      if (n.satellites.length) band(x, .25, z, 2.64, .027, 0x566ba3);
+      if (n.satellites.length) band(x, .25, z, 2.64, .023, 0x334665);
     } else if (kind === "provider") {
-      const hot = n.status === "active", signal = hot ? cyan : gold;
-      band(center.x, 0, center.z, n.orbit - .13, .18, hot ? 0x4ec8dd : 0xc48a62, true);
-      band(center.x, 0, center.z, n.orbit + .10, .038, hot ? 0xcafaff : 0xffdd9a, true);
-      band(center.x, 0, center.z, n.orbit + .20, .06, hot ? 0x3279b0 : 0x83566a, true);
-      pillar(x, y, z, .44, 1.2, ink, .92);
-      pillar(x, y + .55, z, .46, .25, light, .68);
-      pillar(x, y - .55, z, .46, .23, blue, 1.1);
-      ring(x, y + .08, z, .71, .057, signal, [Math.PI / 2, 0, 0]);
+      const signal = n.status === "active" ? cyan : gold;
+      pillar(x, y, z, .33, 1.14, ink, .96, 12);
+      pillar(x, y + .41, z, .36, .29, 0x8091a6, .76, 12);
+      pillar(x, y - .51, z, .33, .18, 0x465571, 1.14, 12);
+      pillar(x, y + .6, z, .22, .22, ink, .81, 12);
+      pillar(x, y + .74, z, .12, .09, light, .54, 12);
+      ring(x, y + .14, z, .64, .07, 0x5d7186, [Math.PI / 2, 0, 0]);
+      ring(x, y + .197, z, .64, .022, signal, [Math.PI / 2, 0, 0]);
+      ring(x, y - .31, z, .34, .032, signal, [Math.PI / 2, 0, 0]);
       for (const sign of [-1, 1]) {
-        box(x + .58 * sign, y, z, .38, .27, .36, light);
-        box(x + .76 * sign, y + .18, z, .16, .22, .23, signal, null, true);
+        box(x + .53 * sign, y + .13, z, .48, .13, .17, light);
+        box(x, y + .12, z + .46 * sign, .13, .105, .39, 0x6c7c8d);
+        box(x + .72 * sign, y + .15, z, .162, .19, .32, ink);
+        box(x + .72 * sign, y + .27, z, .118, .045, .17, signal, null, true);
+        box(x + .25 * sign, y + .46, z, .025, .68, .025, 0x8f9fb3);
       }
-      pillar(x, y + .8, z, .055, .53, gold);
-      box(x, y + 1.12, z, .14, .14, .14, signal, null, true);
+      pillar(x, y + .96, z, .027, .51, 0xcd9562);
+      box(x, y + 1.22, z, .069, .069, .069, signal, null, true);
     } else if (kind === "archive") {
       for (let j = 0; j < 24; j++) {
         const r = .08 + .44 * ((j * .69) % 1);
         ball(x + 2.05 * Math.sin(j * 4.07), y + .46 * Math.cos(j * 9), z + .8 * Math.sin(j * 7.32) + .047 * j,
-          r, r * .85, r * 1.32, [0x9c796f, 0x6c6176, 0xdeaa81][j % 3]);
+          r, r * .85, r * 1.32, [0x655d59, 0x403e49, 0x998272][j % 3]);
       }
-      box(x, y + .29, z, 1, .7, .78, gold);
-      box(x, y + .69, z, 1.07, .16, .84, light);
+      box(x, y + .29, z, 1, .7, .78, ink);
+      for (const side of [-1, 1]) box(x + side * .34, y + .33, z, .09, .82, .87, 0xb88958);
+      box(x, y + .68, z, .5, .09, .74, light);
+      box(x, y + .36, z + .402, .36, .08, .05, gold, null, true);
     } else {
-      box(x, y, z, .52, .54, .62, gold);
-      box(x, y + .28, z, .47, .075, .57, light);
-      box(x, y, z, 1.62, .11, .1, light);
+      pillar(x, y, z, .32, .54, 0xad7a42);
+      pillar(x, y + .25, z, .33, .095, 0x8796ae);
+      pillar(x, y - .28, z, .32, .11, ink, 1.08);
+      box(x, y, z, 1.62, .08, .09, light);
       for (const s of [-1, 1]) {
-        box(x + s * .69, y, z, .6, .08, .68, ink);
-        for (const offset of [-.14, .14]) box(x + s * .69 + offset, y + .052, z, .25, .04, .61, 0x507ded);
+        box(x + s * .72, y, z, .7, .048, .63, 0x637699);
+        for (const offset of [-.214, 0, .214]) box(x + s * .72 + offset, y + .035, z, .195, .029, .58, 0x1f3e78);
+        box(x + s * .72, y + .055, z, .65, .012, .025, 0x809aca);
       }
       const tint = { waiting: 0xffb229, active: 0x5195ff, done: 0x4fd590, error: 0xf96775 }[n.status] ?? light;
-      box(x, y + .36, z, .35, .13, .3, tint, null, true);
+      pillar(x, y + .34, z, .21, .12, ink, .8);
+      box(x, y + .41, z, .22, .07, .22, tint, null, true);
+      box(x, y + .04, z + .32, .26, .14, .06, tint, null, true);
       if (kind === "request") ring(x, y + .55, z, .59, .052, tint, [1.12, 0, 0]);
       for (let j = 0; j < Math.min(3, n.crew); j++) {
         box(x - .38 + j * .36, y + .18, z + .69, .17, .18, .18, light);

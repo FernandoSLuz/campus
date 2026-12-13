@@ -88,7 +88,7 @@ export function flightHUD(canvas, { go, cover }) {
       hint.textContent = wide ? "Select a planet to fly there  ·  V to return" : "WASD fly  ·  Shift boost  ·  Space brake";
       hud.classList.toggle("wide", wide);
     },
-    draw(points, nearby, velocity, width, height, wide) {
+    draw(points, nearby, velocity, width, height, wide, ship) {
       if (previous !== nearby) {
         previous = nearby;
         action.hidden = !nearby;
@@ -99,7 +99,10 @@ export function flightHUD(canvas, { go, cover }) {
         }
       }
       const speedText = `${String(Math.round(velocity)).padStart(2, "0")} m/s`;
-      if (speed.textContent !== speedText) speed.textContent = speedText;
+      if (speed.textContent !== speedText) {
+        speed.textContent = speedText;
+        speed.style.setProperty("--throttle", Math.min(100, Math.round(velocity * 100 / 19)) + "%");
+      }
       const lock = nearby && nearby.kind !== "planet" && points.find((p) => p.node.id === nearby.id);
       reticle.hidden = !lock;
       if (lock) {
@@ -107,22 +110,47 @@ export function flightHUD(canvas, { go, cover }) {
         reticle.style.transform = `translate(${Math.round(lock.x)}px,${Math.round(lock.y)}px) translate(-50%,-50%)`;
       }
       const placed = [], keep = new Set();
+      const compact = width < 560;
       for (const { node, x, y, r } of points) {
-        if (keep.size >= (width < 560 ? 4 : 8)) break;
+        if (keep.size >= (compact ? 3 : 6)) break;
         const big = node.kind === "planet";
         const limit = Math.min(width * .39, big ? 196 : 148);
-        const w = Math.min(limit, Math.max(91, 44 + 8.3 * node.label.length));
-        const left = Math.round(Math.max(7, Math.min(width - w - 7, x - w / 2)));
-        const top = Math.round(y - r - 54);
-        if (x < 5 || x > width - 5 || top < 7 || top > height - 115 ||
-          (top < 62 && (left < 277 || left + w > width - 157)) ||
-          (!wide && top + 45 > height - 122 && nearby)) continue;
-        if (lock && lock.node !== node && Math.abs(lock.x - left - w / 2) < w / 2 + lock.r + 18 &&
-          Math.abs(lock.y - top - 22) < lock.r + 40) continue;
-        if (points.some((p) => p.node.id !== node.id && p.r > 20 &&
-          Math.hypot(Math.max(0, Math.abs(p.x - left - w / 2) - w / 2), Math.max(0, Math.abs(p.y - top - 22) - 22)) < p.r * .84)) continue;
-        if (placed.some((p) => Math.abs(p.top - top) < 49 && left < p.left + p.w + 5 && p.left < left + w + 5)) continue;
-        placed.push({ left, top, w });
+        const w = Math.round(Math.min(limit, Math.max(91, 31 + 8.3 * node.label.length)));
+        if (x < 5 || x > width - 5 || y < 5 || y > height - 5) continue;
+        // Try both sides when the zenith is occupied by another body or
+        // the flight instruments. The small diamond always faces its target.
+        const middle = Math.max(7, Math.min(width - w - 7, x - w / 2));
+        const outer = Math.min(width - w - 7, Math.max(7, x < width / 2 ? x - w + 13 : x - 13));
+        const candidates = [
+          ["top", middle, y - r - 54],
+          ["right", x + r + 10, y - 22],
+          ["left", x - r - w - 10, y - 22],
+          ["top", (middle + outer) / 2, y - r - 54],
+          ["top", outer, y - r - 54],
+          ["out", outer, y - r - 68],
+          ["below", middle, y + r + 10],
+        ];
+        let placement;
+        for (const [side, px, py] of candidates) {
+          const left = Math.round(px), top = Math.round(py);
+          if (left < 6 || left + w > width - 6 || top < 7 || top > height - (wide ? 85 : 146) ||
+            (top < 62 && (left < (compact ? 196 : 256) || left + w > width - (wide ? 62 : 176))) ||
+            (!wide && top + 45 > height - 122 && nearby && !compact)) continue;
+          const intersects = (p, radius) => {
+            const dx = Math.max(0, Math.abs(p.x - left - w / 2) - w / 2);
+            const dy = Math.max(0, Math.abs(p.y - top - 22) - 22);
+            return dx * dx + dy * dy < radius * radius;
+          };
+          if (!wide && intersects(ship, ship.r)) continue;
+          if (lock && lock.node !== node && intersects(lock, lock.r + 18)) continue;
+          if (points.some((p) => p.node.id !== node.id && p.r > 9 && intersects(p, p.r * .96))) continue;
+          if (placed.some((p) => Math.abs(p.top - top) < 50 && left < p.left + p.w + 9 && p.left < left + w + 9)) continue;
+          placement = { side, left, top, w };
+          break;
+        }
+        if (!placement) continue;
+        placed.push(placement);
+        const { side, left, top } = placement;
         let button = labels.get(node.id);
         if (!button) {
           button = document.createElement("button");
@@ -139,8 +167,20 @@ export function flightHUD(canvas, { go, cover }) {
           button.lastChild.textContent = node.label;
           button.title = `Fly to ${node.label} · ${node.caption}`;
         }
-        button.style.width = w + "px";
-        button.style.transform = `translate(${left}px,${top}px)`;
+        if (button.dataset.side !== side) button.dataset.side = side;
+        if (side === "out" || side === "top" || side === "below") {
+          const tip = Math.round(Math.max(10, Math.min(w - 10, x - left)));
+          if (tip !== button.tip) {
+            button.style.setProperty("--tip", tip + "px");
+            button.tip = tip;
+          }
+        }
+        if (button.style.width !== w + "px") button.style.width = w + "px";
+        if (button.previousLeft !== left || button.previousTop !== top) {
+          button.style.transform = `translate(${left}px,${top}px)`;
+          button.previousLeft = left;
+          button.previousTop = top;
+        }
         keep.add(node.id);
       }
       for (const [id, button] of labels) if (!keep.has(id)) {

@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import { controls } from "./play-controls.js";
 import { roomKey, providerKey } from "./play-directory.js";
-import { motionDensity, nomeDoRenderizador, perfilDeDesenho } from "./perfil.js";
+import { movementBudget, nomeDoRenderizador, perfilDeDesenho, watchViewport } from "./perfil.js";
 import { buildAtlas, planetKey, moonKey, nearestPlanet, sector, distance } from "./flight-data.js";
 import { advance, approach, dockable, flightBounds } from "./flight-pilot.js";
-import { sky, createSector, createPlanets, createSignals, disposeTree } from "./flight-art.js";
+import { sky, createPlanets } from "./flight-sky.js";
+import { createSector, createSignals, disposeTree } from "./flight-art.js";
 import { createShip } from "./flight-ship.js";
 import { flightHUD } from "./flight-hud.js";
 
@@ -13,14 +14,16 @@ export function start(canvas, host, { theme }) {
   const profile = perfilDeDesenho({ renderizador: nomeDoRenderizador(), antialias: host.antialias });
   let light = !!host.leve, ambient = host.modo, covered = false, suspended = false, disposed = false;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !light && profile.antialias });
-  const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .05, 200);
-  const ship = createShip({ theme }), background = sky(scene, theme);
+  const scene = new THREE.Scene(), mapCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, .05, 200);
+  const pilotCamera = new THREE.PerspectiveCamera(40, 1, .2, 104);
+  let camera = pilotCamera;
+  const ship = createShip({ theme }), background = sky(renderer, scene, theme);
   const signals = createSignals();
   scene.add(signals.mesh);
   const sun = new THREE.DirectionalLight(0xfff2de, 2.4);
   sun.position.set(-8, 14, 5);
   scene.add(new THREE.HemisphereLight(0xffffff, 0xafbaff, 1.7), sun, ship.root);
-  const view = new THREE.Vector3();
+  const view = new THREE.Vector3(), silhouette = {};
   let atlas, bounds, selected, model, floor, planet, nearby, pilot;
   let system, worlds, systemKey, worldsKey, points = [], nodes = [];
   let timer, frame = 0, last = 0, draws = 0, width, height, overview = false;
@@ -28,8 +31,10 @@ export function start(canvas, host, { theme }) {
   const input = controls(canvas, hud, { platform: true, interact, wake, change, home: () => chart(), blocked, signal });
   hud.setView(false);
 
+  let offscreen = false;
+  const budget = movementBudget(profile.software);
   function blocked() {
-    return disposed || suspended || covered || document.hidden || !!document.querySelector("dialog[open]") ||
+    return disposed || suspended || covered || offscreen || document.hidden || !!document.querySelector("dialog[open]") ||
       (document.getElementById("ajustes").hasAttribute("popover") && document.getElementById("ajustes").matches(":popover-open"));
   }
   function wake() {
@@ -47,11 +52,16 @@ export function start(canvas, host, { theme }) {
     width = canvas.clientWidth;
     height = canvas.clientHeight;
     if (!width || !height) return;
-    renderer.setSize(width, height, false);
+    renderer.setDrawingBufferSize(width, height, light ? 1 : Math.min(1.5, devicePixelRatio));
     wake();
   }
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
+  const unwatch = watchViewport(canvas, (hidden) => {
+    offscreen = hidden;
+    if (hidden) pause();
+    else wake();
+  });
   resize();
   document.addEventListener("visibilitychange", () => document.hidden ? pause() : wake(), { signal });
   document.getElementById("ajustes").addEventListener("toggle", () => blocked() ? pause() : wake(), { signal });
@@ -62,6 +72,7 @@ export function start(canvas, host, { theme }) {
     host.aoSuspender(true);
   }, { signal });
   canvas.addEventListener("webglcontextrestored", () => {
+    background.invalidate();
     suspended = false;
     host.aoSuspender(false);
     resize();
@@ -78,7 +89,7 @@ export function start(canvas, host, { theme }) {
     const key = JSON.stringify(nodes.map((n) => [n.id, n.kind, n.x, n.z, n.status, n.crew]));
     if (key !== systemKey) {
       disposeTree(system);
-      system = createSector(nodes, theme);
+      system = createSector(nodes, theme, background.field);
       scene.add(system);
       systemKey = key;
     }
@@ -136,7 +147,7 @@ export function start(canvas, host, { theme }) {
     const key = JSON.stringify(atlas.planets.map((p) => [p.id, p.offline]));
     if (key !== worldsKey) {
       disposeTree(worlds);
-      worlds = createPlanets(atlas.planets, theme);
+      worlds = createPlanets(atlas.planets, theme, background.field);
       scene.add(worlds);
       worldsKey = key;
     }
@@ -169,27 +180,55 @@ export function start(canvas, host, { theme }) {
 
   function positionCamera() {
     const ratio = width / height;
-    const span = overview ? Math.max((bounds.right - bounds.left - 24) / ratio, bounds.front - bounds.back - 23, 36)
-      : Math.max(20, 17 / ratio);
+    camera = overview ? mapCamera : pilotCamera;
     const x = overview ? (bounds.right + bounds.left) / 2 : pilot.x;
     const z = overview ? (bounds.front + bounds.back) / 2 : pilot.z - 7.45;
-    camera.top = span / 2;
-    camera.bottom = -camera.top;
-    camera.right = camera.top * ratio;
-    camera.left = -camera.right;
-    camera.position.set(x, 36 + span, z + 29 + span * 29 / 36);
-    camera.far = 200 + span * 3;
-    camera.lookAt(x, 0, z);
+    if (overview) {
+      const span = Math.max((bounds.right - bounds.left - 24) / ratio, bounds.front - bounds.back - 23, 36);
+      camera.top = span / 2;
+      camera.bottom = -camera.top;
+      camera.right = camera.top * ratio;
+      camera.left = -camera.right;
+      camera.position.set(x, 36 + span, z + 29 + span * 29 / 36);
+      camera.far = 200 + span * 3;
+      camera.lookAt(x, 0, z);
+    } else {
+      // Constant bearing keeps steering aligned to the screen. Widen the
+      // vertical field on portrait devices to keep the outer lanes in view.
+      camera.position.set(x, 15.8, pilot.z + 9.7);
+      camera.rotation.x = -.81;
+      camera.fov = THREE.MathUtils.clamp(41 / ratio, 40, 63);
+      camera.aspect = ratio;
+    }
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
-    background(x, z, ratio, renderer.getPixelRatio());
-    points = [];
+    background.position(x, z, ratio, renderer.getPixelRatio());
+    const scale = camera.projectionMatrix.elements[5] * height / 2;
+    let count = 0, globe;
     const visible = overview ? atlas.planets : nodes;
     for (const node of visible) {
-      view.set(node.x, node.y, node.z).project(camera);
-      if (Math.abs(view.x) > 1.1 || Math.abs(view.y) > 1.1) continue;
-      points.push({ node, x: (view.x + 1) * width / 2, y: (1 - view.y) * height / 2, r: node.radius * height / span });
+      view.set(node.x, node.y, node.z).applyMatrix4(camera.matrixWorldInverse);
+      const depth = overview ? 1 : -view.z;
+      view.applyMatrix4(camera.projectionMatrix);
+      if (Math.abs(view.z) > 1 || Math.abs(view.x) > 1.1 || Math.abs(view.y) > 1.1) continue;
+      const screenX = (view.x + 1) * width / 2, screenY = (1 - view.y) * height / 2;
+      // The planet leads the sector. Its far-side stations can otherwise
+      // leave a label and a tap target on an empty patch of ocean.
+      if (globe && depth > globe.depth && Math.hypot(screenX - globe.x, screenY - globe.y) < globe.r) continue;
+      const point = points[count++] ??= {};
+      point.node = node;
+      point.x = screenX;
+      point.y = screenY;
+      point.depth = depth;
+      point.r = node.radius * scale / depth;
+      if (!overview && node.kind === "planet") globe = point;
     }
+    points.length = count;
+    view.copy(ship.root.position).applyMatrix4(camera.matrixWorldInverse);
+    silhouette.r = 1.72 * scale / (overview ? 1 : -view.z);
+    view.applyMatrix4(camera.projectionMatrix);
+    silhouette.x = (view.x + 1) * width / 2;
+    silhouette.y = (1 - view.y) * height / 2;
   }
   function draw(now) {
     frame = 0;
@@ -209,18 +248,23 @@ export function start(canvas, host, { theme }) {
       const speed = Math.hypot(pilot.vx, pilot.vz);
       ship.root.position.set(pilot.x, 2.8, pilot.z);
       ship.root.rotation.y = pilot.heading;
-      ship.root.scale.setScalar(overview ? 1.65 : 1.23);
+      ship.root.scale.setScalar(overview ? 1.65 : .91);
       ship.animate({ time: now / 1000, throttle: speed / 12, turn: pilot.bank, boost: command.run });
       const native = light ? 1 : Math.min(1.5, devicePixelRatio);
-      const density = moving ? motionDensity(width, height, native, { software: profile.software, light }) : native;
+      const density = budget(width, height, native, light, moving, last && now - last);
       if (renderer.getPixelRatio() !== density) renderer.setPixelRatio(density);
       system.visible = !overview;
       positionCamera();
       const animate = signals.update(nodes, now, !overview && ambient === "vivo" && !host.relogioManual);
       renderer.render(scene, camera);
       draws++;
-      if (nearby && !overview) points.sort((a, b) => Number(b.node.id === nearby.id) - Number(a.node.id === nearby.id));
-      hud.draw(points, overview ? null : nearby, speed, width, height, overview);
+      if (!overview) {
+        // Reserve scarce portrait label space for docking and pending work.
+        const priority = (n) => n.id === nearby?.id ? 4 : n.kind === "request" ? 3 :
+          n.kind === "provider" && n.status === "active" ? 2 : n.kind === "planet" ? 1 : 0;
+        points.sort((a, b) => priority(b.node) - priority(a.node));
+      }
+      hud.draw(points, overview ? null : nearby, speed, width, height, overview, silhouette);
       last = moving ? now : 0;
       clearTimeout(timer);
       if (moving) wake();
@@ -271,9 +315,10 @@ export function start(canvas, host, { theme }) {
       pause();
       abort.abort();
       observer.disconnect();
+      unwatch();
       canvas.removeAttribute("data-sobre-sinal");
       hud.dispose();
-      signals.mesh.dispose();
+      background.dispose();
       disposeTree(scene);
       renderer.dispose();
     },

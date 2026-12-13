@@ -27,6 +27,7 @@ const PAGINA_ARQUIVOS = [
   "app.js",
   "flight.js",
   "flight-art.js",
+  "flight-sky.js",
   "flight-data.js",
   "flight-pilot.js",
   "flight-hud.js",

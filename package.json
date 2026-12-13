@@ -45,6 +45,7 @@
     "pagina/app.js",
     "pagina/flight.js",
     "pagina/flight-art.js",
+    "pagina/flight-sky.js",
     "pagina/flight-data.js",
     "pagina/flight-pilot.js",
     "pagina/flight-hud.js",

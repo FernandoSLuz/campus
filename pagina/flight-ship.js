@@ -1,16 +1,21 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-// Cross-sections run from nose to tail. The upper surface stays readable
-// from the flight camera, even when the wing is banked against a bright sky.
+// Procedural interceptor, batched into two shaded meshes and one exhaust
+// pass. No texture lookups or per-frame geometry allocations are required.
 export function createShip({ theme = "orbital" } = {}) {
   const warm = theme === "studio";
-  const paint = warm ? 0xe84224 : 0x3650dc, hull = warm ? 0xffe6c5 : 0xe5efff;
-  const shadow = 0x243455, frame = 0x18243e, glass = 0x077599, trim = warm ? 0xffc14a : 0x20e5ff;
+  const paint = warm ? 0xd9472f : 0x2e56d5;
+  const hull = warm ? 0xffe0bd : 0xdbe9ff;
+  const mid = warm ? 0xd7a78e : 0x8196bd;
+  const shadow = warm ? 0x352a37 : 0x182744;
+  const frame = warm ? 0x241a25 : 0x111b32;
+  const glass = warm ? 0x5b2f35 : 0x07577b;
+  const trim = warm ? 0xffb52e : 0x20e5ff;
   const root = new THREE.Group(), bank = new THREE.Group();
   root.add(bank);
-  const parts = [[], []], jets = [];
-  const color = new THREE.Color();
+  const batches = [[], []], color = new THREE.Color();
+
   function coat(geometry, hex, lit = false) {
     const part = geometry.index ? geometry.toNonIndexed() : geometry;
     part.deleteAttribute("uv");
@@ -19,8 +24,10 @@ export function createShip({ theme = "orbital" } = {}) {
     color.setHex(hex);
     for (let i = 0; i < rgb.length; i += 3) color.toArray(rgb, i);
     part.setAttribute("color", new THREE.BufferAttribute(rgb, 3));
-    parts[Number(lit)].push(part);
+    batches[Number(lit)].push(part);
   }
+  // z runs nose to tail. Eight-sided lofts keep a deliberate hard-surface
+  // silhouette that remains legible from the top-rear 50 degree camera.
   function loft(sections, hex, lit = false) {
     const vertices = [];
     let previous;
@@ -32,51 +39,122 @@ export function createShip({ theme = "orbital" } = {}) {
       }
       if (previous) for (let i = 0; i < 8; i++) {
         const j = (i + 1) % 8;
-        vertices.push(...previous[i], ...slice[i], ...slice[j], ...previous[i], ...slice[j], ...previous[j]);
+        if (w || h) vertices.push(...previous[i], ...slice[i], ...slice[j]);
+        vertices.push(...previous[i], ...slice[j], ...previous[j]);
       }
       previous = slice;
     }
     coat(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3)), hex, lit);
   }
-  loft([[-1.63,0,.03,.02,.01],[-.87,0,.047,.29,.19],[-.24,0,.06,.42,.28],
-    [.57,0,.04,.44,.27],[.89,0,.025,.265,.17],[.91,0,0,0,0]], hull);
-  loft([[-1.21,0,.18,.018,.014],[-.7,0,.25,.26,.185],[-.15,0,.29,.295,.17],[.12,0,.22,.25,.07]], frame);
-  loft([[-1.13,0,.2,.008,.01],[-.69,0,.285,.217,.18],[-.2,0,.31,.237,.18],[-.04,0,.29,.194,.12]], glass, true);
-  loft([[-.94,-.065,.369,.022,.01],[-.68,-.091,.457,.047,.009],[-.28,-.092,.471,.025,.01]], 0xa4f7ff, true);
-  for (const s of [-1, 1]) {
-    // Swept delta wings, outboard paint, winglets and inset engine ducts.
-    const wing = [
-      [-.79,.22*s,-.01,.025,.02],[-.1,.52*s,-.015,.38,.102],
-      [.55,.87*s,.008,.73,.105],[.86,1.35*s,.055,.29,.075],[.91,1.6*s,.055,0,0],
-    ];
-    loft(wing, hull);
-    loft([[-.12,.82*s,.065,.012,.01],[.58,1.31*s,.102,.15,.037],[.81,1.5*s,.122,.07,.025]], paint);
-    loft([[.35,1.36*s,.03,.04,.03],[.7,1.53*s,.11,.115,.19],[.95,1.58*s,.29,.02,.085]], paint);
-    loft([[.57,1.45*s,.26,.025,.02],[.88,1.56*s,.35,.041,.04]], trim, true);
-    const x = s * .565;
-    loft([[-.62,x,.03,.02,.02],[-.29,x,.075,.185,.196],[.55,x,.06,.255,.258],[.96,x,.04,.205,.19]], shadow);
-    loft([[-.59,x,.04,.026,.02],[-.25,x,.125,.2,.187],[.48,x,.12,.253,.238],[.67,x,.105,.24,.194]], hull);
-    loft([[-.26,x,.3,.025,.01],[.48,x,.343,.127,.035],[.69,x,.281,.085,.02]], paint);
-    loft([[.82,x,.04,.224,.22],[.96,x,.04,.24,.211],[1.03,x,.04,.195,.181]], frame);
-    loft([[1.031,x,.04,.185,.168],[1.075,x,.04,.164,.14],[1.09,x,.04,0,0]], trim, true);
-    const flame = new THREE.Mesh(new THREE.ConeGeometry(.156, 1, 12).rotateX(Math.PI / 2).translate(0, 0, .5),
-      new THREE.MeshBasicMaterial({ color: trim, transparent: true, opacity: .72, blending: THREE.AdditiveBlending, depthWrite: false }));
-    flame.position.set(x, .04, 1.07);
-    bank.add(flame);
-    jets.push(flame);
+
+  loft([[-1.82, 0, .02, .015, .012], [-1.42, 0, .045, .20, .11], [-.78, 0, .06, .34, .22],
+    [.02, 0, .055, .43, .28], [.62, 0, .035, .34, .22], [.96, 0, .02, .22, .15], [1.08, 0, .01, 0, 0]], hull);
+  loft([[-1.25, 0, .13, .02, .015], [-.82, 0, .20, .24, .16], [-.32, 0, .27, .29, .18], [.18, 0, .18, .23, .075]], frame);
+  loft([[-1.08, 0, .22, .008, .008], [-.76, 0, .30, .20, .15], [-.27, 0, .32, .245, .17], [.00, 0, .27, .19, .11]], glass, true);
+  loft([[-.94, -.06, .37, .02, .01], [-.68, -.08, .47, .045, .012], [-.25, -.08, .49, .035, .012]], warm ? 0xffc0a2 : 0xaaf8ff, true);
+  loft([[-.72, .04, .47, .012, .008], [-.23, .04, .48, .012, .008]], trim, true);
+
+  for (const side of [-1, 1]) {
+    loft([[-.92, .18 * side, -.01, .025, .02], [-.20, .54 * side, -.02, .35, .11], [.47, .91 * side, .01, .72, .12], [.82, 1.37 * side, .05, .29, .07], [.94, 1.63 * side, .06, 0, 0]], hull);
+    loft([[-.27, .63 * side, .07, .04, .014], [.42, 1.08 * side, .08, .28, .032], [.79, 1.47 * side, .12, .10, .022]], paint);
+    loft([[.28, 1.22 * side, .025, .035, .025], [.72, 1.50 * side, .11, .12, .17], [.98, 1.61 * side, .28, .018, .08]], paint);
+    loft([[.48, 1.36 * side, .25, .02, .018], [.84, 1.57 * side, .36, .04, .04]], trim, true);
+    const x = side * .57;
+    loft([[-.68, x, .02, .025, .02], [-.34, x, .08, .18, .19], [.46, x, .06, .255, .255], [.91, x, .035, .205, .18]], shadow);
+    loft([[-.55, x, .045, .026, .02], [-.20, x, .13, .20, .18], [.43, x, .12, .24, .23], [.68, x, .10, .22, .18]], mid);
+    loft([[.63, x, .03, .22, .20], [.85, x, .03, .225, .20], [.99, x, .03, .19, .16], [1.06, x, .03, 0, 0]], frame);
+    loft([[.99, x, .03, .16, .135], [1.055, x, .03, .145, .12], [1.08, x, .03, 0, 0]], trim, true);
+    coat(new THREE.BoxGeometry(.14, .018, .035).translate(x, .245, .58), frame);
+    coat(new THREE.BoxGeometry(.08, .014, .025).translate(x, .275, .70), trim, true);
+    // Reinforced engine cowlings and luminous navigation strips.
+    for (let k = 0; k < 4; k++) {
+      coat(new THREE.BoxGeometry(.19, .021, .038).translate(x, .347 - k * .008, .38 + k * .066), frame);
+    }
+    loft([[.12, side * .887, .118, .022, .012], [.67, side * 1.354, .151, .023, .011]], trim, true);
+    loft([[-.55, side * .389, .127, .022, .012], [.29, side * .344, .22, .042, .022]], hull);
   }
-  loft([[0,0,.35,.21,.09],[.46,0,.283,.185,.124],[.875,0,.17,.078,.065]], paint);
-  for (let j = 0; j < 3; j++) coat(new THREE.BoxGeometry(.21 - j * .034, .022, .04).translate(0, .42 - j * .01, .21 + j * .105), frame);
-  const materials = [new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
-    new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })];
-  parts.forEach((batch, i) => bank.add(new THREE.Mesh(mergeGeometries(batch), materials[i])));
+
+  // Both engine plumes share a single draw. Shading the exhaust in local
+  // coordinates gives soft edges and a hot centre without a bloom buffer.
+  const jets = new THREE.Mesh(mergeGeometries([-.57, .57].map((x) =>
+    new THREE.PlaneGeometry(.99, 1).rotateX(-Math.PI / 2).translate(x, .03, .5))),
+    new THREE.ShaderMaterial({
+      uniforms: { intensity: { value: 0 }, tint: { value: new THREE.Color(trim).convertLinearToSRGB() } },
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: `varying vec2 nozzle;
+        void main(){
+          nozzle=vec2(uv.x-.5,1.-uv.y);
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        }`,
+      fragmentShader: `varying vec2 nozzle;
+        uniform vec3 tint;
+        uniform float intensity;
+        void main(){
+          float t=nozzle.y, u=abs(nozzle.x);
+          float r=u/(.12+.042*intensity-.093*t);
+          float core=exp(-r*r*1.8-t*3.6);
+          float falloff=1.-smoothstep(.31,1.,t);
+          float glare=exp(-u*u*20.-t*4.)+.6*exp(-r*r*.39-t*2.5);
+          vec3 fire=tint*(glare*.65+core)+vec3(.89,.97,1.)*core;
+          gl_FragColor=vec4(fire,falloff*(.79+.21*intensity));
+        }`,
+    }));
+  jets.position.z = .982;
+  bank.add(jets);
+
+  loft([[-.10, 0, -.20, .16, .045], [.54, 0, -.17, .13, .06], [.92, 0, -.08, .07, .04]], shadow);
+  for (let i = 0; i < 3; i++) coat(new THREE.BoxGeometry(.24 - i * .035, .018, .045).translate(0, .40 - i * .015, .20 + i * .105), frame);
+  // Specular strips respond to the ship's bank. A directional reflection
+  // field keeps the canopy and metal legible without a cubemap or extra pass.
+  const skin = new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, vertexColors: true,
+    uniforms: { accent: { value: new THREE.Color(trim) } },
+    vertexShader: `varying vec3 n, sight, paint, local;
+      void main(){
+        local=position;
+        paint=color;
+        n=mat3(modelMatrix)*normal;
+        vec4 world=modelMatrix*vec4(position,1.);
+        sight=isOrthographic?vec3(0.,.7784,.6272):cameraPosition-world.xyz;
+        gl_Position=projectionMatrix*viewMatrix*world;
+      }`,
+    fragmentShader: `varying vec3 n, sight, paint, local;
+      uniform vec3 accent;
+      void main(){
+        vec3 normal=normalize(n)*(gl_FrontFacing?1.:-1.);
+        vec3 eye=normalize(sight);
+        vec3 key=vec3(-.696,.582,-.42);
+        vec3 bounce=reflect(-eye,normal);
+        float facing=clamp(dot(normal,eye),0.,1.);
+        float fresnel=pow(1.-facing,3.);
+        float sun=max(0.,dot(normal,key));
+        float spec=max(0.,dot(key,bounce));
+        float panel=smoothstep(-.2,.83,bounce.y-.32*bounce.x);
+        float strip=exp(-15.*abs(bounce.y+.22*bounce.x-.42));
+        float seam=abs(fract((local.z-.3*abs(local.x))*2.25)-.5);
+        float joint=1.-smoothstep(.0,max(.018,fwidth(seam)),seam);
+        vec3 base=paint*(.14+sun*.9)*(.95-.3*joint);
+        vec3 light=vec3(.61,.78,1.)*(.17*panel+.21*strip+.55*fresnel);
+        light+=vec3(1.,.87,.72)*(1.35*pow(spec,36.)+.44*pow(spec,8.));
+        #ifdef GLAZED
+          base=paint*(.4+1.75*panel);
+          base+=accent*.06;
+          light*=1.18;
+        #endif
+        gl_FragColor=vec4(base+light,1.);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const canopy = skin.clone();
+  canopy.defines = { GLAZED: 1 };
+  batches.forEach((batch, i) => bank.add(new THREE.Mesh(mergeGeometries(batch), i ? canopy : skin)));
+
   function animate({ time, throttle, turn, boost }) {
     bank.rotation.z = -.34 * turn;
     bank.rotation.x = -.08 * throttle;
-    for (const jet of jets) {
-      jet.scale.z = .31 + throttle * (boost ? 1.66 : .92) * (.94 + .06 * Math.sin(time * 22));
-      jet.material.opacity = .62 + throttle * .32;
-    }
+    const pulse = .94 + .06 * Math.sin(time * 22);
+    jets.scale.z = .85 + throttle * (boost ? 1.91 : 1.32) * pulse;
+    jets.material.uniforms.intensity.value = throttle;
   }
   return { root, animate };
 }
