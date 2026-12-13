@@ -184,12 +184,12 @@ export function createAvatar({ theme = "studio" } = {}) {
     rigid(batches, GEO.box, m.shirt, [.045, .12, .025], [.27, 1.27, -.355], body, "pack right vent");
     rigid(batches, GEO.box, m.accent, [.055, .17, .035], [-.27, 1.40, .18], body, "left shoulder mark");
     rigid(batches, GEO.box, m.accent, [.055, .17, .035], [.27, 1.40, .18], body, "right shoulder mark");
-    mesh(GEO.torus, m.glass, [.11, .11, .11], [0, 1.56, -.29], body, "pack valve");
+    rigid(batches, GEO.torus, m.visorLight, [.11, .11, .11], [0, 1.56, -.29], body, "pack valve");
   }
 
   // Bake every rigid part once, in the local space of its animated parent.
-  // Body, arms and legs therefore remain three smooth, vertex-coloured draws;
-  // only the animated chest overlay and translucent valve stay separate.
+  // Body, arms and legs therefore remain five smooth, vertex-coloured draws;
+  // only the animated chest overlay stays separate.
   for (const [parent, entries] of batches) addRigidBatch(parent, entries, `${parent.name} rigid batch`);
 
   // Keep animation deterministic and cheap: only transforms change per frame.

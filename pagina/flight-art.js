@@ -33,7 +33,7 @@ function rings(center, stations, field, theme) {
         float r=length(pos.xz), lane=(r-5.65)/.48;
         float d=abs(fract(lane+.5)-.5);
         float activeRing=activeLanes[clamp(int(floor(lane+.5)),0,4)];
-        vec3 sun=normalize(vec3(-.807,.324,-.493));
+        vec3 sun=normalize(vec3(-.68,.34,-.65));
         float shadow=dot(pos,sun)<0.?smoothstep(4.15,4.9,length(cross(pos,sun))):1.;
         vec4 stripes=texture2D(field,vec2(.39,r*.412));
         float dust=texture2D(field,pos.xz*.13).a;
@@ -89,7 +89,7 @@ function moons(nodes, field) {
         float cr=.15*crater(q*8.+.08*m.xy)+.064*crater(q*22.);
         float roughness=m.b*.11+r.b*.145+.12*cr;
         vec2 slope=vec2(dFdx(roughness),dFdy(roughness));
-        float elevation=dot(p,vec3(-.80,.43,-.405))+dot(slope,vec2(-1.6,1.2));
+        float elevation=dot(p,normalize(vec3(-.68,.34,-.65)))+dot(slope,vec2(-1.6,1.2));
         float light=smoothstep(-.085,1.,elevation);
         float stone=.23+r.r*.43+.37*m.g+.49*(m.z-.42)+cr;
         vec3 base=mix(vec3(.44,.52,.67),vec3(.96,.89,.8),m.r);

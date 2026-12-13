@@ -129,6 +129,15 @@ try {
   assert.equal(braked.vx, 0);
   assert.equal(braked.vz, 0);
 
+  // C toggles Inside Cockpit <-> Star Fox chase view; Q triggers a barrel roll.
+  assert.equal(initial.cockpit, false);
+  await key("KeyC", "c", 67);
+  await wait(`${game}.cockpit === true`);
+  await click("#flight-camera");
+  await wait(`${game}.cockpit === false`);
+  await key("KeyQ", "q", 81);
+  await wait(`${game}.pilot.roll > 0`);
+
   // V toggles the overview. R opens the full chart from either view.
   const overview = initial.overview;
   await key("KeyV", "v", 86);

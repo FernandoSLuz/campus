@@ -66,8 +66,10 @@ Run `npm run prova:mobile` for the 320 × 568, 390 × 844 and 844 × 390 touch c
 | Find in any view | / | Magnifying glass |
 | Move | WASD or arrows | Drag the thumbstick |
 | Run | Hold Shift while moving | Push the stick to its edge |
-| Look around in Explore | Drag the scene or turn with Q and E | Drag the scene |
-| Jump in Platform | Space | Jump |
+| Look around in Explore | Click scene for Pointer Lock (hides cursor, Esc releases), or drag / Q & E | Drag the scene |
+| Jump / climb floors in Platform | Space to jump, W/S in glowing elevators, S + Space to drop through upper floors | Jump & stick |
+| Steer & barrel roll in Flight | Click scene for Star Fox mouse aim (Pointer Lock, Esc releases), WASD fly, Q/E barrel roll | Drag the thumbstick |
+| Switch Cockpit / Star Fox in Flight | C | Cockpit / Star Fox button |
 | Boost in Flight | Shift | Push the stick to its edge |
 | Brake in Flight | Hold Space, even while boosting | Hold Brake, even while steering |
 | See all planets in Flight | V | Overview |

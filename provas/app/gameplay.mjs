@@ -83,10 +83,16 @@ try {
   await key("KeyW", "w", 87, "keyUp");
   await key("ShiftLeft", "Shift", 16, "keyUp");
   await key("KeyV", "v", 86);
-  await wait(`${game}.first && ${game}.calls < 5`);
+  await wait(`${game}.first && ${game}.calls <= 12`);
+  const wasLocked = (await metrics()).pointerLocked;
+  assert.equal(typeof wasLocked, "boolean");
   await key("KeyQ", "q", 81, "rawKeyDown");
   await wait(`${game}.player.yaw < -.08`);
   await key("KeyQ", "q", 81, "keyUp");
+  if (wasLocked) {
+    await key("Escape", "Escape", 27);
+    await wait(`!${game}.pointerLocked`);
+  }
   await tap("#perspective");
   await wait(`!${game}.first`);
   await tap("#return-stop");

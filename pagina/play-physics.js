@@ -102,6 +102,14 @@ export function createPlayer(spawn = {}) {
   };
 }
 
+function inElevator(world, x, z, y) {
+  for (const shaft of world.elevators ?? []) {
+    if (x >= shaft.minX && x <= shaft.maxX && z >= shaft.minZ && z <= shaft.maxZ &&
+      y >= shaft.minY - 0.15 && y <= shaft.maxY + 0.15) return shaft;
+  }
+  return null;
+}
+
 export function stepPlayer(player, input = {}, world = {}, dt = 0, options = {}) {
   const delta = clamp(number(dt), 0, 0.08);
   const platform = Boolean(options.platform);
@@ -126,9 +134,28 @@ export function stepPlayer(player, input = {}, world = {}, dt = 0, options = {})
   }
   if (side) { player.z = 0; player.vz = 0; }
 
+  const shaft = platform ? inElevator(world, player.x, player.z, player.y) : null;
+  const ridingUp = Boolean(shaft && input.up && !input.down);
+  const ridingDown = Boolean(shaft && input.down && !input.up);
+  const dropThrough = Boolean(platform && input.down && input.jump && player.grounded && !ridingUp);
+
   player.coyoteTime = player.grounded ? COYOTE_TIME : Math.max(0, player.coyoteTime - delta);
-  player.jumpBuffer = input.jump ? JUMP_BUFFER : Math.max(0, player.jumpBuffer - delta);
-  if (platform && player.jumpBuffer > 0 && (player.grounded || player.coyoteTime > 0)) {
+  player.jumpBuffer = (input.jump && !dropThrough) ? JUMP_BUFFER : Math.max(0, player.jumpBuffer - delta);
+  if (dropThrough) {
+    const currentSurface = surfaceAt(world, player.x, player.z, player.y);
+    if (currentSurface?.oneWay) {
+      player.y -= 0.14;
+      player.vy = -1.6;
+      player.grounded = false;
+      player.coyoteTime = 0;
+    }
+  } else if (ridingUp) {
+    player.vy = 4.6;
+    player.grounded = false;
+  } else if (ridingDown) {
+    player.vy = -4.6;
+    player.grounded = false;
+  } else if (platform && player.jumpBuffer > 0 && (player.grounded || player.coyoteTime > 0)) {
     player.vy = JUMP_SPEED;
     player.grounded = false;
     player.coyoteTime = 0;
@@ -136,7 +163,7 @@ export function stepPlayer(player, input = {}, world = {}, dt = 0, options = {})
   }
 
   const oldY = player.y;
-  if (platform || !player.grounded) player.vy -= GRAVITY * delta;
+  if (!ridingUp && !ridingDown && (platform || !player.grounded)) player.vy -= GRAVITY * delta;
   resolveAxis(player, "x", player.vx * delta, world);
   resolveAxis(player, "z", player.vz * delta, world);
   if (exploreBounds) {
@@ -144,15 +171,18 @@ export function stepPlayer(player, input = {}, world = {}, dt = 0, options = {})
     player.z = clamp(player.z, exploreBounds.minZ + RADIUS, exploreBounds.maxZ - RADIUS);
   }
   if (side) { player.z = 0; player.vz = 0; }
-  const nextY = player.y + player.vy * delta;
+  let nextY = player.y + player.vy * delta;
+  if (shaft) nextY = clamp(nextY, shaft.minY, shaft.maxY);
   let landed = null;
-  if (player.vy <= 0) {
+  if (player.vy <= 0 && !ridingDown) {
     const surface = surfaceAt(world, player.x, player.z, oldY);
     const descendingOntoSurface = surface && oldY >= surface.y - EPSILON && nextY <= surface.y + EPSILON;
     const steppingUp = surface && player.grounded && surface.y > oldY && surface.y - oldY <= 0.55 + EPSILON;
     if (descendingOntoSurface || steppingUp) landed = surface.y;
     const solidTop = landOnSolids(world, player.x, player.z, oldY, nextY);
     if (solidTop !== null && (landed === null || solidTop > landed)) landed = solidTop;
+  } else if (ridingDown && shaft && nextY <= shaft.minY + EPSILON) {
+    landed = shaft.minY;
   }
   if (landed !== null) {
     player.y = landed;

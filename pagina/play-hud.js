@@ -12,17 +12,29 @@ export function createHUD(canvas, { platform, wake }) {
   const action = el("play-action"), change = el("perspective"), home = el("return-stop"), hint = el("play-hint");
   const jump = el("play-jump"), stick = el("move-stick");
   jump.hidden = !platform;
+
+  let reticle = null;
+  if (!platform) {
+    reticle = document.createElement("div");
+    reticle.className = "game-reticle";
+    reticle.setAttribute("aria-hidden", "true");
+    reticle.hidden = true;
+    hud.append(reticle);
+  }
+
   const guide = el("guia-passos");
-  const help = platform ? "Use Space or Jump to cross gaps. Falling returns you to the last checkpoint. Switch between side view and depth with V." :
-    "Drag the scene or use Q and E to turn. Switch between first and third person with V.";
+  const help = platform
+    ? "Walk inside buildings, jump up stairwells with Space or ride glowing elevators with W/S. Switch between 2D cutaway and 3D diorama with V."
+    : "Click the scene to lock & hide the mouse for full 3D game look (Esc releases the cursor), or drag / press Q and E. Switch first and third person with V.";
   const movement = "Move with WASD, the arrow keys or the thumbstick. Hold Shift or push the stick to the edge to run.";
   document.querySelector(".como-girar").textContent = help;
   canvas.setAttribute("aria-label", `${movement} ${help} Enter interacts. R returns to transit. Tab leaves the scene.`);
   guide.replaceChildren();
   for (const [title, copy] of [
-    ["Move", movement], [platform ? "Jump between stops" : "Look around", help],
-    ["Fast travel", "Use Enter or tap Fast travel at the kiosk or beacon. Search across environments. Press R or Return to go back to transit."],
-    ["Open a stop", "Approach a desk, rack or archive. Press Enter or tap the action to open it. The list gives you direct access without walking or jumping."],
+    ["Move", movement],
+    [platform ? "Explore buildings & floors" : "Game look (Pointer Lock)", help],
+    ["Campus map & fast travel", "Start at the outdoor Campus Map. Use Enter or click Fast travel to jump to any environment, floor, thread or provider. Press R to return to the entrance."],
+    ["Open a stop", "Walk up to any studio desk, server rack, building entrance or archive vault. Press Enter or click while mouse-locked to open it."],
     ["Change gameplay", "Choose Gameplay in the header or View. Map takes you back to Isometric."],
   ]) {
     const dt = document.createElement("dt"), dd = document.createElement("dd");
@@ -32,19 +44,39 @@ export function createHUD(canvas, { platform, wake }) {
   }
   el("guia-teclas").textContent = "N for next request. Focus the scene and use F for the list or U for data centers. A opens the archive outside the scene.";
   document.querySelector("#guia [data-texto=mapaTeclas]").hidden = true;
-  let signs = [];
+
+  let signs = [], isFirst = false, isSide = false, isLocked = false;
   const prompt = actionPrompt(action);
   const controls = instrumentLayout(hud, wake);
+
+  function refreshHint() {
+    if (platform) {
+      hint.textContent = `${isSide ? "A D" : "WASD"} move · Space jump · W/S elevator & floors · Shift run`;
+    } else if (isLocked) {
+      hint.textContent = "Mouse locked · WASD move · Click or Enter interact · Esc release cursor";
+    } else {
+      hint.textContent = "Click scene for mouse look · WASD move · Shift run · V camera";
+    }
+  }
+
   return {
     jump, stick, knob: stick.firstElementChild, action, change, home,
     get actionInset() { return controls.actionInset; },
     ...prompt,
+    setPointerLock(locked) {
+      isLocked = Boolean(locked);
+      hud.classList.toggle("pointer-locked", isLocked);
+      if (reticle) reticle.hidden = !isLocked;
+      refreshHint();
+    },
     setView(first, side) {
+      isFirst = first;
+      isSide = side;
       change.textContent = platform ? (side ? "Switch to 3D" : "Switch to 2D") : (first ? "Third person" : "First person");
       hud.classList.toggle("side", side);
-      home.title = "Return to fast travel (R)";
+      home.title = "Return to Campus Map (R)";
       change.title = `${change.textContent} (V)`;
-      hint.textContent = platform ? `${side ? "A D" : "WASD"} move · Space jump · Shift run` : "WASD move · Shift run · Drag to look";
+      refreshHint();
     },
     setRoute(route) {
       signs = route.map((place) => {
@@ -58,6 +90,7 @@ export function createHUD(canvas, { platform, wake }) {
     },
     draw(points, nearby, width, height) {
       prompt.show(nearby);
+      if (reticle) reticle.classList.toggle("engaged", Boolean(nearby));
       // Project in CSS pixels. Reserve room for the toolbar, action and stick.
       const placed = [];
       const size = Math.min(156, width * .36);

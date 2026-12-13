@@ -109,5 +109,41 @@ export function workspaceDirectory(world, host) {
       }
     }
   }
-  return { places, floors, environments, destinations };
+  const activeRooms = noAndar(world);
+  const campus = {
+    environments: world.ambientes.map((env) => {
+      const envFloors = world.projetos
+        .filter((p) => p.ambiente === env.id && p.id !== `servidores:${env.id}`)
+        .map((p) => ({
+          id: p.id,
+          key: projectKey(p.id),
+          label: p.nome,
+          threadCount: activeRooms.filter((r) => r.projeto === p.id).length,
+          archiveCount: p.arquivo ?? 0,
+        }));
+      const envProviders = [...places.values()]
+        .filter((pl) => pl.kind === "provider" && pl.environment === env.id)
+        .map((pl) => ({
+          id: pl.id,
+          label: pl.label,
+          status: pl.status,
+          signal: pl.signal ?? "",
+          fraction: pl.balances?.[0]?.fraction ?? null,
+        }));
+      return {
+        id: env.id,
+        key: environmentKey(env.id),
+        label: env.nome,
+        local: Boolean(env.local),
+        offline: env.alcancavel === false,
+        alarm: Boolean(env.alarme),
+        threadsUnavailable: env.conversasLidas === false,
+        floorCount: envFloors.length,
+        threadCount: envFloors.reduce((sum, f) => sum + f.threadCount, 0),
+        floors: envFloors,
+        providers: envProviders,
+      };
+    }),
+  };
+  return { places, floors, environments, destinations, campus };
 }

@@ -4,10 +4,10 @@ import { actionPrompt, instrumentLayout } from "./play-controls.js";
 const el = (id) => document.getElementById(id);
 const categories = { planet: "Planet", moon: "Project", room: "Chat", request: "Request", provider: "Provider", archive: "Archive" };
 const help = [
-  ["Pilot", "Fly with WASD, the arrow keys or the thumbstick. Hold Shift or push to the edge to boost. Press Space or Brake to stop."],
-  ["Find a destination", "V shows the planets. Select a label or an object to jump there. R searches the whole star chart, including objects outside your view."],
-  ["Dock", "Press Enter or use the action button to browse a planet or moon, open a chat, check usage or browse the archive."],
-  ["Read the sky", "Each planet is an environment. Moons are projects. Satellites are chats, with small companion drones for subagents and a gold halo for requests. Cyan rings carry active provider stations. In Live mode, lights move faster with higher measured output. Gold rings are idle. Asteroids hold archived chats."],
+  ["Pilot (Star Fox / Cockpit)", "Click the scene to lock & hide the mouse for Star Fox aim steering (Esc releases cursor). Fly with WASD or arrows, hold Shift for afterburner boost, Q/E for barrel roll, and Space to brake."],
+  ["Two flight views + Star map", "Press C to switch between Inside Cockpit (live MFDs & holographic HUD) and Star Fox chase view. Press V for the Galaxy Star Map. Press R to search the Star chart."],
+  ["Dock", "Press Enter, click while mouse-locked, or use the action button to browse a planet or moon, open a chat, check usage or browse the archive."],
+  ["Read the sky", "Each planet is an environment. Moons are projects. Satellites are chats, with companion drones for subagents and a gold halo for requests. Cyan rings carry active provider stations. Asteroids hold archived chats."],
 ];
 
 export function flightHUD(canvas, { go, travel, wake }) {
@@ -24,13 +24,36 @@ export function flightHUD(canvas, { go, travel, wake }) {
   jump.textContent = "Brake";
   home.textContent = "Star chart";
   home.title = "Search the star chart (R)";
+
+  // Dedicated Cockpit <-> Star Fox view toggle button right inside the toolbar!
+  const secondary = document.createElement("button");
+  secondary.type = "button";
+  secondary.id = "flight-camera";
+  secondary.setAttribute("aria-keyshortcuts", "c");
+  secondary.textContent = "Cockpit";
+  secondary.title = "Switch to inside Cockpit view (C)";
+  change.before(secondary);
+
   const speed = document.createElement("span");
   speed.className = "flight-speed";
   speed.setAttribute("aria-hidden", "true");
   const reticle = document.createElement("div");
   reticle.className = "target-lock";
   reticle.setAttribute("aria-hidden", "true");
-  hud.append(speed, reticle);
+
+  // Star Fox dual-ring aiming reticle (outer tracking ring + inner depth pipper)
+  const aim = document.createElement("div");
+  aim.className = "flight-aim";
+  aim.setAttribute("aria-hidden", "true");
+  const aimOuter = document.createElement("div");
+  aimOuter.className = "aim-outer";
+  const aimInner = document.createElement("div");
+  aimInner.className = "aim-inner";
+  aim.append(aimOuter, aimInner);
+  aim.hidden = true;
+
+  hud.append(speed, reticle, aim);
+
   const guide = el("guia-passos");
   guide.replaceChildren();
   for (const [title, text] of help) {
@@ -40,12 +63,24 @@ export function flightHUD(canvas, { go, travel, wake }) {
     guide.append(dt, dd);
   }
   document.querySelector(".como-girar").textContent = help[0][1];
-  el("guia-teclas").textContent = "N for next request. F opens the list, U opens data centers and A opens the archive outside the flight scene.";
+  el("guia-teclas").textContent = "C switches Cockpit / Star Fox. Q/E barrel roll. V opens Star map. R opens Star chart. N for next request. F list, U data centers, A archive.";
   document.querySelector("#guia [data-texto=mapaTeclas]").hidden = true;
   canvas.setAttribute("aria-label", help.map((h) => h[1]).join(" ") + " Tab leaves the scene.");
   const prompt = actionPrompt(action);
   const controls = instrumentLayout(hud, wake);
-  let atlas, scope, labels = new Map();
+
+  let atlas, scope, labels = new Map(), isWide = false, isCockpit = false, isLocked = false;
+
+  function refreshHint() {
+    if (isWide) {
+      hint.textContent = "Select a planet to warp there  ·  V to return to flight";
+    } else if (isLocked) {
+      hint.textContent = `${isCockpit ? "Cockpit" : "Star Fox"} · Mouse steer · WASD fly · Shift boost · Q/E roll · C view · Esc release`;
+    } else {
+      hint.textContent = "Click scene for mouse flight · WASD fly · Shift boost · Q/E roll · C Cockpit · V Map";
+    }
+  }
+
   function chart() {
     const anchor = atlas.bodies.get(scope);
     const from = anchor ? `${anchor.label} · ${anchor.caption}` : scope ? "Location unavailable. Showing all systems" : "All systems";
@@ -61,8 +96,9 @@ export function flightHUD(canvas, { go, travel, wake }) {
     const button = event.target.closest("button");
     if (button) go(button.dataset.body);
   });
+
   return {
-    stick, knob: stick.firstElementChild, action, change, home, jump,
+    stick, knob: stick.firstElementChild, action, change, home, jump, secondary,
     get actionInset() { return controls.actionInset; },
     ...prompt,
     update(next) {
@@ -76,27 +112,52 @@ export function flightHUD(canvas, { go, travel, wake }) {
       scope = id;
       travel.open({ ...chart(), owner: "flight", title: "Star chart", go, prompt: "Pick a destination, then dock." });
     },
+    setPointerLock(locked) {
+      isLocked = Boolean(locked);
+      hud.classList.toggle("pointer-locked", isLocked);
+      refreshHint();
+    },
+    setCameraMode(cockpit) {
+      isCockpit = Boolean(cockpit);
+      secondary.textContent = isCockpit ? "Star Fox" : "Cockpit";
+      secondary.title = isCockpit ? "Switch to external Star Fox chase view (C)" : "Switch to inside Cockpit view (C)";
+      hud.classList.toggle("cockpit-active", isCockpit);
+      refreshHint();
+    },
     setView(wide) {
+      isWide = Boolean(wide);
       marks.replaceChildren();
       labels.clear();
       reticle.hidden = true;
-      if (wide) prompt.show(null);
-      change.textContent = wide ? "Pilot view" : "Overview";
-      change.title = change.textContent + " (V)";
-      hint.textContent = wide ? "Select a planet to fly there  ·  V to return" : "WASD fly  ·  Shift boost  ·  Space brake";
-      hud.classList.toggle("wide", wide);
+      secondary.hidden = isWide;
+      if (isWide) prompt.show(null);
+      change.textContent = isWide ? "Fly" : "Overview";
+      change.title = (isWide ? "Return to flight" : "Galaxy Star Map") + " (V)";
+      hud.classList.toggle("wide", isWide);
+      refreshHint();
     },
-    draw(points, nearby, velocity, width, height, wide, ship) {
+    draw(points, nearby, velocity, width, height, wide, ship, aimX = 0, aimY = 0) {
       prompt.show(nearby);
       const speedText = `${String(Math.round(velocity)).padStart(2, "0")} m/s`;
       if (speed.textContent !== speedText) {
         speed.textContent = speedText;
         speed.style.setProperty("--throttle", Math.min(100, Math.round(velocity * 100 / 19)) + "%");
       }
+
+      // Star Fox dual-ring depth aim reticle in external chase view when mouse-locked or aiming
+      const showAim = !wide && !isCockpit && (isLocked || Math.abs(aimX) > 0.02 || Math.abs(aimY) > 0.02);
+      aim.hidden = !showAim;
+      if (showAim) {
+        const cx = width * 0.5;
+        const cy = height * 0.44;
+        aimOuter.style.transform = `translate(${Math.round(cx + aimX * width * 0.14)}px, ${Math.round(cy + aimY * height * 0.14)}px) translate(-50%,-50%)`;
+        aimInner.style.transform = `translate(${Math.round(cx + aimX * width * 0.24)}px, ${Math.round(cy + aimY * height * 0.22)}px) translate(-50%,-50%)`;
+      }
+
       const lock = nearby && nearby.kind !== "planet" && points.find((p) => p.node.id === nearby.id);
       reticle.hidden = !lock;
       if (lock) {
-        reticle.style.width = Math.round(2 * lock.r + 36) + "px";
+        reticle.style.width = Math.round(Math.min(180, Math.max(44, 2 * lock.r + 32))) + "px";
         reticle.style.transform = `translate(${Math.round(lock.x)}px,${Math.round(lock.y)}px) translate(-50%,-50%)`;
       }
       const placed = [], keep = new Set();
@@ -110,18 +171,17 @@ export function flightHUD(canvas, { go, travel, wake }) {
         const limit = Math.min(width - 16, Math.max(min, Math.min(width * .39, rem * (big ? 12 : 9.25))));
         const w = Math.round(Math.min(limit, Math.max(min, 31 + rem * .52 * node.label.length)));
         if (x < 5 || x > width - 5 || y < 5 || y > height - 5) continue;
-        // Try both sides when the zenith is occupied by another body or
-        // the flight instruments. The small diamond always faces its target.
         const middle = Math.max(7, Math.min(width - w - 7, x - w / 2));
         const outer = Math.min(width - w - 7, Math.max(7, x < width / 2 ? x - w + 13 : x - 13));
+        const clampedR = Math.min(r, height * 0.26);
         const candidates = [
-          ["top", middle, y - r - h - 10],
-          ["right", x + r + 10, y - h / 2],
-          ["left", x - r - w - 10, y - h / 2],
-          ["top", (middle + outer) / 2, y - r - h - 10],
-          ["top", outer, y - r - h - 10],
-          ["out", outer, y - r - h - 24],
-          ["below", middle, y + r + 10],
+          ["top", middle, y - clampedR - h - 10],
+          ["right", x + clampedR + 10, y - h / 2],
+          ["left", x - clampedR - w - 10, y - h / 2],
+          ["top", (middle + outer) / 2, y - clampedR - h - 10],
+          ["top", outer, y - clampedR - h - 10],
+          ["out", outer, y - clampedR - h - 24],
+          ["below", middle, y + clampedR + 10],
         ];
         let placement;
         for (const [side, px, py] of candidates) {
@@ -133,9 +193,11 @@ export function flightHUD(canvas, { go, travel, wake }) {
             const dy = Math.max(0, Math.abs(p.y - top - h / 2) - h / 2);
             return dx * dx + dy * dy < radius * radius;
           };
-          if (!wide && intersects(ship, ship.r)) continue;
+          if (!wide && !isCockpit && ship?.r && intersects(ship, ship.r)) continue;
+          if (!wide && isCockpit && left < width * 0.5 + 95 && left + w > width * 0.5 - 95 &&
+            top < height * 0.48 + 75 && top + h > height * 0.48 - 75) continue;
           if (lock && lock.node !== node && intersects(lock, lock.r + 18)) continue;
-          if (points.some((p) => p.node.id !== node.id && p.r > 9 && intersects(p, p.r * .96))) continue;
+          if (points.some((p) => p.node.id !== node.id && p.r > 9 && p.r < height * 0.28 && intersects(p, p.r * .92))) continue;
           if (placed.some((p) => Math.abs(p.top - top) < h + 8 && left < p.left + p.w + 9 && p.left < left + w + 9)) continue;
           placement = { side, left, top, w };
           break;

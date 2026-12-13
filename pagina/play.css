@@ -199,4 +199,69 @@
 [data-gameplay=flight] .wide :is(#play-jump, #move-stick) { display: none; }
 [data-gameplay=flight] #play-action[hidden] { display: none; }
 [data-gameplay=flight] #tela:not([data-sobre-sinal]) { cursor: crosshair; }
+[data-gameplay=explore] #tela { cursor: crosshair; }
 [data-gameplay=platform] #tela { cursor: default; }
+
+/* PC game Pointer Lock reticle (Explore 3D + Flight Star Fox aim) */
+.game-reticle {
+  position: absolute; top: 50%; left: 50%; width: 22px; height: 22px;
+  transform: translate(-50%, -50%); pointer-events: none;
+  border-radius: 50%; border: 1.5px solid #ffffffcc;
+  box-shadow: 0 0 0 1px #09122488, 0 0 10px #55e5ff66;
+  transition: transform 110ms ease, border-color 110ms ease;
+}
+.game-reticle::after {
+  content: ""; position: absolute; top: 50%; left: 50%; width: 4px; height: 4px;
+  transform: translate(-50%, -50%); border-radius: 50%; background: #ffffff;
+}
+.game-reticle.engaged {
+  transform: translate(-50%, -50%) scale(1.25);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px #09122499, 0 0 14px var(--accent);
+}
+.pointer-locked #play-hint {
+  background: #091326d9; color: #f4f8ff; border-color: var(--accent);
+}
+
+/* Star Fox dual-ring flight aiming reticle (outer near ring + inner far pipper) */
+.flight-aim {
+  position: absolute; inset: 0; pointer-events: none; overflow: hidden;
+}
+.flight-aim .aim-outer, .flight-aim .aim-inner {
+  position: absolute; top: 0; left: 0; border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+.flight-aim .aim-outer {
+  width: 54px; height: 54px;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 72%, transparent);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+.flight-aim .aim-outer::before, .flight-aim .aim-outer::after {
+  content: ""; position: absolute; background: var(--accent);
+}
+.flight-aim .aim-outer::before { top: 50%; left: -8px; right: -8px; height: 1px; transform: translateY(-50%); opacity: .55; }
+.flight-aim .aim-outer::after { left: 50%; top: -8px; bottom: -8px; width: 1px; transform: translateX(-50%); opacity: .55; }
+.flight-aim .aim-inner {
+  width: 24px; height: 24px;
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.flight-aim .aim-inner::after {
+  content: ""; position: absolute; top: 50%; left: 50%; width: 4px; height: 4px;
+  transform: translate(-50%, -50%); border-radius: 50%; background: #ffffff;
+}
+[data-gameplay=flight] .wide .flight-aim { display: none; }
+[data-gameplay=flight] .play-tools #flight-camera {
+  border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+}
+[data-gameplay=flight] .cockpit-active .play-tools #flight-camera {
+  background: color-mix(in srgb, var(--accent) 26%, #0b1630);
+  border-color: var(--accent);
+}
+[data-gameplay=flight] .cockpit-active #play-action:not([hidden]) {
+  bottom: 44px; padding: 6px 12px; gap: 14px;
+}
+@container (max-width: 530px) {
+  [data-gameplay=flight] .play-tools { flex-wrap: wrap; max-width: calc(100% - 72px); }
+  [data-gameplay=flight] .play-tools button { padding-inline: 6px; font-size: var(--apoio); }
+}

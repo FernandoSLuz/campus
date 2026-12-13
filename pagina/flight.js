@@ -1,35 +1,103 @@
 import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { controls } from "./play-controls.js";
 import { roomKey, providerKey, projectKey, environmentKey } from "./play-directory.js";
 import { movementBudget, nomeDoRenderizador, perfilDeDesenho, watchViewport } from "./perfil.js";
-import { buildAtlas, planetKey, moonKey, nearestPlanet, sector, distance } from "./flight-data.js";
+import { buildAtlas, planetKey, moonKey, nearestPlanet, sector } from "./flight-data.js";
 import { advance, approach, dockable, flightBounds } from "./flight-pilot.js";
-import { sky, createPlanets } from "./flight-sky.js";
+import { sky, createPlanets, createJumpLanes, SUN_DIR } from "./flight-sky.js";
 import { createSector, createSignals, disposeTree } from "./flight-art.js";
 import { createShip } from "./flight-ship.js";
+import { createCockpit } from "./flight-cockpit.js";
 import { flightHUD } from "./flight-hud.js";
+
+const clamp = THREE.MathUtils.clamp;
 
 export function start(canvas, host, { theme }) {
   const abort = new AbortController(), { signal } = abort;
+  const params = new URLSearchParams(location.search);
   const profile = perfilDeDesenho({ renderizador: nomeDoRenderizador(), antialias: host.antialias });
   let light = !!host.leve, ambient = host.modo, covered = false, suspended = false, disposed = false;
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !light && profile.antialias });
-  const scene = new THREE.Scene(), mapCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, .05, 200);
-  const pilotCamera = new THREE.PerspectiveCamera(40, 1, .2, 104);
+  let cockpitMode = params.get("camera") === "cockpit";
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !light && profile.antialias, powerPreference: "high-performance" });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
+
+  const scene = new THREE.Scene();
+  const mapCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.05, 420);
+  const pilotCamera = new THREE.PerspectiveCamera(56, 1, 0.12, 420);
   let camera = pilotCamera;
-  const ship = createShip({ theme }), background = sky(renderer, scene, theme);
+
+  const timeUniform = { value: 0 };
+  const ship = createShip({ theme });
+  const cockpit = createCockpit({ theme });
+  cockpit.root.visible = false;
+  const background = sky(renderer, scene, theme);
   const signals = createSignals();
-  scene.add(signals.mesh);
-  const sun = new THREE.DirectionalLight(0xfff2de, 2.4);
-  sun.position.set(-8, 14, 5);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xafbaff, 1.7), sun, ship.root);
-  const view = new THREE.Vector3(), silhouette = {};
+  scene.add(signals.mesh, ship.root, cockpit.root);
+
+  // Star Citizen solar directional lighting + subtle blue space bounce fill
+  const sun = new THREE.DirectionalLight(theme === "studio" ? 0xffe4c4 : 0xeef5ff, 2.5);
+  sun.position.copy(SUN_DIR).multiplyScalar(40);
+  const rim = new THREE.DirectionalLight(theme === "studio" ? 0xff9d5c : 0x4cc7ff, 0.85);
+  rim.position.copy(SUN_DIR).multiplyScalar(-25);
+  scene.add(new THREE.HemisphereLight(0xd2e4ff, 0x162244, 0.88), sun, rim);
+
+  // Adaptive selective cinematic Bloom on hardware GPUs; direct render on software/light mode
+  let composer = null;
+  let renderPass = null;
+  let bloomPass = null;
+  function buildComposer() {
+    composer?.dispose?.();
+    composer = null;
+    if (profile.software || light || !width || !height) return;
+    try {
+      composer = new EffectComposer(renderer);
+      renderPass = new RenderPass(scene, camera);
+      bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(Math.max(1, Math.floor(width / 2)), Math.max(1, Math.floor(height / 2))),
+        0.54, // subtle cinematic glow strength
+        0.50, // soft atmospheric halo radius
+        0.82, // high threshold: ONLY sun, engines, city lights, plasma & holo HUD bloom!
+      );
+      composer.addPass(renderPass);
+      composer.addPass(bloomPass);
+      composer.addPass(new OutputPass());
+      composer.setSize(width, height);
+    } catch {
+      composer = null;
+    }
+  }
+
+  const view = new THREE.Vector3(), velocityVec = new THREE.Vector3(), lookTarget = new THREE.Vector3(), silhouette = {};
   let atlas, bounds, selected, model, floor, planet, nearby, pilot, lastStop, lastSystem;
-  let system, worlds, systemKey, worldsKey, points = [], nodes = [];
-  let timer, frame = 0, last = 0, draws = 0, width, height, overview = false;
+  let system, worlds, lanes, systemKey, worldsKey, points = [], nodes = [];
+  let timer, frame = 0, last = 0, draws = 0, width = 0, height = 0, overview = false;
+  let aimX = 0, aimY = 0, smoothFov = 56, smoothChaseLag = 0;
+
   const hud = flightHUD(canvas, { go, travel: host.travel, wake });
-  const input = controls(canvas, hud, { platform: true, flight: true, interact, wake, change, home: () => chart(), blocked, signal });
+  const input = controls(canvas, hud, {
+    platform: true,
+    flight: true,
+    pointerLock: true,
+    canLock: () => !overview,
+    onLockedClick: interact,
+    toggleSecondary: toggleCockpit,
+    onRoll: triggerRoll,
+    look: steerAim,
+    interact,
+    wake,
+    change,
+    home: () => chart(),
+    blocked,
+    signal,
+  });
   hud.setView(false);
+  hud.setCameraMode(cockpitMode);
 
   let offscreen = false;
   const budget = movementBudget(profile.software);
@@ -45,14 +113,21 @@ export function start(canvas, host, { theme }) {
     cancelAnimationFrame(frame);
     frame = last = 0;
     input.reset();
-    if (pilot) pilot.vx = pilot.vz = pilot.bank = 0;
+    if (pilot) pilot.vx = pilot.vy = pilot.vz = pilot.bank = 0;
   }
-  function cover(value) { covered = value; if (value) pause(); else wake(); }
+  function cover(value) {
+    covered = value;
+    if (value) {
+      input.releaseLock();
+      pause();
+    } else wake();
+  }
   function resize() {
     width = canvas.clientWidth;
     height = canvas.clientHeight;
     if (!width || !height) return;
     renderer.setDrawingBufferSize(width, height, light ? 1 : Math.min(1.5, devicePixelRatio));
+    buildComposer();
     wake();
   }
   const observer = new ResizeObserver(resize);
@@ -68,21 +143,55 @@ export function start(canvas, host, { theme }) {
   canvas.addEventListener("webglcontextlost", (e) => {
     e.preventDefault();
     suspended = true;
+    input.releaseLock();
     pause();
     host.aoSuspender(true);
   }, { signal });
   canvas.addEventListener("webglcontextrestored", () => {
     background.invalidate();
+    cockpit.invalidate();
     suspended = false;
     host.aoSuspender(false);
     resize();
   }, { signal });
 
+  function steerAim(dx, dy, meta) {
+    if (overview || !pilot) return;
+    const scale = meta?.locked ? 1.15 : 0.85;
+    pilot.heading += dx * scale;
+    pilot.pitch = clamp((pilot.pitch ?? 0) + dy * scale * 0.72, -0.58, 0.58);
+    // Responsive Star Fox reticle deflection that eases back cleanly toward center
+    aimX = clamp(aimX - dx * 2.1, -1, 1);
+    aimY = clamp(aimY - dy * 2.1, -1, 1);
+    wake();
+  }
+
+  function triggerRoll(dir) {
+    if (overview || !pilot || pilot.roll > 0.1) return;
+    pilot.roll = 1;
+    pilot.rollDir = dir;
+    wake();
+  }
+
+  function toggleCockpit() {
+    if (overview || blocked()) return;
+    cockpitMode = !cockpitMode;
+    const url = new URL(location.href);
+    if (cockpitMode) url.searchParams.set("camera", "cockpit");
+    else url.searchParams.delete("camera");
+    history.replaceState(history.state, "", url);
+    cockpit.invalidate();
+    hud.setCameraMode(cockpitMode);
+    wake();
+  }
+
   function announce() {
     document.dispatchEvent(new CustomEvent("campus:nivel", { detail: {
-      nivel: overview ? "campus" : "predio", rotulo: overview ? "Planet overview" : nearby?.label ?? planet?.label,
+      nivel: overview ? "campus" : "predio",
+      rotulo: overview ? "Star map" : nearby?.label ?? planet?.label,
     } }));
   }
+
   function loadSystem(next, target) {
     planet = next;
     nodes = sector(planet, target);
@@ -93,7 +202,9 @@ export function start(canvas, host, { theme }) {
       scene.add(system);
       systemKey = key;
     }
+    cockpit.invalidate();
   }
+
   function jump(id, chosenModel) {
     const body = atlas?.bodies.get(id);
     if (!body) return false;
@@ -103,44 +214,54 @@ export function start(canvas, host, { theme }) {
     if (body.floor) floor = body.floor;
     loadSystem(next, body);
     pilot = approach(nodes.find((n) => n.id === id) ?? next, nodes);
+    aimX = aimY = 0;
     nearby = body;
-    // Re-entering the same planet from Overview still changes the header.
     lastStop = null;
     overview = false;
     points = [];
     hud.setView(overview);
+    hud.setCameraMode(cockpitMode);
     hud.show(nearby);
+    cockpit.invalidate();
     pause();
     wake();
     return true;
   }
+
   function go(id) {
     const place = atlas?.bodies.get(id);
     if (!place) return;
-    // A host selection can itself call focar or verProvedor synchronously.
     place.arrive?.();
     if (selected !== id || overview || !place.arrive) jump(id);
     canvas.focus({ preventScroll: true });
   }
+
   function chart(id) {
-    if (!blocked()) hud.chart(id);
+    if (blocked()) return;
+    input.releaseLock();
+    hud.chart(id);
   }
+
   function interact() {
     if (blocked() || !nearby || overview || !hud.shows(nearby)) return;
     const body = atlas.bodies.get(nearby.id);
     if (!body) return;
+    input.releaseLock();
     if (body.kind === "planet" || body.kind === "moon") chart(body.id);
     else body.activate?.(selected === body.id ? model : null);
   }
+
   function change() {
     if (blocked()) return;
     overview = !overview;
+    if (overview) input.releaseLock();
     pause();
     points = [];
     hud.setView(overview);
     announce();
     wake();
   }
+
   function update(world, changes, nextFloor) {
     const previous = planet;
     atlas = buildAtlas(world, host);
@@ -149,8 +270,10 @@ export function start(canvas, host, { theme }) {
     const key = JSON.stringify(atlas.planets.map((p) => [p.id, p.offline]));
     if (key !== worldsKey) {
       disposeTree(worlds);
-      worlds = createPlanets(atlas.planets, theme, background.field);
-      scene.add(worlds);
+      disposeTree(lanes);
+      worlds = createPlanets(atlas.planets, theme, background.field, timeUniform);
+      lanes = createJumpLanes(atlas.planets, theme);
+      scene.add(worlds, lanes);
       worldsKey = key;
     }
     const next = atlas.bodies.get(moonKey(nextFloor));
@@ -187,55 +310,109 @@ export function start(canvas, host, { theme }) {
         nearby = match?.id === nearby.id ? match : null;
       }
     }
+    cockpit.invalidate();
     wake();
   }
 
-  function positionCamera() {
+  function positionCamera(boost, dt) {
     const ratio = width / height;
     camera = overview ? mapCamera : pilotCamera;
-    const x = overview ? (bounds.right + bounds.left) / 2 : pilot.x;
-    const z = overview ? (bounds.front + bounds.back) / 2 : pilot.z - 7.45;
+    const forwardX = -Math.sin(pilot.heading);
+    const forwardZ = -Math.cos(pilot.heading);
+    const rightX = Math.cos(pilot.heading);
+    const rightZ = -Math.sin(pilot.heading);
+
     if (overview) {
+      const cx = (bounds.right + bounds.left) / 2;
+      const cz = (bounds.front + bounds.back) / 2;
       const span = Math.max((bounds.right - bounds.left - 24) / ratio, bounds.front - bounds.back - 23, 36);
       camera.top = span / 2;
       camera.bottom = -camera.top;
       camera.right = camera.top * ratio;
       camera.left = -camera.right;
-      camera.position.set(x, 36 + span, z + 29 + span * 29 / 36);
-      camera.far = 200 + span * 3;
-      camera.lookAt(x, 0, z);
+      camera.position.set(cx, 36 + span, cz + 29 + span * 29 / 36);
+      camera.far = 260 + span * 3;
+      camera.lookAt(cx, 0, cz);
       camera.updateProjectionMatrix();
+    } else if (cockpitMode) {
+      // VIEW 1: INSIDE COCKPIT — pilot eye seat looking over nose & glowing holographic HUD!
+      const targetFov = clamp(Math.max(58, 46 / ratio) + (boost ? 7 : 0), 54, 78);
+      smoothFov += (targetFov - smoothFov) * Math.min(1, dt * 8);
+      camera.aspect = ratio;
+      camera.fov = smoothFov;
+      camera.clearViewOffset();
+      camera.updateProjectionMatrix();
+
+      camera.position.set(
+        pilot.x + forwardX * 0.4,
+        pilot.y + 0.45,
+        pilot.z + forwardZ * 0.4,
+      );
+      lookTarget.set(
+        pilot.x + forwardX * 24,
+        pilot.y + 0.45 + Math.sin(pilot.pitch) * 20,
+        pilot.z + forwardZ * 24,
+      );
+      camera.lookAt(lookTarget);
+      // Apply subtle cockpit roll tilt on turns & barrel rolls
+      const rollZ = -pilot.bank * 0.14 + (pilot.roll > 0 ? (1 - pilot.roll) * Math.PI * 2 * pilot.rollDir : 0);
+      camera.rotateZ(rollZ);
     } else {
-      // Constant bearing keeps steering aligned to the screen. Widen the
-      // vertical field on portrait devices to keep the outer lanes in view.
-      camera.position.set(x, 15.8, pilot.z + 9.7);
-      camera.rotation.x = -.81;
+      // VIEW 2: STAR FOX EXTERNAL BEHIND-THE-SHIP CHASE CAMERA!
+      // Sits low behind the fighter looking forward into deep space over its wings!
       const inset = hud.actionInset;
-      camera.fov = THREE.MathUtils.clamp(Math.max(41 / ratio, 165 * inset / height), 40, 68);
+      const baseFov = clamp(Math.max(54, 43 / ratio, 145 * inset / height), 50, 74);
+      const targetFov = baseFov + (boost ? 9.5 : 0);
+      smoothFov += (targetFov - smoothFov) * Math.min(1, dt * 7);
+      camera.aspect = ratio;
+      camera.fov = smoothFov;
+      camera.clearViewOffset();
+      camera.updateProjectionMatrix();
+
+      smoothChaseLag += (pilot.bank * 0.85 - smoothChaseLag) * Math.min(1, dt * 6);
+      const distBack = (ratio < 0.8 ? 7.6 : 6.4) + (boost ? 0.95 : 0);
+      const liftUp = ratio < 0.8 ? 2.75 : 2.38;
+
+      camera.position.set(
+        pilot.x - forwardX * distBack - rightX * smoothChaseLag,
+        pilot.y + liftUp - Math.sin(pilot.pitch) * 1.4,
+        pilot.z - forwardZ * distBack - rightZ * smoothChaseLag,
+      );
+      lookTarget.set(
+        pilot.x + forwardX * 16 + rightX * (aimX * 1.9),
+        pilot.y + 0.35 + Math.sin(pilot.pitch) * 14 - aimY * 1.4,
+        pilot.z + forwardZ * 16 + rightZ * (aimX * 1.9),
+      );
+      camera.lookAt(lookTarget);
+      camera.rotateZ(-pilot.bank * 0.06);
     }
+
     camera.updateMatrixWorld();
-    if (!overview) {
-      // Shift the projection just enough to keep both engines above the
-      // docking prompt. Picking, reticles and labels use this same camera.
+    if (!overview && !cockpitMode) {
+      // Keep the fighter silhouette cleanly above the docking action bar on short screens
       view.copy(ship.root.position).applyMatrix4(camera.matrixWorldInverse);
-      const focal = height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
-      const bottom = height / 2 + (1.72 - view.y) * focal / -view.z;
-      const offset = THREE.MathUtils.clamp(bottom + hud.actionInset - height, 0, height * .35);
-      camera.setViewOffset(width, height, 0, offset, width, height);
+      if (view.z < -0.5) {
+        const focal = height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+        const bottom = height / 2 + (1.15 - view.y) * focal / -view.z;
+        const offset = clamp(bottom + hud.actionInset - height, 0, height * 0.34);
+        if (offset > 0.5) camera.setViewOffset(width, height, 0, offset, width, height);
+      }
     }
-    background.position(x, z, ratio, renderer.getPixelRatio());
+
+    velocityVec.set(pilot.vx, pilot.vy ?? 0, pilot.vz);
+    background.position(camera.position, velocityVec, boost, timeUniform.value, overview);
+
     const scale = camera.projectionMatrix.elements[5] * height / 2;
     let count = 0, globe;
     const visible = overview ? atlas.planets : nodes;
     for (const node of visible) {
       view.set(node.x, node.y, node.z).applyMatrix4(camera.matrixWorldInverse);
       const depth = overview ? 1 : -view.z;
+      if (!overview && depth <= 0.35) continue;
       view.applyMatrix4(camera.projectionMatrix);
-      if (Math.abs(view.z) > 1 || Math.abs(view.x) > 1.1 || Math.abs(view.y) > 1.1) continue;
+      if (Math.abs(view.z) > 1 || Math.abs(view.x) > 1.08 || Math.abs(view.y) > 1.08) continue;
       const screenX = (view.x + 1) * width / 2, screenY = (1 - view.y) * height / 2;
-      // The planet leads the sector. Its far-side stations can otherwise
-      // leave a label and a tap target on an empty patch of ocean.
-      if (globe && depth > globe.depth && Math.hypot(screenX - globe.x, screenY - globe.y) < globe.r) continue;
+      if (globe && depth > globe.depth && Math.hypot(screenX - globe.x, screenY - globe.y) < globe.r * 0.92) continue;
       const point = points[count++] ??= {};
       point.node = node;
       point.x = screenX;
@@ -245,74 +422,131 @@ export function start(canvas, host, { theme }) {
       if (!overview && node.kind === "planet") globe = point;
     }
     points.length = count;
-    view.copy(ship.root.position).applyMatrix4(camera.matrixWorldInverse);
-    silhouette.r = 1.72 * scale / (overview ? 1 : -view.z);
-    view.applyMatrix4(camera.projectionMatrix);
-    silhouette.x = (view.x + 1) * width / 2;
-    silhouette.y = (1 - view.y) * height / 2;
+
+    if (!overview && !cockpitMode) {
+      view.copy(ship.root.position).applyMatrix4(camera.matrixWorldInverse);
+      const dShip = Math.max(0.5, -view.z);
+      silhouette.r = 1.15 * scale / dShip;
+      view.applyMatrix4(camera.projectionMatrix);
+      silhouette.x = (view.x + 1) * width / 2;
+      silhouette.y = (1 - view.y) * height / 2;
+    } else {
+      silhouette.r = 0;
+      silhouette.x = -999;
+      silhouette.y = -999;
+    }
   }
+
   function draw(now) {
     frame = 0;
     if (!width || !height || blocked()) return;
     try {
       const command = input.sample();
-      const dt = last ? Math.min(.085, (now - last) / 1000) : 1 / 60;
+      command.aimX = aimX;
+      const dt = last ? Math.min(0.085, (now - last) / 1000) : 1 / 60;
+      timeUniform.value = now * 0.001;
+
       const moving = !overview && advance(pilot, command, dt, nodes, bounds);
+      // Ease aim reticle smoothly back toward neutral boresight
+      if (Math.abs(aimX) > 0.005 || Math.abs(aimY) > 0.005) {
+        const decay = Math.exp(-3.4 * dt);
+        aimX *= decay;
+        aimY *= decay;
+      } else {
+        aimX = aimY = 0;
+      }
+
       if (moving) {
         const next = nearestPlanet(atlas.planets, pilot);
         selected = null;
         if (next !== planet) loadSystem(next);
         nearby = dockable(pilot, nodes);
       }
+
       const speed = Math.hypot(pilot.vx, pilot.vz);
-      ship.root.position.set(pilot.x, 2.8, pilot.z);
+      const boosting = command.run && !command.jump && speed > 1.5;
+      const rollAngle = pilot.roll > 0 ? (1 - pilot.roll) * Math.PI * 2 * (pilot.rollDir || 1) : 0;
+
+      ship.root.visible = !cockpitMode || overview;
+      ship.root.position.set(pilot.x, overview ? 2.8 : pilot.y, pilot.z);
       ship.root.rotation.y = pilot.heading;
-      ship.root.scale.setScalar(overview ? 1.65 : .91);
-      ship.animate({ time: now / 1000, throttle: speed / 12, turn: pilot.bank, boost: command.run && !command.jump });
+      ship.root.scale.setScalar(overview ? 1.65 : 0.92);
+      ship.animate({
+        time: now / 1000,
+        throttle: speed / 12,
+        turn: pilot.bank,
+        pitch: pilot.pitch,
+        boost: boosting,
+        rollAngle,
+      });
+
       const native = light ? 1 : Math.min(1.5, devicePixelRatio);
       const density = budget(width, height, native, light, moving, last && now - last);
-      if (renderer.getPixelRatio() !== density) renderer.setPixelRatio(density);
+      if (renderer.getPixelRatio() !== density) {
+        renderer.setPixelRatio(density);
+        composer?.setPixelRatio?.(density);
+      }
+
       system.visible = !overview;
-      positionCamera();
+      if (lanes) lanes.visible = overview;
+      positionCamera(boosting, dt);
+
+      cockpit.root.visible = cockpitMode && !overview;
+      if (cockpit.root.visible) {
+        cockpit.update({
+          camera, pilot, planet, nearby, nodes, speed, boost: boosting, rollAngle, aimX, aimY, now,
+        });
+      }
+
       const animate = signals.update(nodes, now, !overview && ambient === "vivo" && !host.relogioManual);
-      renderer.render(scene, camera);
+      if (composer && !overview) {
+        renderPass.camera = camera;
+        composer.render();
+      } else {
+        renderer.render(scene, camera);
+      }
       draws++;
+
       if (!overview) {
-        // Reserve scarce portrait label space for docking and pending work.
         const priority = (n) => n.id === nearby?.id ? 4 : n.kind === "request" ? 3 :
           n.kind === "provider" && n.status === "active" ? 2 : n.kind === "planet" ? 1 : 0;
         points.sort((a, b) => priority(b.node) - priority(a.node));
       }
-      hud.draw(points, overview ? null : nearby, speed, width, height, overview, silhouette);
+      hud.draw(points, overview ? null : nearby, speed, width, height, overview, silhouette, aimX, aimY);
+
       if (!overview && (lastStop !== nearby?.id || lastSystem !== planet?.id)) {
         lastStop = nearby?.id;
         lastSystem = planet?.id;
         host.onApproach?.(nearby);
         announce();
       }
-      last = moving ? now : 0;
+      const keepAnimating = moving || Math.abs(aimX) > 0.01 || Math.abs(aimY) > 0.01;
+      last = keepAnimating ? now : 0;
       clearTimeout(timer);
-      if (moving) wake();
+      if (keepAnimating) wake();
       else if (animate) timer = setTimeout(wake, light || profile.software ? 250 : 1000 / 12);
     } catch (error) { host.aoErro(error); }
   }
+
   function pick(event) {
     const rect = canvas.getBoundingClientRect();
     const x = event.clientX - rect.left, y = event.clientY - rect.top;
-    return points.filter((p) => Math.hypot(p.x - x, p.y - y) < Math.max(20, p.r))
+    return points.filter((p) => Math.hypot(p.x - x, p.y - y) < Math.max(20, Math.min(p.r, 120)))
       .sort((a, b) => a.r - b.r)[0];
   }
   canvas.addEventListener("pointermove", (event) => {
-    if (event.pointerType === "mouse") canvas.toggleAttribute("data-sobre-sinal", !!pick(event));
+    if (event.pointerType === "mouse" && !input.locked) canvas.toggleAttribute("data-sobre-sinal", !!pick(event));
   }, { signal });
   canvas.addEventListener("click", (event) => {
-    if (blocked()) return;
+    if (blocked() || input.locked) return;
     const hit = pick(event);
     if (hit) go(hit.node.id);
   }, { signal });
 
   return {
-    mostrar: update, focar: (id) => jump(roomKey(id)), find: () => hud.chart(),
+    mostrar: update,
+    focar: (id) => jump(roomKey(id)),
+    find: () => hud.chart(),
     abrirTela(id) { if (!jump(roomKey(id))) return false; host.aoAbrirTela(id); return true; },
     verProvedor: (id, model) => jump(providerKey(id), model),
     destination() {
@@ -334,24 +568,33 @@ export function start(canvas, host, { theme }) {
       if (nivel === "campus") { if (!overview) change(); return true; }
       return jump(stop ?? (project ? moonKey(project) : planetKey(id)));
     },
-    cobrir: cover, definirLeve(value) { light = value; resize(); },
-    definirMovimento(value) { ambient = value; wake(); }, leve: () => light,
+    cobrir: cover,
+    definirLeve(value) { light = value; resize(); },
+    definirMovimento(value) { ambient = value; wake(); },
+    leve: () => light,
     medidas: () => ({
       mode: "flight", theme, ambient, pilot: { ...pilot }, planetCount: atlas?.planets.length ?? 0,
       ship: { ...silhouette },
-      overview, nearby: nearby?.id, coberta: covered, suspended, draws, calls: renderer.info.render.calls,
+      overview, cockpit: cockpitMode, pointerLocked: input.locked,
+      nearby: nearby?.id, coberta: covered, suspended, draws, calls: renderer.info.render.calls,
       pulses: signals.mesh.count, route: nodes.map((n) => n.id),
     }),
     fechar() {
       disposed = true;
+      input.releaseLock();
       pause();
       abort.abort();
       observer.disconnect();
       unwatch();
-      canvas.removeAttribute("data-sobre-sinal");
       hud.dispose();
+      composer?.dispose?.();
       background.dispose();
-      disposeTree(scene);
+      cockpit.dispose();
+      disposeTree(ship.root);
+      disposeTree(system);
+      disposeTree(worlds);
+      disposeTree(lanes);
+      disposeTree(signals.mesh);
       renderer.dispose();
     },
   };

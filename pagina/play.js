@@ -6,11 +6,16 @@ import { controls } from "./play-controls.js";
 import { createHUD } from "./play-hud.js";
 import { createPlayer, stepPlayer, cameraDistance } from "./play-physics.js";
 import { routeFor, keepPositions } from "./play-route.js";
+import { applyStudioLighting } from "./play-world-art.js";
 
 function release(root) {
   root?.traverse((part) => {
     part.geometry?.dispose();
-    part.material?.dispose();
+    const mats = Array.isArray(part.material) ? part.material : [part.material];
+    for (const mat of mats) {
+      mat?.map?.dispose?.();
+      mat?.dispose?.();
+    }
   });
   root?.removeFromParent();
 }
@@ -29,11 +34,18 @@ export function createGame(canvas, host, { theme, mode, build }) {
   const profile = perfilDeDesenho({ renderizador: nomeDoRenderizador(), antialias: host.antialias });
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !light && profile.antialias, alpha: false });
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(orbital ? 0x101735 : 0xb6e0ef);
-  scene.fog = new THREE.Fog(scene.background, orbital ? 28 : 11, orbital ? 92 : 49);
-  const sun = new THREE.DirectionalLight(orbital ? 0xffede2 : 0xfff0d8, 2.1);
-  sun.position.set(6, 10, 4);
-  scene.add(new THREE.HemisphereLight(0xffffff, orbital ? 0x8e91de : 0xf2d8c7, 2.07), sun);
+  scene.background = new THREE.Color(orbital ? 0x0b1228 : 0xb8dff2);
+  scene.fog = new THREE.FogExp2(orbital ? 0x0d1530 : 0xcce3ef, orbital ? 0.0085 : 0.0095);
+
+  let studioEnv = applyStudioLighting(renderer, scene, theme, { light });
+
+  // Architectural three-point lighting: sunlit key + sky/ground hemisphere + warm interior bounce
+  const sun = new THREE.DirectionalLight(orbital ? 0xddeeff : 0xfff2dc, orbital ? 2.15 : 2.35);
+  sun.position.set(12, 18, 10);
+  const fill = new THREE.DirectionalLight(orbital ? 0x62c4f5 : 0xffe2be, orbital ? 0.72 : 0.65);
+  fill.position.set(-10, 8, -9);
+  scene.add(new THREE.HemisphereLight(orbital ? 0xa9c8ff : 0xf2f8ff, orbital ? 0x1d2948 : 0xb8a38c, orbital ? 1.05 : 1.15), sun, fill);
+
   const avatar = createAvatar({ theme });
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.08), new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
@@ -42,21 +54,32 @@ export function createGame(canvas, host, { theme, mode, build }) {
     fragmentShader: `varying vec2 contact;
       void main(){
         float r=dot(contact,contact);
-        gl_FragColor=vec4(.08,.08,.16,.4*exp(-4.*r)*(1.-smoothstep(.7,1.,r)));
+        gl_FragColor=vec4(.06,.08,.16,.44*exp(-4.*r)*(1.-smoothstep(.7,1.,r)));
       }`,
   }));
   shadow.rotation.x = -Math.PI / 2;
   const steam = createSteam(9);
   scene.add(avatar.root, shadow, steam.mesh);
+
   let timer, nativeRatio, runningVents = [];
-  const perspective = new THREE.PerspectiveCamera(52, 1, .06, 125);
-  const flat = new THREE.OrthographicCamera(-8, 8, 5, -5, .05, 125);
+  const perspective = new THREE.PerspectiveCamera(56, 1, .06, 180);
+  const flat = new THREE.OrthographicCamera(-8, 8, 5, -5, .05, 180);
   let width = 0, height = 0, frame = 0, lastTime = 0, elapsed = 0, draws = 0;
   let layout, route = [], directory, floor, geometryKey, routeKey, model, player, nearby, checkpoint = 0;
-  let pitch = 0, respawns = 0, currentEnvironment, lastStop;
+  let pitch = 0, respawns = 0, currentEnvironment, lastStop, smoothCamY = 1.4;
   const abort = new AbortController(), { signal } = abort;
   const hud = createHUD(canvas, { platform, wake });
-  const input = controls(canvas, hud, { platform, wake, look, interact, change, home, blocked, signal });
+  const input = controls(canvas, hud, {
+    platform,
+    pointerLock: !platform,
+    wake,
+    look,
+    interact,
+    change,
+    home,
+    blocked,
+    signal,
+  });
   hud.setView(first, side);
 
   let offscreen = false;
@@ -76,8 +99,10 @@ export function createGame(canvas, host, { theme, mode, build }) {
   }
   function cover(value) {
     covered = value;
-    if (value) pause();
-    else wake();
+    if (value) {
+      input.releaseLock();
+      pause();
+    } else wake();
   }
   function resize() {
     width = canvas.clientWidth;
@@ -86,9 +111,9 @@ export function createGame(canvas, host, { theme, mode, build }) {
     nativeRatio = light ? 1 : Math.min(1.5, devicePixelRatio);
     renderer.setDrawingBufferSize(width, height, nativeRatio);
     perspective.aspect = width / height;
-    perspective.fov = platform ? clamp(43 / perspective.aspect, 43, 59) : width < height ? 70 : 55;
+    perspective.fov = platform ? clamp(44 / perspective.aspect, 44, 60) : width < height ? 72 : 58;
     perspective.updateProjectionMatrix();
-    const half = clamp(8.5 / perspective.aspect, 3.85, 9.2);
+    const half = clamp(9.8 / perspective.aspect, 4.9, 10.6);
     flat.top = half;
     flat.bottom = -half;
     flat.right = half * perspective.aspect;
@@ -109,11 +134,14 @@ export function createGame(canvas, host, { theme, mode, build }) {
   canvas.addEventListener("webglcontextlost", (e) => {
     e.preventDefault();
     suspended = true;
+    input.releaseLock();
     pause();
     host.aoSuspender(true);
   }, { signal });
   canvas.addEventListener("webglcontextrestored", () => {
     suspended = false;
+    studioEnv?.dispose();
+    studioEnv = applyStudioLighting(renderer, scene, theme, { light });
     host.aoSuspender(false);
     resize();
   }, { signal });
@@ -122,8 +150,9 @@ export function createGame(canvas, host, { theme, mode, build }) {
     checkpoint = index;
     player = createPlayer(spawn ? layout.spawn : layout.anchors[index]);
     player.grounded = true;
-    if (spawn && first) player.yaw = .55;
+    if (spawn && first) player.yaw = 0;
     pitch = 0;
+    smoothCamY = player.y * 0.72 + 1.45;
     avatar.root.rotation.y = platform ? Math.PI / 2 : Math.PI - player.yaw;
     input.reset();
     lastTime = 0;
@@ -135,6 +164,7 @@ export function createGame(canvas, host, { theme, mode, build }) {
   function find() {
     const kiosk = route[0];
     if (!kiosk) return;
+    input.releaseLock();
     host.travel.open({ owner: "character", title: "Fast travel", go,
       from: `${kiosk.label} · ${kiosk.caption}`, prompt: "Choose a stop, then interact when you arrive.",
       places: directory.destinations ?? directory.places });
@@ -161,9 +191,20 @@ export function createGame(canvas, host, { theme, mode, build }) {
     if (host.travel.active === "character") {
       host.travel.update(directory.destinations ?? directory.places, { from: `${route[0].label} · ${route[0].caption}` });
     }
-    // Only the station type changes geometry, so a streaming update, a
-    // changed name or a pending request does not rebuild the whole world.
-    const shape = JSON.stringify([side, route.map((p) => p.kind === "request" ? "room" : p.kind)]);
+    const campus = directory.campus ? {
+      ...directory.campus,
+      currentEnvironment,
+      currentFloor: floor,
+      currentFloorLabel: directory.floors.get(floor)?.label ?? directory.environments?.get(currentEnvironment) ?? null,
+    } : null;
+    // Rebuild 3D signage & buildings when structure, active environment/floor or visible sign labels change.
+    const shape = JSON.stringify([
+      side,
+      currentEnvironment,
+      floor,
+      route.map((p) => [p.kind === "request" ? "room" : p.kind, p.label, p.status, p.signal ?? ""]),
+      (campus?.environments ?? []).map((e) => [e.id, e.label, e.offline, e.alarm, e.floorCount, e.threadCount]),
+    ]);
     const labels = JSON.stringify(route.map((p) => [p.id, p.label, p.status]));
     if (labels !== routeKey) {
       hud.setRoute(route);
@@ -171,7 +212,7 @@ export function createGame(canvas, host, { theme, mode, build }) {
     }
     const rebuild = shape !== geometryKey;
     if (rebuild) {
-      const nextLayout = build({ theme, dimension: side ? "2d" : "3d", destinations: route });
+      const nextLayout = build({ theme, dimension: side ? "2d" : "3d", destinations: route, campus });
       nextLayout.obstacles = nextLayout.solids.concat(nextLayout.cameraWalls ?? []);
       release(layout?.root);
       layout = nextLayout;
@@ -206,7 +247,7 @@ export function createGame(canvas, host, { theme, mode, build }) {
       url.searchParams.set("dimension", side ? "2d" : "3d");
     } else {
       first = !first;
-      if (nearby?.kind === "travel") player.yaw = first ? .55 : 0;
+      if (nearby?.kind === "travel") player.yaw = 0;
       pitch = 0;
       url.searchParams.set("camera", first ? "first" : "third");
     }
@@ -216,26 +257,41 @@ export function createGame(canvas, host, { theme, mode, build }) {
   }
   function interact() {
     if (!nearby || blocked() || !hud.shows(nearby)) return;
-    if (nearby.kind === "travel") find();
-    else (directory.destinations ?? directory.places).get(nearby.id)?.activate?.(model?.id === nearby.id ? model.value : null);
+    if (nearby.kind === "travel") return find();
+    if (nearby.isPortal) {
+      input.releaseLock();
+      if (nearby.id === "transit") return find();
+      return go(nearby.id);
+    }
+    input.releaseLock();
+    (directory.destinations ?? directory.places).get(nearby.id)?.activate?.(model?.id === nearby.id ? model.value : null);
   }
   function look(dx, dy) {
     if (platform || !player) return;
     player.yaw += dx;
-    pitch = clamp(pitch + dy, -.7, first ? .72 : .26);
+    pitch = clamp(pitch + dy, -.75, first ? .75 : .36);
     wake();
   }
   function nearest() {
     nearby = null;
     if (!player.grounded) return;
-    let best = platform ? 1.72 : 2.12;
+    let best = platform ? 1.75 : 2.15;
     layout.anchors.forEach((a, i) => {
       const d = distance(a, player);
-      if (Math.abs(a.y - player.y) > .11 || d > best) return;
+      if (Math.abs(a.y - player.y) > .25 || d > best) return;
       best = d;
       nearby = route[i];
       checkpoint = i;
     });
+    if (!nearby && layout.portals?.length) {
+      let bestPortal = 2.25;
+      for (const portal of layout.portals) {
+        const d = distance(portal, player);
+        if (Math.abs(portal.y - player.y) > .45 || d > bestPortal) continue;
+        bestPortal = d;
+        nearby = { ...portal, isPortal: true };
+      }
+    }
   }
   function move(dt) {
     const inputFrame = input.sample();
@@ -264,33 +320,34 @@ export function createGame(canvas, host, { theme, mode, build }) {
     avatar.animate({ time: elapsed, speed, verticalVelocity: player.vy, grounded: player.grounded });
     shadow.visible = player.grounded;
     shadow.position.set(player.x, player.y + .04, player.z);
-    return speed > 0 || !player.grounded || x || z || inputFrame.turn;
+    return speed > 0 || !player.grounded || Math.abs(player.vy) > .01 || x || z || inputFrame.turn;
   }
   function cameraForPlayer() {
     const camera = side ? flat : perspective;
     const { x, y, z, yaw } = player;
     avatar.root.visible = !first;
     if (platform) {
-      const center = x + clamp(width / height * 1.6, Math.min(2.25, 3.6 * width / height), 3.1);
-      const level = layout.anchors[checkpoint].y * .55 + 1.25;
-      const pullback = clamp(height / width, 1, 1.18);
-      camera.position.set(center, level + (side ? 1.9 : 7.2 * pullback), z + (side ? 13 : 9.5 * pullback));
-      camera.lookAt(center, level, z);
+      const center = x + clamp(width / height * 1.85, Math.min(2.4, 3.8 * width / height), 3.6);
+      const targetY = y * 0.78 + 1.95;
+      smoothCamY += (targetY - smoothCamY) * 0.16;
+      const pullback = clamp(height / width, 1, 1.24);
+      camera.position.set(center, smoothCamY + (side ? 1.5 : 5.2 * pullback), z + (side ? 15.2 : 12.2 * pullback));
+      camera.lookAt(center, smoothCamY + 0.45, z - (side ? 0 : 0.8));
     } else if (first) {
-      camera.position.set(x, y + 1.54, z);
-      camera.rotation.set(pitch - .06, -yaw, 0, "YXZ");
+      const speed = Math.hypot(player.vx, player.vz);
+      const bob = player.grounded && speed > 0.3 ? Math.sin(elapsed * 10.5) * 0.032 : 0;
+      camera.position.set(x, y + 1.62 + bob, z);
+      camera.rotation.set(pitch - .02, -yaw, 0, "YXZ");
     } else {
-      point.set(x, y + 1.16, z);
-      // A second row of desks often sits right behind an arrival. Lift
-      // the camera over it before reducing distance or hiding the avatar.
+      point.set(x, y + 1.26, z);
       function boom(angle) {
         direction.set(-Math.sin(yaw) * Math.cos(angle), Math.sin(angle), Math.cos(yaw) * Math.cos(angle));
-        return cameraDistance(point, direction, 5.4, layout.obstacles);
+        return cameraDistance(point, direction, 5.2, layout.obstacles);
       }
-      const angle = .36 - pitch;
+      const angle = .30 - pitch;
       let d = boom(angle);
-      if (d < 4 && angle < .76) d = boom(.76);
-      avatar.root.visible = d > 2.25;
+      if (d < 3.6 && angle < .72) d = boom(.72);
+      avatar.root.visible = d > 2.1;
       camera.position.copy(point).addScaledVector(direction, d);
       camera.lookAt(point);
     }
@@ -318,8 +375,6 @@ export function createGame(canvas, host, { theme, mode, build }) {
       draws++;
       const points = [];
       layout.anchors.forEach((a, i) => {
-        // A second sign projected onto a close console looks like a label for
-        // that console. Keep long-range signs outside the foreground object.
         if (first && nearby && i !== checkpoint && distance(a, player) > 4) return;
         point.set(a.labelX, a.labelY, a.labelZ).project(camera);
         if (point.z < -1 || point.z > 1 || Math.abs(point.x) > 1) return;
@@ -343,18 +398,21 @@ export function createGame(canvas, host, { theme, mode, build }) {
     light: () => light,
     setLight(value) { light = value; steam.setVents(runningVents, light); resize(); },
     metrics: () => ({
-      mode, theme, first, side, player: { ...player }, checkpoint, respawns, draws, ambient,
+      mode, theme, first, side, pointerLocked: input.locked,
+      player: { ...player }, checkpoint, respawns, draws, ambient,
       steam: steam.stats(covered || suspended || document.hidden),
       coberta: covered, suspended, calls: renderer.info.render.calls, nearby: nearby?.id,
       route: route.map((p) => p.id),
     }),
     dispose() {
       disposed = true;
+      input.releaseLock();
       pause();
       abort.abort();
       observer.disconnect();
       unwatch();
       hud.dispose();
+      studioEnv?.dispose();
       release(avatar.root);
       release(shadow);
       release(steam.mesh);
