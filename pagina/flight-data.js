@@ -1,4 +1,4 @@
-import { workspaceDirectory, roomKey } from "./play-directory.js";
+import { workspaceDirectory, roomKey, archiveKey, environmentStatus } from "./play-directory.js";
 
 export const planetKey = (id) => `planet/${id}`;
 export const moonKey = (id) => `moon/${id}`;
@@ -15,7 +15,7 @@ export function buildAtlas(world, host) {
     const i = planets.length;
     const planet = add({
       id: planetKey(env.id), kind: "planet", environment: env.id, label: env.nome,
-      caption: env.alcancavel === false ? "Offline" : env.conversasLidas === false ? "Threads unavailable" : "Environment",
+      caption: environmentStatus(env),
       offline: env.alcancavel === false, action: "Browse system",
       x: i % columns * separation, z: Math.floor(i / columns) * separation,
       y: -1.6, radius: 4.35, index: i, moons: [], providers: [],
@@ -34,7 +34,7 @@ export function buildAtlas(world, host) {
     planet.moons.push(moon);
     if (host.openArchive && p.arquivo) {
       moon.belt = add({
-        id: `archive/${p.id}`, kind: "archive", floor: p.id, environment: p.ambiente,
+        id: archiveKey(p.id), kind: "archive", floor: p.id, environment: p.ambiente,
         label: `${p.nome} archive`, path: planet.label, caption: `${p.arquivo} archived`,
         action: "Browse archive", activate: () => host.openArchive(p.id),
       });
@@ -97,7 +97,8 @@ export function chartEntries(atlas, scope) {
     if (scope && (scope.id === item.id || ["archive", "usage"].includes(item.id))) continue;
     const kind = item.id === "archive" ? null : types[item.kind];
     const crew = item.crew ? `${item.crew} subagent${item.crew === 1 ? "" : "s"}` : null;
-    entries.set(item.id, { ...item, caption: [kind, item.caption, crew].filter(Boolean).join(" · ") });
+    entries.set(item.id, { ...item, caption: [kind, item.caption, crew].filter(Boolean).join(" · "),
+      detail: item.detail && [kind, item.detail].filter(Boolean).join(" · ") });
   }
   return entries;
 }

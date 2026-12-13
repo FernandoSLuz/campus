@@ -56,6 +56,8 @@
     "pagina/play.css",
     "pagina/play-avatar.js",
     "pagina/play-directory.js",
+    "pagina/travel.js",
+    "pagina/waypoint.js",
     "pagina/play-explore.js",
     "pagina/play-physics.js",
     "pagina/play-platform.js",
