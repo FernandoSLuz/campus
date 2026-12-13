@@ -4,6 +4,8 @@ import { noAndar } from "../nucleo/mundo.js";
 import { compararUso, nomeDoCentro, otherReports, outputSummary } from "../nucleo/uso.js";
 import { T, percentual } from "../nucleo/textos.js";
 import { janelaComPeriodo } from "../nucleo/texto.js";
+import { isSessionView } from "./source.js";
+import { sessionCount } from "../nucleo/tools.js";
 
 export const roomKey = (id) => `room/${id}`;
 export const providerKey = (id) => `provider/${id}`;
@@ -19,12 +21,15 @@ export const environmentStatus = (env) => env.alcancavel === false ? "Offline" :
 // instance, even if another machine supplies an explicitly attributed limit.
 function providerReading(report, measured, disconnected) {
   const output = outputSummary(report.tarefas);
-  const running = report.trabalhando == null ? T.uso.semLeitura : T.uso.atividade(report.trabalhando);
+  const running = report.trabalhando != null ? T.uso.atividade(report.trabalhando)
+    : report.mapped ? `${sessionCount(report.mapped)} on map` : T.uso.semLeitura;
   const activity = [running, T.uso.speed(output)].filter(Boolean).join(" · ");
   if (disconnected) return { output, caption: activity, signal: running };
   const other = !report.atual && otherReports(report.p, measured)[0];
   const source = other || report;
-  if (!source.atual) return { output, caption: activity, signal: activity };
+  // Live throughput belongs to the HUD and vents. Baking it into the sign
+  // would rebuild the entire room on each change in token rate.
+  if (!source.atual) return { output, caption: activity, signal: running };
   const from = other && T.uso.reportedBy(other.maquina.nome);
   const multiple = source.janelas.some((j) => j.indiceConta > 0);
   const balance = (j) => ({
@@ -37,10 +42,21 @@ function providerReading(report, measured, disconnected) {
   const caption = [detail, ...balances.map((b) => `${b.window} · ${b.left}`)].join(" · ");
   // Put the source first so truncation cannot present a remote reading as local.
   const signal = from ? [from, main.left].join(" · ") : [main.left, main.window].join(" · ");
-  return { output, caption, detail, balances, signal };
+  return { output, caption, detail, balances, signal, mainBalance: { ...main, from: from || null } };
+}
+
+export function archiveCopy(world, project) {
+  const local = isSessionView(world);
+  const noun = local ? "history" : "archive";
+  return {
+    label: project ? `${project.nome} ${noun}` : local ? "Session history" : "Archived chats",
+    caption: project ? `${project.arquivo} ${local ? "earlier sessions" : "archived"}` : local ? "History" : "Archive",
+    action: `Browse ${noun}`,
+  };
 }
 
 export function workspaceDirectory(world, host) {
+  const sessions = isSessionView(world);
   const places = new Map();
   const environments = new Map(world.ambientes.map((a) => [a.id, a.nome]));
   const floors = new Map(world.projetos.map((p) => [p.id, { id: p.id, environment: p.ambiente, label: p.nome }]));
@@ -55,16 +71,17 @@ export function workspaceDirectory(world, host) {
       const request = Boolean(room.pedido && host.openRequest);
       add({
         id: roomKey(room.id), room: room.id, floor: floor.id, environment: floor.environment, kind: request ? "request" : "room",
-        label: room.nome, caption: T.estado[room.estado] ?? "Thread",
+        label: room.nome, caption: sessions && room.estado === "parado" ? "Saved" : T.estado[room.estado] ?? "Thread",
         path: path(environments.get(floor.environment), floor.label),
         status: request ? "waiting" : states[room.estado] ?? "idle",
         arrive: host.aoEscolher && (() => host.aoEscolher(room.id)),
-        action: request ? "Open request" : "View screen",
+        action: request ? "Open request" : sessions ? "Session details" : "View screen",
+        ...(sessions ? { typeLabel: "Session" } : {}),
         activate: () => request ? host.openRequest(room.id) : host.aoAbrirTela(room.id),
       });
     }
   }
-  if (host.aoVerUso) {
+  if (host.aoVerUso && (!sessions || world.provedores.length || world.salas.some((s) => s.estado === "trabalhando"))) {
     const { linhas, medidas } = compararUso(world);
     const reports = new Map(linhas.map((line) => [line.p.id, line]));
     for (const provider of world.provedores) {
@@ -76,15 +93,16 @@ export function workspaceDirectory(world, host) {
         status: report.trabalhando ? "active" : "idle",
         ...providerReading(report, medidas, world.disconnected),
         arrive: host.visitProvider && (() => host.visitProvider(provider.id)),
-        action: "View usage", activate: (model) => host.aoVerUso(provider.id, model),
+        action: sessions ? "See sessions" : "View usage", activate: (model) => host.aoVerUso(provider.id, model),
       });
     }
     add({ id: "usage", kind: "usage", status: "idle", label: "Data centers", path: "All environments",
-      caption: "Usage and activity", action: "Compare usage", activate: () => host.aoVerUso() });
+      caption: sessions ? "Session providers" : "Usage and activity",
+      action: sessions ? "See providers" : "Compare usage", activate: () => host.aoVerUso() });
   }
   if (host.openArchive) {
-    add({ id: "archive", kind: "archive", status: "idle", label: "Archived chats", path: "All environments",
-      caption: "Archive", action: "Browse archive", activate: () => host.openArchive() });
+    add({ id: "archive", kind: "archive", status: "idle", path: "All environments",
+      ...archiveCopy(world), activate: () => host.openArchive() });
   }
   // Buildings and floors open at transit. Do not let long lists of projects
   // displace desks, racks or the two shared services from a physical route.
@@ -99,12 +117,18 @@ export function workspaceDirectory(world, host) {
       if (!environments.has(p.ambiente) || p.id === `servidores:${p.ambiente}`) continue;
       const id = projectKey(p.id);
       const location = { floor: p.id, environment: p.ambiente, path: environments.get(p.ambiente) };
+      if (p.history && !p.salas && host.openArchive) {
+        const open = () => host.openArchive(p.id);
+        const key = archiveKey(p.id);
+        destinations.set(key, { ...location, id: key, kind: "archive", status: "idle",
+          ...archiveCopy(world, p), arrive: open, activate: open });
+        continue;
+      }
       destinations.set(id, { ...location, id, kind: "project", label: p.nome,
         caption: p.salas === 0 ? "No active threads" : "Project", arrive: () => host.visitLocation(p.ambiente, p.id) });
       if (host.openArchive && p.arquivo > 0) {
         const key = archiveKey(p.id);
-        destinations.set(key, { ...location, id: key, kind: "archive", label: `${p.nome} archive`,
-          status: "idle", caption: `${p.arquivo} archived`, action: "Browse archive",
+        destinations.set(key, { ...location, id: key, kind: "archive", status: "idle", ...archiveCopy(world, p),
           arrive: () => host.visitLocation(p.ambiente, p.id, key), activate: () => host.openArchive(p.id) });
       }
     }
@@ -113,7 +137,7 @@ export function workspaceDirectory(world, host) {
   const campus = {
     environments: world.ambientes.map((env) => {
       const envFloors = world.projetos
-        .filter((p) => p.ambiente === env.id && p.id !== `servidores:${env.id}`)
+        .filter((p) => p.ambiente === env.id && p.id !== `servidores:${env.id}` && !(p.history && !p.salas))
         .map((p) => ({
           id: p.id,
           key: projectKey(p.id),
@@ -128,7 +152,7 @@ export function workspaceDirectory(world, host) {
           label: pl.label,
           status: pl.status,
           signal: pl.signal ?? "",
-          fraction: pl.balances?.[0]?.fraction ?? null,
+          fraction: pl.mainBalance?.fraction ?? null,
         }));
       return {
         id: env.id,

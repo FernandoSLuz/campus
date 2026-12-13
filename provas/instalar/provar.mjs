@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Test the local tarball in rootless Podman. Only the package is mounted.
-// Run the small demo, change a new pack's color, then check that the same
-// scenario fails if a required file is removed from a disposable copy.
+// Test the demo, a custom pack and a standalone reader. Remove a required
+// file from a disposable copy to check that a broken package fails.
 // Usage: npm run prova:instalar
 
+import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
@@ -158,6 +159,7 @@ console.log(`Checking the packaged demo with ${IMAGEM}`);
 
 const { arquivo: tgz, info: packInfo } = empacotar(RAIZ, trabalho);
 console.log(`empacotado: ${packInfo.filename} (${packInfo.entryCount} arquivos, ${packInfo.size} bytes)`);
+assert.ok(packInfo.files.some((entry) => entry.path === "docs/tools.md"), "Missing tool setup guide");
 
 const porta = await portaLivre();
 const nomeConteiner = `campus-instalar-${process.pid}`;
@@ -192,6 +194,30 @@ try {
   resultado.custom = custom;
   console.log(`passo 2 (new-pack + sed ${COR_ANTES}->${COR_DEPOIS} + --pack): ${custom.erros.length ? "REPROVADO" : "ok"} (${custom.chamadas} chamadas, ${custom.triangulos} triângulos, ${custom.bytes} bytes, cantos=${JSON.stringify(custom.cantos[0])})`);
   if (custom.erros.length) throw new Error(`passo 2 falhou: ${custom.erros.join("; ")}\nlogs:\n${passo2.logs()}`);
+
+  // Read a fictional workspace without a T3 token or the source tree.
+  c.exec("kill -TERM -$(cat /tmp/campus.pid) 2>/dev/null || true; sleep 0.6");
+  const sessionId = "70000000-0000-4000-8000-000000000042";
+  c.exec(`mkdir -p /tmp/sample/projects/bridge && cat > /tmp/sample/projects/bridge/${sessionId}.jsonl <<'JSON'
+{"sessionId":"${sessionId}","type":"user","cwd":"/hidden/lab/Bridge","message":{"content":"private-message"}}
+{"sessionId":"${sessionId}","type":"assistant","timestamp":"2026-01-02T00:00:00Z","message":{"model":"claude-demo","stop_reason":"end_turn"}}
+JSON`);
+  const standalone = c.execBg(`CLAUDE_CONFIG_DIR=/tmp/sample setsid npx --yes --offline --package=/in/t3-campus.tgz t3-campus --tool claude --port ${porta}`);
+  const base = `http://127.0.0.1:${porta}`;
+  const catalog = await esperarHttp(base + "/tools.json", 30_000, standalone.logs);
+  assert.equal(catalog.defaultId, "claude");
+  const world = await esperarHttp(base + "/mundo", 15_000, standalone.logs);
+  assert.equal(world.modo, "claude");
+  assert.equal(world.salas.length, 1);
+  assert.equal(world.salas[0].modelo, "claude-demo");
+  assert.ok(world.projetos.some((p) => p.nome === "Bridge"));
+  const screen = await esperarHttp(base + "/tela/" + world.salas[0].id, 5_000, standalone.logs);
+  assert.equal(screen.session.command, "claude --resume " + sessionId);
+  assert.doesNotMatch(JSON.stringify([catalog, world, screen]), /private-message|\/hidden/);
+  assert.deepEqual(await esperarHttp(base + "/archive", 5_000, standalone.logs), []);
+  assert.equal((await fetch(base + "/mundo?tool=codex")).status, 404);
+  resultado.standalone = { tool: world.modo, sessions: world.salas.length };
+  console.log("Installed reader, privacy, session details and tool isolation passed.");
 } finally {
   c.parar();
 }
@@ -223,4 +249,4 @@ if (COM_ESTRAGO) {
 
 rmSync(trabalho, { recursive: true, force: true });
 writeFileSync(join(SAIDAS, "instalar.json"), `${JSON.stringify(resultado, null, 2)}\n`);
-console.log("ok instalar: um comando, new-pack + sed + --pack e contraprova do estrago");
+console.log("Install passed for the demo, custom pack and standalone tool.");

@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="uso.css">
 <link rel="stylesheet" href="tela.css">
 <link rel="stylesheet" href="play.css">
+<link rel="stylesheet" href="tools.css">
 <script type="importmap">{ "imports": { "three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/" } }</script>
 <link rel="modulepreload" href="app.js" fetchpriority="high">
 <link rel="modulepreload" href="carregar-pacote.js">
@@ -40,7 +41,8 @@ try {
 <body>
 <header class="topo">
   <div class="assinatura">
-    <h1 data-texto="titulo">Campus</h1>
+    <h1><button type="button" id="choose-tool" aria-label="Choose a tool" aria-haspopup="dialog" aria-controls="tool-picker">Campus</button></h1>
+    <p id="current-tool" class="selo" hidden></p>
     <p class="selo" id="modo" data-texto="demo" data-rotulo="selo" hidden>Demo data</p>
   </div>
   <button type="button" id="voltar-campus" hidden>
@@ -221,10 +223,37 @@ try {
   <p id="startup-help">Check your connection and try again. If this keeps happening, the app may need an update.</p>
   <button id="retry-start" type="button" autofocus>Try again</button>
 </dialog>
+<dialog class="folha" id="tool-picker" aria-labelledby="tool-title" aria-describedby="tool-description">
+  <form method="dialog">
+    <h2 id="tool-title">Choose a tool</h2>
+    <button type="submit" autofocus aria-label="Close tool picker">×</button>
+  </form>
+  <div class="tool-body">
+    <p id="tool-description">Choose the app that owns your sessions. Its model providers appear inside the world.</p>
+    <div class="tool-search">
+      <input id="tool-filter" type="search" autocomplete="off" aria-label="Filter tools" placeholder="Find a tool">
+      <button type="button" id="tool-refresh">Refresh</button>
+    </div>
+    <p id="tool-status" role="status"></p>
+    <div id="tool-list"></div>
+  </div>
+  <div id="tool-detail" hidden>
+    <button type="button" id="tool-back">‹ All tools</button>
+    <h3 id="tool-name" tabindex="-1"></h3>
+    <p id="tool-explainer"></p>
+    <p id="tool-setup"></p>
+    <code id="tool-command" hidden></code>
+    <p role="status" id="tool-result"></p>
+    <button type="button" id="tool-connect">Connect</button>
+  </div>
+</dialog>
 <dialog class="folha" id="guia" aria-labelledby="guia-titulo">
   <form method="dialog"><h2 id="guia-titulo" data-texto="guiaTitulo">Campus guide</h2>
     <button type="submit" data-rotulo="fechar" autofocus>×</button>
   </form>
+  <p>Choose the app that owns your sessions. You can switch tools from the Campus menu. Each tab has its own connection.</p>
+  <button type="button" id="guide-choose" aria-haspopup="dialog" aria-controls="tool-picker">Choose a tool</button>
+  <dl id="guide-source" hidden></dl>
   <dl id="guia-passos"></dl>
   <h3 data-texto="legenda">Legend</h3>
   <ul id="guia-estados"></ul>

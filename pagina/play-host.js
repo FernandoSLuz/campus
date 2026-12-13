@@ -29,7 +29,7 @@ export function start(canvas, host, style) {
     find: game.find,
     destination() {
       const at = game.location();
-      if (at && at !== "transit") return at;
+      if (at && directory?.destinations.has(at)) return at;
       if (floor && directory?.destinations.has(projectKey(floor))) return projectKey(floor);
       return environment ? environmentKey(environment) : null;
     },

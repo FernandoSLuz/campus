@@ -25,6 +25,7 @@ import { createSteam } from "./steam.js";
 import { criarEixos, ligarGestos, voltaCurta } from "./orbita.js";
 import { motionDensity, nomeDoRenderizador, perfilDeDesenho, watchViewport } from "./perfil.js";
 import { T } from "/nucleo/textos.js";
+import { historyCount, isSessionView } from "/nucleo/tools.js";
 import { andarEmFoco, arrumarSensor, baiasDesenhadas, campusDoMundo, coresDosModelos, dadosDoAndar, plantaDoAndar, salasNoAndar, PONTE, DURACAO_DA_PASSAGEM } from "./mundo-para-cena.js";
 
 // Andar um módulo "para cima" no chão sobe 1/√3 na tela.
@@ -1073,6 +1074,12 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
     const salas = v.mundoInteiro?.salas ?? [];
     const ids = salas.filter((s) => s.arquivada && s.projeto === projeto).map((s) => s.id).sort();
     const total = totalDoArquivo();
+    const history = isSessionView(v.mundoInteiro);
+    // Directory-only rows have no room meshes. Fill the visible shelf
+    // without requesting or allocating the entire history.
+    if (history) {
+      for (let i = ids.length; i < Math.min(total, Arquivo.CAIXAS_NA_ESTANTE); i++) ids.push("shelf-" + i);
+    }
     a.total = total;
     a.footprint = Arquivo.PORAO;
     // Quem acordou: estava na estante deste andar e agora está viva no andar.
@@ -1083,7 +1090,7 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
       });
     }
     a.ids = ids;
-    const texto = total ? (T.campus?.arquivoDoAndar?.(total) ?? `Archive · ${total}`) : null;
+    const texto = !total ? null : history ? historyCount(total) : (T.campus?.arquivoDoAndar?.(total) ?? `Archive · ${total}`);
     const assinatura = JSON.stringify([ids.slice(0, Arquivo.CAIXAS_NA_ESTANTE), texto]);
     if (assinatura === a.assinatura) return;
     a.assinatura = assinatura;
@@ -1961,7 +1968,7 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
     const d = v.dados;
     if (!d) return;
     // Sem o grupo `distritos`, nem os distritos nem o que se move neles (o texto da lista continua); a ferramenta na mesa é à parte.
-    if (!estilo.montarDistritos) return atualizarFerramentas(tudo);
+    if (!estilo.montarDistritos || isSessionView(v.mundoInteiro)) return atualizarFerramentas(tudo);
     const primeiro = s.prsAntes === null;
     const prs = d.doca?.prs ?? [];
     if (!animaSensor()) s.saidas.clear();

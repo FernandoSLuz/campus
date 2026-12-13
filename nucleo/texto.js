@@ -3,6 +3,7 @@
 // As palavras saem de `textos.js`: aqui fica só como elas se juntam.
 
 import { faltaAte } from "./mundo.js";
+import { historyCount, isSessionView, sessionCount, sessionStamp } from "./tools.js";
 import { T, percentual } from "./textos.js";
 import { escopoDaJanela, limitesDaCota, nomeDoCentro } from "./uso.js";
 
@@ -79,9 +80,15 @@ export function subagentesEmTexto(sala) {
 /** Campos nomeados para ler na ficha ou numa linha da lista. */
 export function camposDaSala(mundo, sala) {
   const partes = [[T.status, T.estado[sala.estado] ?? sala.estado]];
+  if (isSessionView(mundo)) {
+    if (sala.estado === "parado") partes[0][1] = "Saved";
+    const stamp = sessionStamp(sala.atualizadaEm);
+    if (stamp) partes.push(["Updated", stamp]);
+  }
   if (sala.pedido) partes[0][1] += ` (${(T.pedido[sala.pedido.tipo] ?? T.pedidoDesconhecido).toLowerCase()}, ${esperaEmTexto(sala.pedido.desde, mundo.agora)})`;
   const m = modeloDe(mundo, sala.modelo, sala.provedor);
-  partes.push([T.nomeModelo, m ? `${m.nome}, ${esforcoEmTexto(sala.esforco)}` : T.modeloNaoInformado]);
+  if (!isSessionView(mundo)) partes.push([T.nomeModelo, m ? `${m.nome}, ${esforcoEmTexto(sala.esforco)}` : T.modeloNaoInformado]);
+  else if (m && !sala.nome.startsWith(m.nome + " · ")) partes.push([T.nomeModelo, m.nome]);
   // Conhecemos o provedor de uma sala mesmo se ela ainda não anuncia o modelo.
   const provedor = mundo.provedores.find((p) => p.id === sala.provedor)?.nome ?? sala.provedor ?? m?.nomeDoProvedor;
   if (provedor) partes.push([T.provedorGenerico, provedor, T.via(provedor)]);
@@ -111,6 +118,7 @@ export function fraseDaSala(mundo, sala) {
  * provedores e as fontes em obras. Cada linha de sala traz o id e o link para a página montar o foco.
  */
 export function lista(mundo) {
+  const sessions = isSessionView(mundo);
   const salaPorId = new Map(mundo.salas.map((s) => [s.id, s]));
   const projetoPorId = new Map(mundo.projetos.map((p) => [p.id, p]));
   const fila = mundo.fila.map((f) => {
@@ -138,7 +146,8 @@ export function lista(mundo) {
       .filter((p) => p.ambiente === a.id)
       .map((p) => ({
         id: p.id,
-        texto: `${p.nome} · ${T.threads(p.salas)}${p.arquivo ? ` · ${T.encerradas(p.arquivo)}` : ""}`,
+        texto: sessions ? `${p.nome} · ${sessionCount(p.salas + p.arquivo)}`
+          : `${p.nome} · ${T.threads(p.salas)}${p.arquivo ? ` · ${T.encerradas(p.arquivo)}` : ""}`,
         salas: mundo.salas.filter((s) => s.projeto === p.id && !s.arquivada).map((s) => ({ id: s.id, estado: s.estado, link: requestDestination(s), nome: s.nome, detalhe: detalheDaSala(mundo, s), texto: fraseDaSala(mundo, s) })),
         // O arquivo do andar: a contagem (todas) e as salas que o mundo lista (as mais recentes, até o teto).
         arquivo: arquivoEmTexto(mundo, p),
@@ -153,7 +162,8 @@ export function lista(mundo) {
   const notaDaCota = fonteDaCota ? T.cotaEmObras(fonteDaCota.motivo ?? T.fonteSemResposta) : null;
   const obras = mundo.fontes.filter((f) => f.estado !== "ok").map((f) => ({ id: f.id, texto: `${T.fonte[f.id] ?? f.id} · ${T.emObrasMarca}${f.motivo ? ` · ${f.motivo}` : ""}` }));
   const genericos = mundo.genericos.map((g) => ({ texto: `${T.generico[g.tipo] ?? g.tipo} · ${g.rotulo}` }));
-  return { titulo: T.resumo(mundo.totais.salas, mundo.fila.length), fila, visitantes, campus: campusEmTexto(mundo), passagens: passagensEmTexto(mundo), ambientes, provedores, notaDaCota, obras, genericos };
+  const titulo = sessions ? `${sessionCount(mundo.totais.threads)} · ${mundo.totais.salas} on map` : T.resumo(mundo.totais.salas, mundo.fila.length);
+  return { titulo, fila, visitantes, campus: campusEmTexto(mundo), passagens: passagensEmTexto(mundo), ambientes, provedores, notaDaCota, obras, genericos };
 }
 
 /** O nome de um alarme: "Memory pressure"; tipo fora da tabela diz o próprio tipo. */
@@ -183,10 +193,11 @@ export function detalhesDoPredio(mundo, a) {
   if (!a.conversasLidas) partes.push(T.campus.naoLidas);
   else {
     const andares = projetos.filter((p) => p.salas > 0);
-    partes.push(T.campus.andares(andares.length, andares.reduce((n, p) => n + p.salas, 0)));
+    const rooms = andares.reduce((n, p) => n + p.salas, 0);
+    partes.push(isSessionView(mundo) ? `${sessionCount(rooms)} on map` : T.campus.andares(andares.length, rooms));
   }
   const arquivo = projetos.reduce((n, p) => n + p.arquivo, 0);
-  if (arquivo) partes.push(T.campus.noArquivo(arquivo));
+  if (arquivo) partes.push(isSessionView(mundo) ? historyCount(arquivo) : T.campus.noArquivo(arquivo));
   return partes;
 }
 
@@ -220,6 +231,7 @@ export function arquivoEmTexto(mundo, projeto) {
       return { id: s.id, link: s.link, nome: s.nome, detalhe, texto: `${s.nome} · ${detalhe}` };
     });
   const total = projeto.arquivo ?? salas.length;
+  if (isSessionView(mundo)) return { total, texto: historyCount(total), mais: 0, salas, history: true };
   return { total, texto: T.campus.arquivoDoAndar(total), mais: Math.max(0, total - salas.length), salas };
 }
 

@@ -36,6 +36,16 @@ test("Find matches multiple fields, accent variants and named limits while respe
   assert.equal(destinations.has("room/b"), false);
 });
 
+test("saved provider stops distinguish mapped sessions from explicit activity", () => {
+  const local = { ...world, modo: "pi", provedores: [{ id: "lab", nome: "Lab", ambiente: "island" }],
+    salas: world.salas.map((r) => ({ ...r, estado: "parado", provedor: "lab", pedido: null })) };
+  const { places } = workspaceDirectory(local, actions);
+  assert.equal(places.get("room/a").caption, "Saved");
+  assert.equal(places.get("provider/lab").signal, "1 session on map");
+  local.salas[0].estado = "trabalhando";
+  assert.equal(workspaceDirectory(local, actions).places.get("provider/lab").signal, "1 running");
+});
+
 test("the last entry on each exact one-over-page boundary is reachable", () => {
   for (const length of [37, 73, 109]) {
     const places = new Map(Array.from({ length }, (_, i) => [i, { id: i, kind: "room", label: String(i) }]));
@@ -91,6 +101,10 @@ test("a linked preview keeps named windows, attribution and local activity separ
   const read = () => workspaceDirectory(snapshot, actions).places.get("provider/second");
   assert.deepEqual(read().balances.map((b) => [b.window, b.left]), [["Weekly", "16% left"], ["Weekly · Blue", "8% left"]]);
   assert.equal(read().signal, "From Île · 8% left");
+  assert.equal(read().mainBalance.left, "8% left");
+  assert.equal(read().mainBalance.window, "Weekly · Blue");
+  assert.ok(Math.abs(read().mainBalance.fraction - .08) < 1e-10);
+  assert.equal(read().mainBalance.from, "From Île");
   assert.match(read().detail, /1 running · ~24.7 tok\/s · From Île/);
   assert.equal(snapshot.provedores.at(-1).cota, undefined);
   snapshot.provedores.at(-1).cota = { usado: 0 };
@@ -98,6 +112,7 @@ test("a linked preview keeps named windows, attribution and local activity separ
   assert.doesNotMatch(read().detail, /From/);
   snapshot.disconnected = true;
   assert.equal(read().balances, undefined);
+  assert.equal(read().mainBalance, undefined);
 });
 
 test("live changes preserve surviving positions, replace stale records and bound the route", () => {

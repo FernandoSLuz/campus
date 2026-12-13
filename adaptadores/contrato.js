@@ -27,6 +27,8 @@
 //                 criadaEm, atualizadaEm, processing?: false, outputRate?: number }
 //               processing: false keeps a pending or waiting task at its desk but off the provider.
 //               outputRate is observed output tokens per second for this active task only.
+//               history is optional display-safe metadata for a directory-only row. An
+//               entry filed by Campus may still be open in its source tool.
 //               situacao é "trabalhando", "concluido", "erro" ou "parado"; qualquer outro texto passa
 //               adiante e vira um objeto genérico com esse rótulo.
 //   pedidos     { thread, tipo: "pergunta" | "aprovacao", desde }
@@ -95,7 +97,7 @@ export async function ler(adaptadores, fonte, fontes, contexto = {}) {
         if (!Array.isArray(itens)) throw new Error(`piece ${nome} is not a list`);
       }
       if (a.cadaMs) contexto.guardado?.set(a.id, { quando: contexto.agora, lido });
-      return { id: a.id, estado: "ok", lido };
+      return { id: a.id, estado: "ok", lido, ...(a.coverage ? { coverage: a.coverage } : {}) };
     } catch (erro) {
       contexto.guardado?.delete(a.id);
       return { id: a.id, estado: "em-obras", motivo: motivoDe(erro) };

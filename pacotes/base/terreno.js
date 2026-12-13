@@ -7,7 +7,7 @@ export function areaDoAndar(P) {
   const direita = P.DATA_CENTER.centro[0] + P.DATA_CENTER.tamanho[0] / 2;
   return {
     x0: esquerda - 4.2, x1: Math.max(direita + 2, P.PRACA.centro[0] + P.PRACA.tamanho[0] / 2 + 7.2, esquerda + 23),
-    z0: -16.2, z1: 13.7, esquerda, direita,
+    z0: P.courts && direita - esquerda < 24 ? -12.3 : -16.2, z1: 13.7, esquerda, direita,
   };
 }
 

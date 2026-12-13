@@ -1,4 +1,4 @@
-import { workspaceDirectory, roomKey, archiveKey, environmentStatus } from "./play-directory.js";
+import { workspaceDirectory, roomKey, archiveKey, archiveCopy, environmentStatus } from "./play-directory.js";
 
 export const planetKey = (id) => `planet/${id}`;
 export const moonKey = (id) => `moon/${id}`;
@@ -35,8 +35,7 @@ export function buildAtlas(world, host) {
     if (host.openArchive && p.arquivo) {
       moon.belt = add({
         id: archiveKey(p.id), kind: "archive", floor: p.id, environment: p.ambiente,
-        label: `${p.nome} archive`, path: planet.label, caption: `${p.arquivo} archived`,
-        action: "Browse archive", activate: () => host.openArchive(p.id),
+        ...archiveCopy(world, p), path: planet.label, activate: () => host.openArchive(p.id),
       });
     }
   }

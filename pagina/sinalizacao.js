@@ -2,6 +2,7 @@
 // estados e ações pelo teclado. Nenhum texto recebido é interpretado como HTML.
 import { Vector3 } from "three";
 import { threadLink } from "./archive.js";
+import { historyCount, isSessionView, sessionCount } from "/nucleo/tools.js";
 import { T, percentual } from "/nucleo/textos.js";
 import { janelaComPeriodo, nomeDaJanela, requestDestination, voltaEmTexto } from "/nucleo/texto.js";
 import { compararUso, escopoDaJanela, otherReports, outputSummary } from "/nucleo/uso.js";
@@ -624,7 +625,8 @@ export function criarSinalizacao(canvas, pedirQuadro) {
       const compacto = px < 13;
       // At overview scale, keep attention on requests and active work. Let
       // room names appear as their floor space grows, also at large text sizes.
-      const allNames = px >= (estreito || v.dados.salas.length > 9 ? 32 : 23) * Math.min(1.45, escala);
+      const sparse = v.dados.salas.length <= 2 && px >= 8;
+      const allNames = sparse || px >= (estreito || v.dados.salas.length > 9 ? 32 : 23) * Math.min(1.45, escala);
       // Keep a real path to the floor and the monitor underneath every
       // overview sign. A card for one room must never open its neighbour.
       const reserve = (pos, radius) => {
@@ -653,7 +655,8 @@ export function criarSinalizacao(canvas, pedirQuadro) {
           const placa = etiqueta(title, {
             estado, detalhe: subtitle, teto: emFoco ? 330 : detalhe ? 266 : 213, destaque: v.atual === s.id,
           });
-          const options = compacto && !emFoco && !urgente ? [sinal] : [placa, sinal];
+          if (sparse) placa.lateral = true;
+          const options = compacto && !emFoco && !urgente && !sparse ? [sinal] : [placa, sinal];
           propor("sala", s.id, pos, peso, options, null, null, title);
         }
         if (!actor?.ator || !(emFoco || (detalhe && (urgente || estado === "trabalhando")))) continue;
@@ -701,14 +704,15 @@ export function criarSinalizacao(canvas, pedirQuadro) {
       }
       if (v.arquivo.total && v.arquivo.footprint) {
         const { x0, x1, z0, z1, fundo } = v.arquivo.footprint;
-        const title = T.campus.arquivoDoAndar(v.arquivo.total);
+        const history = isSessionView(v.mundoInteiro);
+        const title = history ? historyCount(v.arquivo.total) : T.campus.arquivoDoAndar(v.arquivo.total);
         const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
         const mid = project(cx, 0, cz);
         const corners = [[x0,z0],[x1,z0],[x1,z1],[x0,z1]].map(([x,z]) => project(x, 0, z));
         const bottom = project(cx, -fundo, cz);
         objects.push({ tipo: "archive", id: v.projeto, title, corners, depth: bottom.y - mid.y });
         const options = [];
-        if (px >= 10) options.push({ ...etiqueta(T.archiveShort(v.arquivo.total), { teto: 192 }), lateral: true });
+        if (px >= 10) options.push({ ...etiqueta(history ? "History" : T.archiveShort(v.arquivo.total), { teto: 192 }), lateral: true });
         options.push({ l: 30, a: 30 });
         propor("archive", v.projeto, [cx, .5, cz], 95, options, null, Math.round(mid.y), title);
       }
@@ -745,7 +749,8 @@ export function criarSinalizacao(canvas, pedirQuadro) {
         })) : p.saldos ?? [];
         const varios = balances.length > 1;
         const output = selecionado && fonte ? outputSummary(fonte.tarefas.filter((t) => t.modelo === selecionado.id)) : p.output;
-        const operacao = output?.total > 0 ? unir(T.uso.atividade(output.total), T.uso.speed(output)) : T.estadoDoProvedor[p.estado];
+        const operacao = output?.total > 0 ? unir(T.uso.atividade(output.total), T.uso.speed(output))
+          : fonte?.mapped ? sessionCount(fonte.mapped) + " on map" : T.estadoDoProvedor[p.estado];
         const rotulo = unir(selecionado?.nome, operacao);
         const ler = detalhe || (foco && v.zoom < 5);
         if (eixos.placas && (!ler || !foco)) continue;
@@ -758,9 +763,9 @@ export function criarSinalizacao(canvas, pedirQuadro) {
           // bars names the machine that actually reported those limits.
           const activity = alternative && output?.total ? T.uso.speed(output) || T.uso.atividade(output.total) : null;
           const texto = alternative ? T.uso.reportedBy(alternative.maquina.nome)
-            : saldos.length ? rotulo : mundoLido.loadingLinked ? T.checkingLinked
+            : saldos.length || dados.sessionFloor ? rotulo : mundoLido.loadingLinked ? T.checkingLinked
             : unir(rotulo, p.aguardando ? T.aguardandoCota : T.usoNaoInformado);
-          if (foco && fonte) {
+          if (foco && fonte && !dados.sessionFloor) {
             const minimo = Math.ceil(326 * escala);
             const disponivel = Math.min(minimo, l - 14);
             const quadro = quadroDoRack(alternative ?? fonte, alternative ? {} : p, mundoLido.agora, largura, escala, disponivel);

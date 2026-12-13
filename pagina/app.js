@@ -14,6 +14,9 @@ import { criarPainelDeUso, exibirOpcao, identificarCentro } from "./uso.js";
 import { workspaceDirectory, roomKey, projectKey, providerKey, environmentKey } from "./play-directory.js";
 import { travelPanel } from "./travel.js";
 import { leaveFor, takeArrival } from "./waypoint.js";
+import { isSessionView, sourcePath } from "./source.js";
+import { toolPicker } from "./tools.js";
+import { findTool, sessionCount } from "/nucleo/tools.js";
 
 const el = (id) => document.getElementById(id);
 const estado = { mundo: null, atual: null, andar: null, cena: null, erroDaCena: null, fluxo: null, semEventos: true, registro: [], movimento: "vivo" };
@@ -250,6 +253,13 @@ function aviso(texto) {
 function semLeitura(mundo) {
   // A fonte da cota é à parte: de pé, ela não esconde que as fontes do T3 caíram (nucleo/texto.js).
   const motivo = motivoSemLeitura(mundo);
+  if (isSessionView(mundo)) {
+    const tool = findTool(mundo.modo);
+    if (motivo) return `${tool.name} · ${motivo} ${tool.setup} Select Campus to switch tools.`;
+    if (!mundo.totais.threads) return `No saved sessions in ${tool.name} yet. ${tool.setup}`;
+    if (!mundo.totais.salas) return "All sessions are in History. Open History to browse them.";
+    return null;
+  }
   if (motivo) {
     // Older T3 installations can return a localized session error.
     const sessao = /sess[ãa]o|session/i.test(motivo);
@@ -442,7 +452,8 @@ function desenharAndares() {
     botao.dataset.ambiente = estado.mundo.projetos.find((p) => p.id === a.id).ambiente;
     if (a.id === estado.andar) botao.setAttribute("aria-current", "true");
     const nome = Object.assign(document.createElement("span"), { className: "nome", textContent: a.nome });
-    const conta = Object.assign(document.createElement("span"), { className: "conta", textContent: T.threads(a.salas) });
+    const conta = Object.assign(document.createElement("span"), { className: "conta",
+      textContent: isSessionView(estado.mundo) ? sessionCount(a.salas) : T.threads(a.salas) });
     botao.title = a.nome;
     botao.append(nome, conta);
     if (a.pedidos) {
@@ -544,10 +555,11 @@ function atualizarTopo() {
     if (el("modo").textContent !== label) el("modo").textContent = label;
     el("modo").title = m.loadingLinked ? T.loadingLinked : T.selo;
   }
-  el("proximo").disabled = m.fila.length === 0;
+  el("proximo").disabled = !isSessionView(m) && m.fila.length === 0;
   // A chave do modo leve mostra o que a cena usa (automático na abertura).
   if (estado.cena?.leve) el("leve").checked = Boolean(estado.cena.leve());
-  document.title = m.fila.length ? `(${m.fila.length}) ${T.titulo}` : T.titulo;
+  const appName = isSessionView(m) ? T.titulo + " · " + findTool(m.modo).name : T.titulo;
+  document.title = m.fila.length ? `(${m.fila.length}) ${appName}` : appName;
 }
 
 /** Pula para o pedido seguinte da fila, dando a volta no fim. */
@@ -604,6 +616,7 @@ function receber({ mundo, mudancas }) {
   // Primeiro mundo, ou o primeiro depois de reconectar (aba que volta): ninguém entra andando.
   const eventos = estado.semEventos ? [] : entradasESaidas(antes, mundo);
   estado.semEventos = !!mundo.loadingLinked;
+  if (!antes && isSessionView(mundo)) describeLocalTool(findTool(mundo.modo));
   registrar(eventos);
   estado.mundo = mundo;
   estado.desconectado = false;
@@ -612,6 +625,15 @@ function receber({ mundo, mudancas }) {
   estado.tentativa = 0;
   painelUso.atualizar(mundo);
   archive.update(mundo);
+  tools.update(mundo);
+  const noProviders = isSessionView(mundo) && !mundo.provedores.length;
+  el("atalhos").querySelector('[data-destino="catalogo"]').hidden = noProviders;
+  const kind = el("travel-kind");
+  kind.querySelector('[value="provider"]').hidden = noProviders;
+  if (noProviders && kind.value === "provider") {
+    kind.selectedIndex = 0;
+    kind.dispatchEvent(new Event("change"));
+  }
   if (painelDaTela.aberta()) updateScreenLink(mundo.salas.find((s) => s.id === painelDaTela.sala() && !s.arquivada));
   // O registro ("Recent activity") vai logo depois da sua mesa, à vista sem rolar a lista.
   const texto = desenharLista(el("lista"), mundo, { atual: estado.atual, registro: el("registro").closest("section") });
@@ -638,6 +660,7 @@ function receber({ mundo, mudancas }) {
   // Um favorito pode abrir direto no saldo ou na atividade. A reconexão nunca
   // reabre um painel que a pessoa já fechou.
   if (!antes && parametros.get("view") === "archive") archive.show();
+  if (!antes && parametros.get("view") === "tools") tools.open();
   if (!antes && ["usage", "running"].includes(parametros.get("view"))) {
     painelUso.mostrar(null, null, { atividade: parametros.get("view") === "running" });
   }
@@ -650,7 +673,7 @@ function receber({ mundo, mudancas }) {
 
 function ligarFluxo() {
   if (estado.fluxo || document.visibilityState === "hidden") return;
-  const fluxo = new EventSource("/eventos");
+  const fluxo = new EventSource(sourcePath("/eventos"));
   estado.ligouEm ??= Math.round(performance.now());
   // Reconectar é como abrir a página: o mundo que chega primeiro não faz ninguém andar.
   estado.semEventos = true;
@@ -706,6 +729,12 @@ function ligarFluxo() {
     desconectar();
     if (!estado.mundo) aviso(T.semServidor);
     // O EventSource já retoma erros transitórios de transporte.
+    if (fluxo.readyState === EventSource.CLOSED && !estado.mundo && parametros.has("tool")) {
+      const problem = "This tool is unavailable. Choose a tool enabled on this host.";
+      aviso(problem);
+      tools.open(problem);
+      return;
+    }
     if (fluxo.readyState === EventSource.CLOSED) reabrir();
   };
 }
@@ -721,7 +750,37 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") desligarFluxo();
   else ligarFluxo();
 });
-el("proximo").addEventListener("click", () => proximoPedido(true));
+// Switching sources navigates to a new document. Adapt the T3-only affordances
+// once on the first local read, preserving focus during subsequent updates.
+function describeLocalTool(tool) {
+  const button = el("proximo");
+  button.removeAttribute("aria-keyshortcuts");
+  button.setAttribute("aria-haspopup", "dialog");
+  button.setAttribute("aria-controls", "tool-picker");
+  button.setAttribute("aria-label", "Switch tool");
+  button.title = "Switch tool";
+  button.querySelector("span").textContent = "Switch tool";
+  button.querySelector("kbd").hidden = true;
+  button.querySelector("path").setAttribute("d", "M4 7h16l-4-4M20 17H4l4 4");
+  el("atalhos").querySelector('[data-destino="mesa"]').textContent = "Source";
+  el("atalhos").querySelector('[data-destino="salas"]').textContent = "Sessions";
+  const kind = el("travel-kind");
+  kind.querySelector('[value="request"]').hidden = true;
+  kind.querySelector('[value="thread"]').textContent = "Sessions";
+  kind.querySelector('[value="archive"]').textContent = "History";
+  el("guide-source").hidden = false;
+  el("guia-passos").hidden = mode === "isometric";
+  descrever(el("guide-source"), [
+    [tool.name, tool.reads + ". This view uses local metadata only."],
+    ["Explore", "Each project has its own floor. Open a session to see details and a resume command when supported."],
+    ["History", "Find older sessions and projects outside the map. Only entries marked archived were archived in the original tool."],
+    ["Activity", "Only explicit activity signals count as running. Session files do not provide account limits."],
+  ]);
+  for (const id of mode === "isometric" ? ["teclas", "guia-teclas"] : ["teclas"]) {
+    el(id).textContent = "Use the arrow keys to navigate the list. Press / to find a destination or ? for this guide.";
+  }
+}
+el("proximo").addEventListener("click", () => isSessionView(estado.mundo) ? tools.open() : proximoPedido(true));
 el("voltar-campus")?.addEventListener("click", () => {
   if (mode !== "isometric") return switchMode("isometric");
   if (!chamarCena((c) => c.irPara?.({ nivel: "campus" }))) return;
@@ -743,6 +802,7 @@ document.addEventListener("keydown", (evento) => {
   const guia = evento.key === "?";
   const find = evento.key === "/";
   const browse = evento.key.toLowerCase() === "a";
+  if (evento.key.toLowerCase() === "n" && isSessionView(estado.mundo)) return;
   if (browse && mode !== "isometric" && estado.cena && [el("tela"), document.body].includes(evento.target)) return;
   if ((!find && !guia && !browse && evento.key.toLowerCase() !== "n") || evento.ctrlKey || evento.metaKey || evento.altKey) return;
   if (document.querySelector("dialog[open]") || ((guia || find) && evento.repeat)) return;
@@ -914,6 +974,11 @@ for (const radio of document.querySelectorAll('input[name="movimento"]')) {
 // O painel da tela do computador (pagina/tela.js). Ele cobre a cena: aberto, a cena para o laço; ao
 // fechar (botão, Esc, clique fora), ela redesenha e volta a animar, e o foco volta a quem abriu.
 const archive = createArchive((covered) => chamarCena((c) => c.cobrir(covered)));
+const tools = toolPicker((covered) => chamarCena((c) => c.cobrir(covered || !!document.querySelector("dialog[open]"))));
+el("guide-choose").addEventListener("click", () => {
+  el("guia").close();
+  tools.open();
+});
 // The destination belongs to the validated thread directory. Never turn
 // links inside a message, question or tool response into a navigation action.
 const screenActions = document.createElement("div");
@@ -943,11 +1008,12 @@ const painelUso = criarPainelDeUso({
     // A resposta inteira já chega por /eventos. Pedir só uma revalidação
     // local ao abrir o painel na sessão viva. O fluxo continua se falhar.
     if (coberto && estado.mundo?.modo === "t3" && estado.fluxo?.readyState === EventSource.OPEN) {
-      fetch("/mundo", { method: "HEAD", cache: "no-store" }).catch(() => {});
+      fetch(sourcePath("/mundo"), { method: "HEAD", cache: "no-store" }).catch(() => {});
     }
   },
   aoVerRack: verProvedor,
   aoVerSala: (id) => {
+    if (isSessionView(estado.mundo)) return abrirTela(id);
     const desenhando = estado.cena && !estado.suspensa;
     focar(id, { rolar: !desenhando });
     if (desenhando) revelarCena();
@@ -1122,7 +1188,7 @@ if (parametros.get("provar") === "recorte") {
   (async () => {
     let saida;
     try {
-      const mundo = await (await fetch("/mundo")).json();
+      const mundo = await (await fetch(sourcePath("/mundo"))).json();
       const { provarRecorte } = await import("./prova-recorte.js");
       // `estragar` esquece a caixa de antes de quem se mexe; `estragar=pulso` redesenha o pulso do cabo sem teste de profundidade; `estragar=sensor` esquece a caixa de antes das peças do sensor.
       saida = await provarRecorte({ mundo, estragar: ["pulso", "sensor", "arquivo", "campus", "foco", "ancora"].includes(parametros.get("estragar")) ? parametros.get("estragar") : parametros.has("estragar"), ...perfilDaUrl() });
@@ -1161,7 +1227,7 @@ if (parametros.get("provar") === "recorte") {
   (async () => {
     const saida = { falhas: [] };
     try {
-      receber({ mundo: await (await fetch("/mundo")).json(), mudancas: [{ tipo: "tudo" }] });
+      receber({ mundo: await (await fetch(sourcePath("/mundo"))).json(), mudancas: [{ tipo: "tudo" }] });
       for (let i = 0; i < 100 && !window.campus; i++) await espera(50);
       const cena = window.campus?.cena;
       if (!cena) throw new Error(`the 3D scene did not open: ${el("aviso").textContent}`);

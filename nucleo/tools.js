@@ -1,0 +1,31 @@
+// Shared vocabulary only. Host paths, credentials and reader implementations
+// stay on the server. A tool owns a workspace, a provider runs a model.
+export const TOOLS = [
+  { id: "t3", name: "T3 Code", group: "Workspaces", reads: "Live threads, requests, links and provider limits", setup: "Use a read-only T3 session on the Campus host." },
+  { id: "orca", name: "Orca", group: "Workspaces", reads: "Worktrees and current agent status", setup: "Open Orca and enable its CLI on the Campus host. Campus calls orca worktree ps --json." },
+  { id: "paseo", name: "Paseo", group: "Workspaces", reads: "Saved agents by working directory", setup: "Start a Paseo agent on this host. Use PASEO_HOME for a custom profile." },
+  { id: "emdash", name: "Emdash", group: "Workspaces", reads: "Projects, tasks and local conversations", setup: "Open an Emdash project or set EMDASH_DB_FILE on the Campus host." },
+  { id: "claude", name: "Claude Code", group: "Coding tools", reads: "Project sessions and reported models", setup: "Save a Claude Code session here or set CLAUDE_CONFIG_DIR on the host." },
+  { id: "copilot", name: "GitHub Copilot", group: "Coding tools", reads: "Copilot CLI sessions and turn events", setup: "Start Copilot CLI on this host. IDE-only chats are separate." },
+  { id: "codex", name: "Codex", group: "Coding tools", reads: "Local threads, models and archive", setup: "Open a local Codex session or set CODEX_HOME on the host." },
+  { id: "antigravity", name: "Antigravity", group: "Coding tools", reads: "IDE and CLI conversation indexes", setup: "Save a local conversation in the Antigravity IDE or CLI." },
+  { id: "cursor", name: "Cursor", group: "Coding tools", reads: "Local agent transcripts by project", setup: "Start a Cursor agent with local transcripts enabled." },
+  { id: "opencode", name: "OpenCode", group: "Coding tools", reads: "Sessions, providers and models", setup: "Open a project in OpenCode or set OPENCODE_DB on the host." },
+  { id: "hermes", name: "Hermes Agent", group: "Agent frameworks", reads: "Saved sessions, models and tool counts", setup: "Save a Hermes session here or set HERMES_HOME on the host." },
+  { id: "pi", name: "Pi", group: "Agent frameworks", reads: "Sessions and model changes by project", setup: "Start a saved Pi coding session on this host." },
+  { id: "dsh", name: "DeepSeek Harness", group: "Agent frameworks", reads: "Local session headers and projects", setup: "Set CAMPUS_DSH_SESSIONS to your profile’s session storage root on the host." },
+];
+export const DEMO = { id: "demo", name: "Demo", reads: "Explore a fictional workspace" };
+export const findTool = (id) => id === "demo" ? DEMO : TOOLS.find((tool) => tool.id === id);
+
+// Session indexes can identify workspaces and models without providing
+// T3's request queue, service districts or a complete activity feed.
+export const isSessionView = (world) => !!world?.modo && !["demo", "t3"].includes(world.modo);
+export const sessionCount = (n) => `${n} session${n === 1 ? "" : "s"}`;
+export const historyCount = (n) => `History · ${n}`;
+// Show dates in the viewer's time zone. A session ID suffix alone gives
+// little context when most sessions use the same project and model.
+const dateTime = new Intl.DateTimeFormat("en", {
+  month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+export const sessionStamp = (ms) => Number.isFinite(ms) && ms > 0 && ms < 8.64e15 ? dateTime.format(ms) : "";

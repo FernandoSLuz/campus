@@ -115,6 +115,23 @@ export function jardimDoAndar(kit, grupo, m, P, sombra) {
   const { x0, x1, z0, z1, esquerda, direita } = area;
   terreno(kit, grupo, { area, abertura: P.PORAO, cores, superficie });
   const { arvore, moita, banco, luz, bloco } = jardineiro(m, sombra);
+  for (const [x, z, slot] of P.courts ?? []) {
+    const pond = slot % 3 === 2;
+    bloco(x, .2, z, 4.6, .13, 3.36, barro, .06);
+    bloco(x, .33, z, 4.35, .045, 3.11, musgo);
+    if (pond) {
+      bloco(x + .48, .375, z, 2.68, .08, 2.34, pedra, .04);
+      bloco(x + .48, .455, z, 2.44, .025, 2.1, lago);
+      for (let j = 0; j < 3; j++) {
+        bloco(x + .16 + .37 * j, .48, z - .55 + .44 * j, .45, .012, .07, pedra);
+      }
+    } else {
+      arvore(x - .87, z - .04, slot % 2 ? .83 : 1.02, slot + 1, .375);
+      moita(x + .22, z - .58, .64, slot, .375);
+    }
+    moita(x + (pond ? -1.42 : 1.36), z + .42, .73, slot + 1, .375);
+    sombra(x + .12, z + .23, 5.84, 4.4, .211, .27);
+  }
   // Fileiras irregulares entre a calçada interna e a pista externa.
   const n = Math.min(15, Math.ceil((x1 - x0) / 5.8));
   for (let j = 0; j < n; j++) {

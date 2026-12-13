@@ -235,7 +235,9 @@ export function compor(pedacos, { livro, agora = Date.now(), fontes = [], janela
     const estado = estadoDaSala(t, pedidoDaSala, agora);
     const encerradaEm = tempo(t.encerradaEm) ?? tempo(t.atualizadaEm);
     const viva = estado !== "encerrada";
-    const recente = !viva && encerradaEm !== null && agora - encerradaEm <= janelaRecenteMs;
+    // A session browser can file older rows as history even when the last
+    // update was today. It has its own recency window and scene budget.
+    const recente = !viva && !t.history && encerradaEm !== null && agora - encerradaEm <= janelaRecenteMs;
     candidatas.push({ t, projeto, estado, pedido: pedidoDaSala, viva, fica: viva || recente || Boolean(t.fixada), encerradaEm });
   }
 
@@ -285,6 +287,7 @@ export function compor(pedacos, { livro, agora = Date.now(), fontes = [], janela
     const { t, projeto } = c;
     if (!c.fica) {
       projeto.arquivo += 1;
+      if (t.history) projeto.history = (projeto.history ?? 0) + 1;
       arquivadas.push(c);
       continue;
     }
@@ -347,9 +350,10 @@ export function compor(pedacos, { livro, agora = Date.now(), fontes = [], janela
     grupo.sort((a, b) => (b.encerradaEm ?? -Infinity) - (a.encerradaEm ?? -Infinity) || (a.t.id < b.t.id ? -1 : 1));
     // Keep the full directory out of the live scene and its event stream.
     if (archiveIndex) for (const { t, projeto, encerradaEm } of grupo) {
-      archiveIndex.push({ id: t.id, projeto: projeto.id, nome: t.nome ?? t.id, encerradaEm, link: t.link ?? null });
+      archiveIndex.push({ id: t.id, projeto: projeto.id, nome: t.nome ?? t.id, encerradaEm, link: t.link ?? null,
+        ...(t.history ? { session: t.history } : {}) });
     }
-    for (const { t, projeto, encerradaEm } of grupo.slice(0, TETO_DO_ARQUIVO)) {
+    for (const { t, projeto, encerradaEm } of grupo.filter(({ t }) => !t.history).slice(0, TETO_DO_ARQUIVO)) {
       salas.push({
         id: t.id,
         projeto: projeto.id,
@@ -695,7 +699,9 @@ export function validar(mundo) {
   }
   for (const p of mundo.projetos) {
     const listadas = arquivoPorProjeto.get(p.id) ?? 0;
-    if (listadas > TETO_DO_ARQUIVO || listadas > p.arquivo || (listadas < TETO_DO_ARQUIVO && listadas !== p.arquivo)) erros.push(`project ${p.id}: ${listadas} archived threads listed for an archive of ${p.arquivo}`);
+    const history = p.history ?? 0;
+    if (!Number.isInteger(history) || history < 0 || history > p.arquivo ||
+        listadas !== Math.min(TETO_DO_ARQUIVO, p.arquivo - history)) erros.push(`project ${p.id}: ${listadas} archived threads listed for an archive of ${p.arquivo}`);
     if (p.salas !== mundo.salas.filter((s) => s.projeto === p.id && !s.arquivada).length) erros.push(`project ${p.id}: thread count does not match the floor`);
   }
   if (!Array.isArray(mundo.passagens)) erros.push("the world has no crossing list");

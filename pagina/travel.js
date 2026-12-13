@@ -19,7 +19,7 @@ export function findStops(places, query, filter = "all", limit = pageSize) {
     if (filter !== "all" && filter !== kind && !(filter === "thread" && kind === "request") &&
         !(filter === "provider" && kind === "usage")) continue;
     if (terms.length) {
-      const source = fold([stop.label, stop.path, stop.caption, names[kind]].join(" "));
+      const source = fold([stop.label, stop.path, stop.caption, stop.typeLabel, names[kind]].join(" "));
       if (!terms.every((term) => source.includes(term))) continue;
     }
     matches.push(stop);
@@ -75,7 +75,7 @@ export function travelPanel(dialog, cover, markProvider) {
       }
       existing.delete(stop.id);
       const kind = categories[stop.kind] ?? stop.kind;
-      const name = names[kind];
+      const name = stop.typeLabel ?? names[kind];
       const caption = stop.detail || stop.caption;
       const info = [!caption?.split(" · ").includes(name) && name, stop.path, caption,
         stop.balances?.length > 3 && `+${stop.balances.length - 3} more`].filter(Boolean);

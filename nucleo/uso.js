@@ -1,3 +1,5 @@
+import { isSessionView } from "./tools.js";
+
 // Teto por conta para o mundo e os adaptadores, independente da quantidade de mostradores 3D.
 export const TETO_DE_JANELAS = 64;
 
@@ -138,7 +140,13 @@ export function compararUso(mundo, { ambiente = null, tipo = null } = {}) {
   const localMissing = mundo.fontes?.some((f) => roomSource(f.id) && f.estado !== "ok");
   const readable = (a) => !mundo.disconnected && a?.alcancavel !== false &&
     !(a?.local === false ? a.faltam?.some(roomSource) : localMissing);
-  const hasFeed = (a) => readable(a) && (a.local !== false || a.conversasLidas === true);
+  const history = isSessionView(mundo);
+  const mapped = new Map();
+  if (history) for (const room of mundo.salas) {
+    if (!room.provedor || room.arquivada || (ambiente && room.ambiente !== ambiente)) continue;
+    mapped.set(room.provedor, (mapped.get(room.provedor) ?? 0) + 1);
+  }
+  const hasFeed = (a) => !history && readable(a) && (a.local !== false || a.conversasLidas === true);
   const anyFeed = mundo.ambientes.some(hasFeed);
   const atividade = atividadePorProvedor(mundo.salas.filter((s) => (!ambiente || s.ambiente === ambiente)
     && readable(maquinas.get(s.ambiente))));
@@ -167,8 +175,9 @@ export function compararUso(mundo, { ambiente = null, tipo = null } = {}) {
     const uso = limitesDaCota(maquina?.alcancavel === false ? null : p.cota, mundo.agora, tipo);
     const tarefas = atividade.get(p.id) ?? [];
     const lida = (maquina ? hasFeed(maquina) : p.ambiente == null && anyFeed) ||
-      (p.ambiente == null && tarefas.length > 0);
-    todas.push({ p, maquina, ...uso, tarefas: lida ? tarefas : [], trabalhando: lida ? tarefas.length : null });
+      ((history || p.ambiente == null) && tarefas.length > 0);
+    todas.push({ p, maquina, ...uso, tarefas: lida ? tarefas : [], trabalhando: lida ? tarefas.length : null,
+      ...(history ? { mapped: mapped.get(p.id) ?? 0 } : {}) });
   }
   // Um filtro de período só seleciona janelas. A contagem de trabalho e o
   // universo de provedores continuam sendo os do ambiente escolhido.

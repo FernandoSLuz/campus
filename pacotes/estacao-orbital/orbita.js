@@ -148,6 +148,29 @@ export function conves(kit, grupo, m, P) {
   const area = areaDoAndar(P);
   terreno(kit, grupo, { area, abertura: P.PORAO, cores, superficie });
   const { x0, x1, z0, z1, esquerda, direita } = area;
+  // Recessed observatories. The orbit model and navigation lights are
+  // part of the floor batch, with no extra materials or animation loop.
+  for (const [x, z, slot] of P.courts ?? []) {
+    const band = (r, y, a, cor, emissao = 0) => m.prisma({ x, z, r, y, a, cor, emissao, lados: 12 });
+    band(1.79, .2, .13, C.grafite);
+    band(1.61, .33, .044, C.hidroponia, .4);
+    band(1.53, .374, .036, C.laje);
+    const tall = slot % 2 === 0;
+    band(tall ? .82 : .61, .41, .24, C.metal);
+    band(tall ? .68 : .51, .65, .055, C.cobre);
+    band(.17, .705, .18, C.energiaClara, .47);
+    const r = tall ? .74 : .42;
+    m.gema({ x, z, y: .88 + r, r, cor: tall ? celula : C.polido });
+    for (let i = 0; i < 10; i++) {
+      const t = i * Math.PI / 5;
+      const p = (a) => [x + Math.cos(a) * (r + .42), .88 + r + Math.cos(a) * .28, z + Math.sin(a) * (r + .42)];
+      m.haste(p(t), p(t + Math.PI / 5), .033, C.energiaClara, { lados: 4 });
+      if (i === slot) {
+        const [sx, sy, sz] = p(t);
+        m.gema({ x: sx, y: sy, z: sz, r: .14, cor: C.polido });
+      }
+    }
+  }
   const n = Math.min(5, Math.floor((x1 - x0) / 15));
   for (let i = 0; i < n; i++) {
     const x = x0 + (x1 - x0) * (i + .5) / n;

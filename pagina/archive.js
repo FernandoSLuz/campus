@@ -1,4 +1,6 @@
 import { T } from "/nucleo/textos.js";
+import { sessionStamp } from "/nucleo/tools.js";
+import { isSessionView, resumeHint, sourcePath } from "./source.js";
 
 const byId = (id) => document.getElementById(id);
 const batch = 40;
@@ -46,7 +48,8 @@ export function createArchive(onCover) {
     const matches = rows.filter((row) => (!project.value || row.projeto === project.value) && row.index.includes(term));
     const subset = matches.slice(0, limit);
     const active = keepFocus && document.activeElement?.closest("#archive-list [data-chat]")?.dataset.chat;
-    const summary = matches.length ? T.archiveSummary(subset.length, matches.length)
+    const summary = isSessionView(world) ? (matches.length ? `${subset.length} of ${matches.length} sessions`
+      : rows.length ? "No matching sessions" : "No older sessions") : matches.length ? T.archiveSummary(subset.length, matches.length)
       : world.loadingLinked ? "" : rows.length ? T.noMatchingChats : T.noArchived;
     status.textContent = [summary, message].filter(Boolean).join(" · ");
     clear.hidden = !project.value && !search.value;
@@ -63,13 +66,20 @@ export function createArchive(onCover) {
       context.dir = "auto";
       const info = document.createElement("small");
       if (Number.isFinite(row.encerradaEm) && Math.abs(row.encerradaEm) <= 8.64e15) {
-        const date = text("time", when.format(row.encerradaEm));
+        const date = text("time", row.session ? sessionStamp(row.encerradaEm) : when.format(row.encerradaEm));
         date.dateTime = new Date(row.encerradaEm).toISOString();
         info.append(date);
       }
-      if (!href) info.append(info.childNodes.length ? " · " : "", world.modo === "demo" ? T.demoArchived : T.noChatLink);
+      if (row.session) info.append(info.childNodes.length ? " · " : "",
+        row.session.archived ? "Archived in the source" : row.session.running ? "Running · outside the map" : "Earlier session");
+      else if (!href) info.append(info.childNodes.length ? " · " : "", world.modo === "demo" ? T.demoArchived : T.noChatLink);
       entry.append(name, context);
       if (info.childNodes.length) entry.append(info);
+      if (row.session?.command) {
+        const resume = document.createElement("details");
+        resume.append(text("summary", "Resume in the original directory"), resumeHint(document, row.session.command));
+        entry.append(resume);
+      }
       if (href) {
         const arrow = text("span", "↗");
         arrow.className = "archive-arrow";
@@ -100,13 +110,14 @@ export function createArchive(onCover) {
       message = notice;
       rows = source.map((r) => {
         const scope = scopes.get(r.projeto) ?? "";
-        return { ...r, scope, index: normalized(r.nome + " " + scope) };
+        const stamp = r.session ? sessionStamp(r.encerradaEm) : "";
+        return { ...r, scope, index: normalized([r.nome, scope, stamp, r.session?.model, r.session?.provider, r.session?.command].join(" ")) };
       }).sort((a, b) => (b.encerradaEm ?? 0) - (a.encerradaEm ?? 0) || a.nome.localeCompare(b.nome));
       render(true);
     };
     if (world.loadingLinked) return show(rooms, T.loadingLinked);
     if (rooms.length >= total) return show(rooms);
-    if (world.modo !== "t3") return show(rooms, T.archiveLimited);
+    if (world.modo === "demo") return show(rooms, T.archiveLimited);
     show(rooms, T.archiveLoading);
     // The live scene only carries the most recent 48 per project. Older
     // results are fetched once, only when the archive is actually open.
@@ -119,7 +130,7 @@ export function createArchive(onCover) {
       show(rooms, T.archiveUnavailable);
     }, 15_000);
     signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
-    fetch("/archive", { signal, cache: "no-store" }).then(async (res) => {
+    fetch(sourcePath("/archive"), { signal, cache: "no-store" }).then(async (res) => {
       if (!res.ok) throw new Error();
       const chats = await res.json();
       if (signal.aborted) return;
@@ -196,6 +207,12 @@ export function createArchive(onCover) {
 
   return { show, update(data) {
     world = data;
+    if (isSessionView(world)) {
+      byId("archive-title").textContent = "Session history";
+      open.querySelector("strong").textContent = "History";
+      panel.querySelector('[data-texto="searchChats"]').textContent = "Search sessions";
+      panel.querySelector("form button").setAttribute("aria-label", "Close history");
+    }
     open.hidden = false;
     const count = String(data.totais?.arquivo ?? data.projetos.reduce((n, p) => n + (p.arquivo ?? 0), 0));
     if (byId("archive-count").textContent !== count) byId("archive-count").textContent = count;

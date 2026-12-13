@@ -10,6 +10,8 @@
 //   painel.abrir(idDaSala, { nome });   painel.fechar();   painel.aberta();
 
 import { T } from "../nucleo/textos.js";
+import { findTool } from "../nucleo/tools.js";
+import { resumeHint, sourcePath } from "./source.js";
 
 const P = T.painel;
 export const INTERVALO_MS = 5000;
@@ -45,8 +47,8 @@ const hora = (iso) => {
 const MARCA_DO_PASSO = { feito: "✓", fazendo: "▶", pendente: "○", cancelado: "✕" };
 const MARCA_DO_TIPO = { usuario: "›", resposta: "◆", raciocinio: "…", comando: "$", edicao: "±", ferramenta: "⊙", busca: "⌕", subagente: "⑂", tarefas: "☰", compactacao: "⇊", pedido: "?", aviso: "!", notificacao: "•", erro: "✕", checkpoint: "◇", outro: "·" };
 
-function estadoDaSala(doc, estado) {
-  return el(doc, "span", { class: "tl-estado" }, [el(doc, "span", { class: "estado", "data-estado": estado, "aria-hidden": "true" }), T.estado[estado] ?? String(estado ?? "")]);
+function estadoDaSala(doc, estado, label) {
+  return el(doc, "span", { class: "tl-estado" }, [el(doc, "span", { class: "estado", "data-estado": estado, "aria-hidden": "true" }), label ?? T.estado[estado] ?? String(estado ?? "")]);
 }
 
 function secao(doc, chave, titulo, filhos, assinatura) {
@@ -103,6 +105,21 @@ export function montarSecoes(doc, tela) {
   const nivel = tela.nivel === "conteudo" ? "conteudo" : "resumo";
   const sala = tela.sala ?? {};
   const secoes = [];
+
+  if (tela.session) {
+    const s = tela.session;
+    const when = (stamp) => stamp ? new Date(stamp).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : null;
+    const facts = el(doc, "dl", { class: "session-facts" });
+    for (const [term, value] of [["Tool", findTool(s.tool)?.name], ["Project", s.project],
+      ["Model", s.model], ["Provider", s.provider], ["Last update", when(s.updated)], ["Created", when(s.created)],
+      ["Steps", s.steps], ["Messages", s.messages], ["Tool calls", s.calls]]) {
+      if (value != null) facts.append(el(doc, "dt", {}, term), el(doc, "dd", {}, String(value)));
+    }
+    const parts = [facts];
+    if (s.command) parts.push(el(doc, "p", { class: "resume-intro" }, "Run in the original working directory to resume."), resumeHint(doc, s.command));
+    else parts.push(el(doc, "p", { class: "tl-nota" }, "Open the original tool for the conversation."));
+    return [secao(doc, "session", "Session details", parts, JSON.stringify(s))];
+  }
 
   if (tela.pedido) {
     const p = tela.pedido;
@@ -179,6 +196,8 @@ export function montarSecoes(doc, tela) {
 /** A linha sob o título: estado, modelo e esforço, com as palavras do mundo. */
 export function montarSubtitulo(doc, tela) {
   const sala = tela.sala ?? {};
+  if (tela.session) return el(doc, "p", { class: "tl-sub" },
+    [estadoDaSala(doc, sala.estado, sala.estado === "parado" ? "Saved" : null), " · Local metadata only"]);
   const modelo = sala.modeloNome ?? sala.modelo ?? tela.modelo;
   const partes = [modelo ? ` · ${modelo}` : ` · ${T.modeloNaoInformado}`, ` · ${T.esforcoEmFrase(sala.esforco ? (T.esforco[sala.esforco] ?? sala.esforco) : null)}`];
   if (sala.provedorNome) partes.push(` · ${T.via(sala.provedorNome)}`);
@@ -239,7 +258,7 @@ export function criarTela({ aoFechar = () => {}, actions = null, buscar = (...a)
   /** Troca só as seções que mudaram, sem roubar o foco nem a posição de leitura. */
   function aplicar(dados) {
     sub.replaceChildren(montarSubtitulo(doc, dados));
-    oculto.hidden = dados.nivel === "conteudo";
+    oculto.hidden = dados.nivel === "conteudo" || !!dados.session;
     const novas = montarSecoes(doc, dados);
     // Âncora de leitura: o primeiro elemento com chave que começa dentro da tela (o que está sendo lido), e
     // onde ele estava. Com a tela no topo não há âncora: o que entra novo aparece em cima.
@@ -283,7 +302,7 @@ export function criarTela({ aoFechar = () => {}, actions = null, buscar = (...a)
     controlador?.abort();
     controlador = new AbortController();
     try {
-      const resposta = await buscar(`/tela/${encodeURIComponent(sala)}`, { signal: controlador.signal, cache: "no-store" });
+      const resposta = await buscar(sourcePath(`/tela/${encodeURIComponent(sala)}`), { signal: controlador.signal, cache: "no-store" });
       if (minha !== geracao) return;
       if (resposta.status === 404) {
         mostrarAviso(P.semSala);

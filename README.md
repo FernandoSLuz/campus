@@ -1,10 +1,12 @@
-# Campus for T3 Code
+# Campus
 
-See which threads need you, what your agents are doing and how much usage is left. Campus turns your T3 Code environments into a read-only workspace. Each building represents a machine, each floor a project and each room a thread. The sidebar works even when the browser cannot draw the 3D scene.
+Explore your coding sessions in a 3D campus, on a space station, in a platform game or from the cockpit of a ship. Pick the tool you use, find a project and open a room to see its details. The same data is available in a keyboard-accessible list, even without WebGL.
+
+Campus is read-only. T3 Code can show linked machines, pending requests, provider activity and reported limits. Standalone tools can show saved sessions without a T3 installation. A model provider appears inside a tool’s world when the source identifies it.
 
 **Unofficial community project.** Campus was inspired by T3 Office. It runs independently of [T3 Code](https://t3.codes/) and has no affiliation with T3 or Ping Labs.
 
-[Try the demo](#try-the-demo) · [Connect T3](#connect-to-t3) · [Read the meters](#data-centers) · [Make a pack](docs/packs.md) · [Contribute](CONTRIBUTING.md)
+[Try the demo](#try-the-demo) · [Choose a tool](#choose-a-tool) · [Connect T3](#connect-to-t3) · [Read the meters](#data-centers) · [Make a pack](docs/packs.md) · [Contribute](CONTRIBUTING.md)
 
 ## Try the demo
 
@@ -25,6 +27,19 @@ Open [localhost](http://127.0.0.1:4317/) and try these actions.
 | Choose **Map** | Pick a building or a bridge. Switch between Studio and Orbital in **Style**. |
 
 For a busy six-building example, stop the first server with Ctrl+C and run `npm run demo -- --demo=campus --pack orbital`. Use only fictional data in screenshots, issues and recordings. The demo script ignores provider configuration inherited from the shell. Passing an explicit `--usage` source will override its sample balances.
+
+## Choose a tool
+
+After `npm ci --ignore-scripts`, run one of the following commands on the computer that stores your sessions.
+
+```sh
+npm start -- --tool codex
+npm start -- --tools claude,codex,copilot,antigravity
+```
+
+Open [Choose a tool](http://127.0.0.1:4317/?view=tools), select an app and press **Connect**. To switch later, select **Campus** in the top bar. Each tab keeps its own tool, gameplay and style. **History** lists older sessions and separates them from sessions archived in the original tool. A session may include a command you can copy into your own terminal.
+
+The [connection guide](docs/tools.md) covers T3 Code, Orca, Paseo, Emdash, Codex, Claude Code, GitHub Copilot CLI, Antigravity, Cursor, OpenCode, Pi, Hermes Agent and DeepSeek Harness. It explains which data each can provide and how to choose a custom profile.
 
 ## Connect to T3
 
@@ -61,8 +76,10 @@ Run `npm start -- --help` for the full list. Pass options after npm’s `--` sep
 
 | Flag | Description |
 |---|---|
+| `--tool <id>` | Open one tool. With `--tools`, it selects the starting tool from that list. |
+| `--tools <ids>` | Comma-separated list of allowed tools, or `all` including the Orca CLI. Also available as `T3_CAMPUS_TOOLS`. |
 | `--demo[=shape]` | Run with made-up data (`small`, `real`, `full`, `campus`) |
-| `--no-demo` | Refuse to start if `T3_CAMPUS_TOKEN_FILE` is not set |
+| `--no-demo` | Refuse the demo fallback when T3 is enabled but has no session |
 | `--port <n>` | Port on `127.0.0.1` (default: `4317`) |
 | `--pack <folder\|name>` | Content pack folder or built-in name (`studio`, `orbital`, `starter`) |
 | `--screen <level>` | Room screen panel level: `summary` (default) or `content` |
@@ -105,6 +122,8 @@ Zoom out to spot requests, errors and active rooms. Zoom in to read the model, e
 To share a particular view, append `?pack=orbital&motion=events&light=1` to the Campus URL. Choose `studio` or `orbital` for the style, `live`, `events` or `off` for motion, and `1` or `0` for light mode. The static demo also includes `starter`. Existing links and pack folder names still work.
 
 ## Data centers
+
+In standalone mode, **On the map** groups sessions by reported provider and model. Select a session to inspect it or **Show rack** to visit the provider. When a tool does not report a provider, Campus leaves the session in its project. Saved sessions alone cannot tell you how much quota remains. The following usage features apply to T3 and the fictional demo.
 
 Select **Data centers** near the top of the sidebar for all environments. Tap the **Data centers** sign on a floor to filter by that building. It opens **Running now** if there is activity but no reported quota. Tap a provider sign, rack or battery to inspect a specific provider. The sidebar summarizes the providers closest to a limit and separates independent groups within a provider. The full panel also works without WebGL. Bookmark `/?view=usage` for limits or `/?view=running` for activity.
 
@@ -161,6 +180,7 @@ Choose **Style** to switch between Studio, Orbital and Starter. Choose **World**
 ## Privacy and performance
 
 - Campus listens on `127.0.0.1`. It checks the requested host. An extra allowed host does not provide authentication. Anyone with access to the page can read the data it shows.
+- Standalone readers show project labels, short session identifiers, dates and reported model or activity metadata. Resume commands include the session ID. No message bodies, working paths or titles are sent by these readers. Restrict the host with `--tools`. Run `npm run demo` for an isolated sample.
 - The T3 adapter needs only `orchestration:read`. Incoming message bodies, tool output and titles are rendered as text. Avoid sharing any live views, logs, browser storage or exports.
 - `--usage-cache` selects provider IDs, enabled and installed flags, status, authentication status, usage windows and reset credits from local JSON files. It excludes account details. The server rechecks the cache when a page connects, when Data centers opens and after a reported reset. Output sampling is a separate option.
 - The 3D renderer reuses geometry and updates moving regions. It sleeps when hidden, scrolled out of view, idle or covered by a dialog. On slower frames, Light mode can reduce the moving scene’s resolution while keeping text and controls sharp. Software-rendering tests check reference scenes against 100 draw calls, 100,000 triangles and a Live CPU target of 0.6 of one core. Actual frame rates depend on the browser, hardware and scene.

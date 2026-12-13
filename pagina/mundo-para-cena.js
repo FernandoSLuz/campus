@@ -3,6 +3,7 @@
 
 import { janelaComPeriodo, ponteEmTexto, voltaEmTexto } from "../nucleo/texto.js";
 import { T } from "../nucleo/textos.js";
+import { isSessionView } from "../nucleo/tools.js";
 import { compararUso, escopoDaJanela, limitesDaCota, nomeDoCentro, outputSummary } from "../nucleo/uso.js";
 
 /**
@@ -210,6 +211,9 @@ export function dadosDoAndar(mundo, idDoProjeto, { fabricanteDoModelo = () => nu
   // modelo e o provedor, mas a sala dos servidores não abre mais uma coluna e a sala fica sem cabo.
   const semVao = [];
   for (const s of [...salasDoMundo, ...deFora]) {
+    // A saved model name still belongs on its desk. Without a reported
+    // provider there is no addressable rack, cable or usage action.
+    if (isSessionView(mundo) && !s.provedor) continue;
     for (const [id, daSala] of [[s.modelo, true], [trocas[s.id], false]]) {
       if (!id) continue;
       // O modelo da sala precisa estar na lista do provedor dela (é lá que ficam o rack e a ponta do cabo),
@@ -267,6 +271,7 @@ export function dadosDoAndar(mundo, idDoProjeto, { fabricanteDoModelo = () => nu
   return {
     ambiente: { id: ambiente.id, nome: encurtar(ambiente.nome, TETO_DO_NOME_CURTO) },
     andar: { id: projeto.id, nome: encurtar(projeto.nome, TETO_DO_NOME_CURTO) },
+    ...(isSessionView(mundo) ? { sessionFloor: true } : {}),
     salas,
     voce: {
       nome: T.voce,
@@ -570,7 +575,7 @@ export function entradasESaidas(anterior, atual) {
 /** A planta do andar: duas fileiras de salas com o corredor no meio, a praça na frente e os servidores ao lado. */
 export function plantaDoAndar(dados) {
   const maiorVaga = Math.max(-1, ...dados.salas.map((s) => s.vaga));
-  const colunas = Math.max(3, Math.ceil((maiorVaga + 1) / 2));
+  const colunas = Math.max(dados.sessionFloor ? 2 : 3, Math.ceil((maiorVaga + 1) / 2));
   const largura = colunas * SALA.passo;
   // A primeira coluna fica sempre no mesmo x e o andar cresce só para a direita: se ele ficasse
   // centrado, uma coluna a mais empurraria todas as salas meio passo.
@@ -597,7 +602,18 @@ export function plantaDoAndar(dados) {
   const VAGAS = dados.provedores.map((_, i) => ({ centro: [esquerda + 3 + Math.floor(i / 3) * 4.5, VAOS_DO_PROVEDOR[i % 3]], tamanho: [4, 3] }));
   // O totem do título, fora da quina da frente à esquerda da laje (o enquadre do andar inteiro o inclui).
   const TITULO = { centro: [meio - largura / 2 - 1.2, ANDAR.centro[1] + ANDAR.tamanho[1] / 2 + 1.0], tamanho: [3.4, 1.4], altura: 2.6 };
-  return { MODULO: 1, SALAS, ANDAR, CORREDOR, VAOS, MESA, FILA, PRACA, DATA_CENTER, VAGAS, TITULO, colunas };
+  const floor = { MODULO: 1, SALAS, ANDAR, CORREDOR, VAOS, MESA, FILA, PRACA, DATA_CENTER, VAGAS, TITULO, colunas };
+  // Vacant bays become planted courts or observation decks. They stay well
+  // inside room boundaries, leaving cable lanes and sight lines unobstructed.
+  if (dados.sessionFloor) {
+    const occupied = new Set(dados.salas.map((s) => s.vaga));
+    floor.courts = [];
+    for (let i = 0; i < colunas * 2 && floor.courts.length < 3; i++) {
+      if (!occupied.has(i)) floor.courts.push([x0 + Math.floor(i / 2) * SALA.passo, FILEIRAS[i % 2], i]);
+    }
+    if (!VAGAS.length) floor.courts.push([DATA_CENTER.centro[0], DATA_CENTER.centro[1], 6]);
+  }
+  return floor;
 }
 
 /**
@@ -687,6 +703,7 @@ function emObras(mundo, id) {
  * Fonte que não responde deixa o distrito em obras (`semFonte` com o motivo), sem erro.
  */
 export function sensorDoAndar(mundo, projeto, salas) {
+  if (isSessionView(mundo)) return {};
   const porTipo = new Map();
   for (const s of salas) {
     if (!s.ferramenta) continue;

@@ -27,6 +27,8 @@ import { abrirLivro, caminhoPadrao } from "../nucleo/registro.js";
 import { builtInStyle } from "../pagina/pacote.js";
 import { criarServidor } from "./http.js";
 import { criarMundoVivo } from "./mundo-vivo.js";
+import { createTools, selection, toolList } from "./tools.js";
+import { findTool, TOOLS } from "../nucleo/tools.js";
 import { lerPacote, PASTA_DOS_PACOTES, pastaDoPacote } from "./pacote.js";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -67,13 +69,16 @@ export const MENSAGEM_SEM_SESSAO = [
 ].join("\n");
 
 export const AJUDA = [
-  `t3-campus ${VERSAO} — read-only 3D world for T3 Code`,
+  `t3-campus ${VERSAO} — a read-only 3D world for your coding tools`,
   "",
   "Usage:",
   "  t3-campus [options]",
   "  t3-campus new-pack <folder>",
   "",
   "Options:",
+  "  --tool <id>            Open this tool directly, without a T3 session for standalone tools",
+  "  --tools <ids>          Enable a comma-separated selection or all (T3_CAMPUS_TOOLS)",
+  "                         " + TOOLS.map((tool) => tool.id).join(", "),
   "  --demo[=shape]         Run with made-up data (shapes: small, real, full, campus)",
   "  --no-demo              Refuse to start without a T3 session",
   "  --port <n>             Port on 127.0.0.1 (default: 4317)",
@@ -118,6 +123,10 @@ export function argumentos(lista, env = {}) {
       if (!forma || !FORMAS[forma]) throw new Error(`unknown --demo shape: ${a.slice(7)} (use small, real, full or campus)`);
       saida.demo = forma;
     } else if (a === "--no-demo" || a === "--sem-demo") saida.semDemo = true;
+    else if (a === "--tool") saida.tool = proximoValor(lista, i++, a);
+    else if (a.startsWith("--tool=")) saida.tool = a.slice(7);
+    else if (a === "--tools") saida.tools = toolList(proximoValor(lista, i++, a));
+    else if (a.startsWith("--tools=")) saida.tools = toolList(a.slice(8));
     else if (a === "--port" || a === "--porta") saida.porta = Number(proximoValor(lista, i++, a));
     else if (a.startsWith("--port=")) saida.porta = Number(a.slice(7));
     else if (a.startsWith("--porta=")) saida.porta = Number(a.slice(8));
@@ -138,6 +147,10 @@ export function argumentos(lista, env = {}) {
     else if (a === "--usage-cache" || a === "--cota-cache") saida.cotaCache = true;
     else throw new Error(`unknown option: ${a}`);
   }
+  if (!saida.demo && !saida.tools && !saida.tool && env.T3_CAMPUS_TOOLS) saida.tools = toolList(env.T3_CAMPUS_TOOLS);
+  if (saida.tool !== undefined && (!findTool(saida.tool) || saida.tool === "demo")) throw new Error("unknown --tool, see --help");
+  if (saida.tool && saida.tools && !saida.tools.includes(saida.tool)) throw new Error("--tool must be included in --tools");
+  if (saida.demo && (saida.tool || saida.tools)) throw new Error("--demo and tool connections cannot be used together");
   if (env.T3_CAMPUS_LINKED === "1") saida.ambientesVinculados = true;
   if (!saida.demo && env.T3_CAMPUS_TOKEN_RATE === "1") saida.tokenRate = true;
   if (saida.demo && saida.tokenRate) throw new Error("--demo and --token-rate cannot be used together");
@@ -213,9 +226,10 @@ export async function principal(argv = process.argv.slice(2), env = process.env)
     return;
   }
 
-  const token = args.demo ? null : lerToken(env);
-  if (args.semDemo && !token) {
-    throw new Error(`no T3 session (T3_CAMPUS_TOKEN_FILE is not set) and --no-demo requested.\nSee the README for private read-only session setup.`);
+  const plan = selection(args);
+  const token = plan.t3 ? lerToken(env) : null;
+  if (plan.t3 && !token && (args.semDemo || args.tool === "t3" || args.tools?.length === 1)) {
+    throw new Error(`no T3 session (T3_CAMPUS_TOKEN_FILE is not set).${args.semDemo ? " --no-demo requested." : ""}\nSee the README for private read-only session setup.`);
   }
 
   const pacote = lerPacote(pastaDoPacote(args.pack));
@@ -229,7 +243,9 @@ export async function principal(argv = process.argv.slice(2), env = process.env)
   let vivo;
   let modo;
   let tela;
-  if (args.demo || !token) {
+  if (plan.initial && plan.initial !== "demo" && !token) {
+    modo = plan.initial;
+  } else if (args.demo || !token) {
     const demo = adaptadoresDemo({ forma: args.demo ?? "real", agora: Date.now(), comOTempo: true, cenasDoCampus: true });
     const { fonte } = demo;
     const adaptadores = args.cota ? [...demo.adaptadores.filter((a) => a.id !== "cota"), criarAdaptadorCota(args.cota)] : demo.adaptadores;
@@ -257,9 +273,12 @@ export async function principal(argv = process.argv.slice(2), env = process.env)
       : (sala) => lerTela(fonte, sala.id, { nivel: args.tela, pedidoDe: sala.pedido?.de ?? null });
   }
 
-  const { abrir, fechar } = criarServidor({ vivo, porta: args.porta, aceitar: args.aceitar, tela, provas: false, pacote });
+  const tools = createTools({ primary: vivo ? { id: modo, vivo, tela } : null, ...plan, env });
+  const { abrir, fechar } = criarServidor({ tools, porta: args.porta, aceitar: args.aceitar, provas: false, pacote });
   const porta = await abrir();
-  console.log(`Campus at http://127.0.0.1:${porta}/ · ${modo === "demo" ? "demo mode (made-up data)" : "reading local T3 Code (read-only)"}`);
+  const opening = tools.defaultId;
+  console.log(`Campus at http://127.0.0.1:${porta}/ · ${opening === "demo" ? "demo mode (made-up data)" : "reading local " + findTool(opening).name + " (read-only)"}`);
+  if (plan.allowed.some((id) => id !== "t3")) console.log(`Choose a tool at http://127.0.0.1:${porta}/?view=tools`);
   if (pacote.ok) {
     const style = builtInStyle(pacote.manifesto.name);
     const label = style && pacote.raiz === join(PASTA_DOS_PACOTES, style.id) ? style.label : pacote.manifesto.name;

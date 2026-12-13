@@ -25,6 +25,9 @@ const PAGINA_ARQUIVOS = [
   "uso.js",
   "tela.css",
   "app.js",
+  "tools.js",
+  "tools.css",
+  "source.js",
   "flight.js",
   "flight-art.js",
   "flight-cockpit.js",
@@ -101,7 +104,7 @@ for (const arq of PAGINA_ARQUIVOS) {
 
 // 2. Núcleo + registro em memória puro para o navegador (sem node:fs).
 mkdirSync(join(destino, "nucleo"), { recursive: true });
-for (const arq of ["mundo.js", "texto.js", "textos.js", "uso.js"]) {
+for (const arq of ["mundo.js", "texto.js", "textos.js", "uso.js", "tools.js"]) {
   copyFileSync(join(RAIZ, "nucleo", arq), join(destino, "nucleo", arq));
 }
 // Extrai apenas a função pura `criarLivro` de nucleo/registro.js (sem imports de node:fs/os/path).
@@ -187,9 +190,13 @@ async function lerMundo() {
 const manifestUrl = new URL(\`./pacotes/\${pack}/pack.json\`, document.baseURI);
 
 const fetchOriginal = window.fetch.bind(window);
+document.documentElement.dataset.staticDemo = "true";
 window.fetch = async (input, init) => {
   const url = typeof input === "string" ? input : input?.url ?? "";
   const path = new URL(url, location.href).pathname;
+  if (path === "/tools.json" || path.endsWith("/tools.json")) {
+    return Response.json({ defaultId: "demo", static: true, tools: [{ id: "demo", state: "ready" }] });
+  }
   if (path === "/pacote.json" || path.endsWith("/pacote.json")) {
     const response = await fetchOriginal(manifestUrl);
     if (!response.ok) return response;

@@ -18,7 +18,7 @@ export const inicial = (texto) => String(texto ?? "?").trim().charAt(0).toUpperC
 export function desenharMarca(ctx, id, x, y, lado, cor) {
   if (!temMarca(id)) return false;
   tintas.add(cor);
-  const { caixa, caminho } = MARCAS[id];
+  const { caixa, badge: caminho = MARCAS[id].caminho } = MARCAS[id];
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(lado / caixa, lado / caixa);
@@ -59,7 +59,7 @@ function contorno(origem, destino) {
 
 function contornoDaMarca(id) {
   if (!contornos.has(id)) {
-    const { caixa, caminho } = MARCAS[id];
+    const { caixa, badge: caminho = MARCAS[id].caminho } = MARCAS[id];
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${caixa} ${caixa}"><path fill-rule="evenodd" d="${caminho}"/></svg>`;
     const formas = new SVGLoader().parse(svg).paths.flatMap((c) => c.toShapes()).map((f) => {
       const forma = contorno(f, new THREE.Shape());

@@ -1,6 +1,7 @@
 // A visão de uso só depende do mundo neutro, inclusive quando não há WebGL.
 // Output rate and the number of running tasks are independent of remaining quota.
 import { T, percentual } from "/nucleo/textos.js";
+import { isSessionView, sessionCount, sessionStamp } from "/nucleo/tools.js";
 import { compararUso, limitesDaCota, escopoDaJanela, gruposDeUso, nomeDoCentro, otherReports, outputSummary } from "/nucleo/uso.js";
 import { janelaComPeriodo, nomeDaJanela, periodoAdicional, voltaEmTexto } from "/nucleo/texto.js";
 
@@ -139,7 +140,7 @@ export function usoNoCatalogo(p, mundo, reports) {
   return preview;
 }
 
-function resumo(abrir, dados, semConexao, variosAmbientes) {
+function resumo(abrir, dados, semConexao, variosAmbientes, sessions) {
   const titulo = no("span", "uso-chamada");
   const n = dados.totalEmCurso;
   titulo.append(no("span", "uso-icone"), no("strong", "", T.centros));
@@ -190,9 +191,10 @@ function resumo(abrir, dados, semConexao, variosAmbientes) {
     }
     if (resumo.length < grupos.length) itens.push(no("span", "uso-mais-grupos", U.maisGrupos(grupos.length - resumo.length)));
   }
-  if (!dados.medidas.length && !semConexao) itens.push(no("span", "uso-sem", U.fonte));
+  if (!dados.medidas.length && !semConexao) itens.push(no("span", "uso-sem", sessions
+    ? dados.linhas.length ? "Browse sessions by provider and model" : "See activity without a reported provider" : U.fonte));
   abrir.replaceChildren(...itens);
-  abrir.hidden = false;
+  abrir.hidden = sessions && !dados.linhas.length && !dados.semProvedor.length;
 }
 
 function botaoDoRack(l, modelo) {
@@ -236,7 +238,7 @@ function cabecalho(l, podeVer, lider, atividade, selecionado) {
   return topo;
 }
 
-function porModelo(l, mundo, podeVer) {
+function porModelo(l, mundo, podeVer, sessions = false) {
   const bloco = no("div", "uso-modelos");
   const grupos = new Map();
   for (const t of l.tarefas) {
@@ -248,15 +250,26 @@ function porModelo(l, mundo, podeVer) {
     const sub = tarefas.filter((t) => t.subagente).length;
     const linha = no("div", "uso-modelo");
     const dados = no("div");
-    dados.append(no("strong", "", nome), no("span", "uso-origem", juntar(tarefas.length > sub && U.ativas(tarefas.length - sub), sub && U.agentes(sub))));
+    dados.append(no("strong", "", nome));
+    if (!sessions) dados.append(no("span", "uso-origem", juntar(tarefas.length > sub && U.ativas(tarefas.length - sub), sub && U.agentes(sub))));
     if (grupos.size > 1 && tarefas.some((t) => t.outputRate != null)) dados.append(speedLabel(tarefas));
-    linha.append(dados, no("strong", "uso-contagem", U.atividade(tarefas.length)));
+    linha.append(dados, no("strong", "uso-contagem", sessions ? sessionCount(tarefas.length) : U.atividade(tarefas.length)));
     if (podeVer && id) linha.append(botaoDoRack(l, id));
     const salas = no("div", "uso-salas");
-    for (const idSala of new Set(tarefas.map((t) => t.sala))) {
-      const s = mundo.salas.find((s) => s.id === idSala);
-      if (!s) continue;
-      const b = botao("uso-sala", s.nome);
+    const rooms = [...new Set(tarefas.map((t) => t.sala))].map((room) => mundo.salas.find((s) => s.id === room)).filter(Boolean);
+    if (sessions) {
+      salas.classList.add("session-rows");
+      rooms.sort((a, b) => (b.atualizadaEm ?? 0) - (a.atualizadaEm ?? 0));
+    }
+    for (const s of rooms) {
+      const project = sessions && mundo.projetos.find((p) => p.id === s.projeto);
+      const shortName = id && s.nome.startsWith(nome + " · ") ? s.nome.slice(nome.length + 3) : s.nome;
+      const b = botao("uso-sala", project ? juntar(project.nome, shortName) : s.nome);
+      if (sessions && sessionStamp(s.atualizadaEm)) {
+        const time = no("time", "", sessionStamp(s.atualizadaEm));
+        time.dateTime = new Date(s.atualizadaEm).toISOString();
+        b.append(time);
+      }
       b.dataset.irSala = s.id;
       salas.append(b);
     }
@@ -282,6 +295,13 @@ function ficha(l, mundo, { podeVer, atividade, lider = false, modelo = null, has
   const item = no("article", "uso-ficha");
   item.dataset.instancia = l.p.id;
   item.append(cabecalho(l, podeVer, lider, atividade, modelo));
+  if (isSessionView(mundo) && !atividade && !l.janelas.length) {
+    const rooms = mundo.salas.filter((s) => !s.arquivada && s.provedor === l.p.id);
+    const tarefas = rooms.map((s) => ({ sala: s.id, modelo: s.modelo }));
+    if (modelo) tarefas.sort((a, b) => Number(b.modelo === modelo) - Number(a.modelo === modelo));
+    item.append(porModelo({ ...l, tarefas }, mundo, podeVer, true));
+    return item;
+  }
   if (modelo && !atividade && !hasOtherReports) {
     const nome = l.p.modelos.find((m) => m.id === modelo)?.nome ?? modelo;
     const n = l.tarefas.filter((t) => t.modelo === modelo).length;
@@ -355,19 +375,28 @@ export function criarPainelDeUso({ aoCobrir, aoVerRack, aoVerSala, temCena }) {
       foco = modelo = null;
       if (semProvedor.length) emAtividade = true;
     }
+    const sessions = isSessionView(mundo) && !atuais.length;
+    if (sessions) {
+      limites.textContent = "On the map";
+      limites.hidden = !linhas.length && semProvedor.length > 0;
+      atividade.hidden = totalEmCurso == null;
+      if (limites.hidden) emAtividade = true;
+      if (atividade.hidden) emAtividade = false;
+    }
     ambiente.hidden = Boolean(foco) || mundo.ambientes.length < 2;
-    periodo.hidden = emAtividade || Boolean(foco);
+    periodo.hidden = sessions || emAtividade || Boolean(foco);
     exibirOpcao(ambiente);
     exibirOpcao(periodo);
     todos.hidden = !foco;
     limites.setAttribute("aria-pressed", String(!emAtividade));
     atividade.setAttribute("aria-pressed", String(emAtividade));
-    const visiveis = selecionada ? [selecionada] : emAtividade ? ativas : linhas.filter((l) => l.janelas.length || l.p.reservas?.length);
-    const sem = selecionada ? [] : linhas.filter((l) => emAtividade ? l.trabalhando == null : !l.janelas.length && !l.p.reservas?.length);
+    const visiveis = selecionada ? [selecionada] : emAtividade ? ativas : sessions ? linhas : linhas.filter((l) => l.janelas.length || l.p.reservas?.length);
+    const sem = selecionada || sessions ? [] : linhas.filter((l) => emAtividade ? l.trabalhando == null : !l.janelas.length && !l.p.reservas?.length);
     const avulsas = emAtividade && !selecionada ? semProvedor : [];
     const contagem = totalEmCurso == null ? U.semLeitura : U.atividade(totalEmCurso);
     el("uso-resumo").textContent = semConexao ? juntar(U.anterior, hora(mundo.agora))
       : selecionada ? juntar(nomeDoCentro(selecionada.p), selecionada.maquina?.nome)
+      : sessions ? emAtividade ? "Active sessions on the map" : "Providers reported by mapped sessions"
       : juntar(totalProvedores ? U.total(atuais.length, totalProvedores) : null, contagem);
     const falha = mundo.fontes?.some((f) => f.id === "cota" && f.estado !== "ok");
     const mensagem = semConexao ? U.conexao : mundo.loadingLinked ? T.loadingLinked : falha ? U.falha : "";
@@ -375,7 +404,9 @@ export function criarPainelDeUso({ aoCobrir, aoVerRack, aoVerSala, temCena }) {
     el("uso-aviso").hidden = !mensagem;
     const contexto = { atividade: emAtividade, podeVer: temCena(), modelo };
     const conteudo = [];
-    if (!selecionada && visiveis.length && !semConexao) conteudo.push(no("p", "uso-criterio",
+    if (sessions && !emAtividade && visiveis.length && !semConexao) conteudo.push(no("p", "uso-criterio",
+      "Open a session below to see its details. These local records do not include account limits."));
+    else if (!selecionada && visiveis.length && !semConexao) conteudo.push(no("p", "uso-criterio",
       emAtividade ? U.criterioAtividade : juntar(U.criterio, U.comparacao, U.relogio)));
     const maior = (l) => emAtividade ? l?.trabalhando : l?.atual?.usado;
     const unico = !semConexao && !selecionada && !avulsas.length && maior(visiveis[0]) > 0 && maior(visiveis[0]) !== maior(visiveis[1]);
@@ -389,7 +420,8 @@ export function criarPainelDeUso({ aoCobrir, aoVerRack, aoVerSala, temCena }) {
     }
     for (const grupo of avulsas) conteudo.push(semCatalogo(grupo, mundo));
     if (!visiveis.length && !avulsas.length) {
-      const vazio = maquina?.alcancavel === false ? U.rede : !linhas.length && !filtro.tipo ? U.semProjeto
+      const vazio = sessions ? "No mapped sessions currently report a provider or activity."
+        : maquina?.alcancavel === false ? U.rede : !linhas.length && !filtro.tipo ? U.semProjeto
         : emAtividade ? (sem.length === linhas.length ? U.semLeitura : U.semAtividade) : filtro.tipo ? U.semMedida : U.fonte;
       conteudo.push(no("p", "uso-vazio", vazio));
     }
@@ -421,12 +453,14 @@ export function criarPainelDeUso({ aoCobrir, aoVerRack, aoVerSala, temCena }) {
     // Não refaz a janela aberta por atividade alheia (cursor, registro de leitura etc.).
     const nomes = new Map(mundo.salas.map((s) => [s.id, s.nome]));
     const tarefas = (l) => l.tarefas.map((t) => [t, nomes.get(t.sala)]);
-    const chave = JSON.stringify([semConexao, temCena(), mundo.loadingLinked, mundo.fontes?.map((f) => [f.id, f.estado]), mundo.ambientes.map((a) => [a.id, a.nome, a.alcancavel]),
+    const mapped = isSessionView(mundo) && [mundo.salas.map((s) =>
+      [s.id, s.provedor, s.modelo, s.nome, s.projeto, s.atualizadaEm]), mundo.projetos.map((p) => [p.id, p.nome])];
+    const chave = JSON.stringify([semConexao, temCena(), mundo.loadingLinked, mapped, mundo.fontes?.map((f) => [f.id, f.estado]), mundo.ambientes.map((a) => [a.id, a.nome, a.alcancavel]),
       dados.semProvedor.map(tarefas),
       dados.linhas.map((l) => [l.p, l.trabalhando, l.janelas.map((j) => [j.vencida, voltaEmTexto(j.voltaEm, mundo.agora)]), tarefas(l)])]);
     if (assinatura === chave) return;
     assinatura = chave;
-    resumo(abrir, dados, semConexao, mundo.ambientes.length > 1);
+    resumo(abrir, dados, semConexao, mundo.ambientes.length > 1, isSessionView(mundo));
     desenhar();
   }
   function mostrar(id = null, idModelo = null, { atividade = false, ambiente: ambienteInicial = null } = {}) {

@@ -6,6 +6,7 @@
 import { conversationLink, threadLink } from "./archive.js";
 import { lista as emTexto } from "/nucleo/texto.js";
 import { T } from "/nucleo/textos.js";
+import { findTool, isSessionView, sessionCount } from "/nucleo/tools.js";
 import { compararUso, nomeDoCentro } from "/nucleo/uso.js";
 import { comRotulo, identificarCentro, usoNoCatalogo } from "./uso.js";
 
@@ -68,6 +69,9 @@ function linhaDoPredio(p, total) {
 
 /** Keep the compact disclosure and let keyboard users open the same directory as the map. */
 function arquivoDoAndar(p, nomeDoAndar, pai) {
+  if (p.arquivo.history) return criar("button", { type: "button", class: "uso-comparar", "data-open-archive": p.id,
+    "data-chave": "browse:" + p.id, "aria-haspopup": "dialog", "aria-controls": "archive",
+    "aria-label": "Browse history · " + nomeDoAndar, texto: p.arquivo.texto });
   const linhas = p.arquivo.salas.map((s) => {
     const url = threadLink(s.link);
     const title = url ? conversationLink(url, s.nome) : criar("span");
@@ -114,15 +118,19 @@ function quemTemFoco(raiz) {
 /** Em máquinas diferentes o mesmo nome pode indicar contas e catálogos diferentes. */
 function linhaDoProvedor(p, mundo, escolha, reports) {
   const ambiente = mundo.ambientes.find((a) => a.id === p.ambiente);
+  const sessions = isSessionView(mundo);
   const titulo = [nomeDoCentro(p), p.estado && p.estado !== "pronto" && (T.estadoDoProvedor[p.estado] ?? p.estado)].filter(Boolean).join(" · ");
   const filhos = [criar("div", { class: "uso-identidade" }, [
     identificarCentro(criar("strong", { texto: titulo }), p),
     criar("button", { type: "button", class: "uso-ir", "data-uso": p.id, "data-chave": `uso:${p.id}`, "aria-haspopup": "dialog",
-      "aria-label": T.uso.titulo(p.nome), texto: T.uso.detalhar }),
+      "aria-label": sessions ? `Sessions using ${p.nome}` : T.uso.titulo(p.nome), texto: sessions ? "Sessions" : T.uso.detalhar }),
   ])];
   const origem = [ambiente?.nome, nomeDoCentro(p) !== p.nome && T.uso.instancia(p.nome), p.catalogoAnteriorEm != null && T.catalogoAnterior].filter(Boolean);
   if (origem.length) filhos.push(criar("span", { class: "origem", texto: origem.join(" · ") }));
-  filhos.push(usoNoCatalogo(p, mundo, reports) ?? criar("span", { class: "nota", texto: mundo.loadingLinked ? T.checkingLinked : ambiente?.local === false ? T.usoRemotoNaoInformado : T.usoNaoInformado }));
+  if (sessions) {
+    const count = mundo.salas.filter((s) => !s.arquivada && s.provedor === p.id).length;
+    filhos.push(criar("span", { class: "nota", texto: sessionCount(count) + " on map" }));
+  } else filhos.push(usoNoCatalogo(p, mundo, reports) ?? criar("span", { class: "nota", texto: mundo.loadingLinked ? T.checkingLinked : ambiente?.local === false ? T.usoRemotoNaoInformado : T.usoNaoInformado }));
   if (typeof p.aceitaSubagentes === "boolean") filhos.push(criar("span", { class: "nota", texto: T.disponibilidadeSubagentes(p.aceitaSubagentes) }));
   const modelos = new Map(p.modelos.map((m) => [m.id, m.nome]));
   for (const sala of mundo.salas) {
@@ -136,7 +144,7 @@ function linhaDoProvedor(p, mundo, escolha, reports) {
       [...modelos].map(([id, nome]) => criar("option", { value: id, texto: nome })));
     if (modelos.has(escolha)) seletor.value = escolha;
     controles.push(comRotulo(seletor, T.nomeModelo));
-  } else controles.push(criar("span", { class: "nota", texto: T.uso.vazio }));
+  } else if (!sessions) controles.push(criar("span", { class: "nota", texto: T.uso.vazio }));
   if (ambiente || mundo.ambientes.some((a) => a.local)) {
     controles.push(criar("button", { type: "button", "data-rack": p.id, "data-chave": `rack:${p.id}`, "aria-label": `${modelos.size ? T.uso.verRack : T.uso.verVao} · ${p.nome}`, texto: modelos.size ? T.uso.verRack : T.uso.verVao }));
   }
@@ -170,11 +178,20 @@ export function desenharLista(raiz, mundo, { atual = null, registro = null } = {
   const abertos = new Set([...raiz.querySelectorAll("details[data-arquivo][open]")].map((d) => d.dataset.arquivo));
   const blocos = [];
 
-  blocos.push(criar("h2", { id: "secao-mesa", tabindex: -1, texto: T.suaMesa }));
-  blocos.push(t.fila.length ? criar("ul", { id: "fila", "data-secao": "fila" }, t.fila.map((f) => linhaDeSala(f, "precisa-de-voce", { secao: "fila", projeto: mundo.salas.find((s) => s.id === f.sala)?.projeto }))) : criar("p", { class: "vazio", texto: T.ninguemEsperando }));
+  const sessions = isSessionView(mundo);
+  const tool = sessions && findTool(mundo.modo);
+  blocos.push(criar("h2", { id: "secao-mesa", tabindex: -1, texto: sessions ? tool.name + " · Read only" : T.suaMesa }));
+  if (sessions) {
+    blocos.push(criar("p", { class: "nota", texto: tool.reads + ". Open a session for details. History lists sessions outside the map." }));
+  } else {
+    blocos.push(t.fila.length ? criar("ul", { id: "fila", "data-secao": "fila" }, t.fila.map((f) => linhaDeSala(f, "precisa-de-voce", { secao: "fila", projeto: mundo.salas.find((s) => s.id === f.sala)?.projeto }))) : criar("p", { class: "vazio", texto: T.ninguemEsperando }));
+  }
   // Visitantes esperando (link de convidado de 24 h): na sua mesa, logo depois da fila.
   if (t.visitantes.length) blocos.push(criar("ul", { class: "sensor", "data-secao": "visitas" }, t.visitantes.map((v) => linhaDoSensor(v, { secao: "visitas", projeto: mundo.salas.find((s) => s.id === v.sala)?.projeto }))));
-  if (registro) blocos.push(registro);
+  if (registro) {
+    registro.hidden = sessions;
+    blocos.push(registro);
+  }
 
   // O campus: um prédio por ambiente, na ordem das vagas, e quem está atravessando uma ponte. (Sem `id`:
   // um elemento com id "campus" vira `window.campus`, o nome que as provas usam para falar com a página.)
@@ -185,7 +202,7 @@ export function desenharLista(raiz, mundo, { atual = null, registro = null } = {
     blocos.push(criar("ul", { "data-secao": "passagens" }, t.passagens.map((x) => linhaDeSala({ ...x, texto: x.texto }, x.estado, { secao: "passagens", projeto: mundo.salas.find((s) => s.id === x.sala)?.projeto }))));
   }
 
-  blocos.push(criar("h2", { id: "secao-salas", tabindex: -1, texto: T.ambientes }));
+  blocos.push(criar("h2", { id: "secao-salas", tabindex: -1, texto: sessions ? "Sessions by project" : T.ambientes }));
   for (const a of t.ambientes) {
     blocos.push(criar("h3", { texto: a.texto }));
     if (a.naoLidas) blocos.push(criar("p", { class: "nota", texto: T.campus.naoLidas }));
@@ -207,14 +224,14 @@ export function desenharLista(raiz, mundo, { atual = null, registro = null } = {
     if (!a.projetos.length && !a.naoLidas) blocos.push(criar("p", { class: "nota", texto: T.soOPredio }));
   }
 
-  blocos.push(criar("h2", { id: "secao-catalogo", tabindex: -1, texto: T.provedores }));
-  const reports = compararUso(mundo).medidas;
-  if (t.provedores.length) blocos.push(criar("button", { type: "button", class: "uso-comparar", "data-uso": "", "data-chave": "comparar", "aria-haspopup": "dialog", texto: T.uso.ver }));
-  blocos.push(
-    t.provedores.length
+  if (!sessions || t.provedores.length) {
+    blocos.push(criar("h2", { id: "secao-catalogo", tabindex: -1, texto: T.provedores }));
+    const reports = compararUso(mundo).medidas;
+    if (t.provedores.length) blocos.push(criar("button", { type: "button", class: "uso-comparar", "data-uso": "", "data-chave": "comparar", "aria-haspopup": "dialog", texto: sessions ? "Sessions by provider" : T.uso.ver }));
+    blocos.push(t.provedores.length
       ? criar("ul", { class: "provedores" }, mundo.provedores.map((p) => linhaDoProvedor(p, mundo, escolhas.get(p.id), reports)))
-      : criar("p", { class: "vazio", texto: T.semProvedores }),
-  );
+      : criar("p", { class: "vazio", texto: T.semProvedores }));
+  }
   if (t.notaDaCota) blocos.push(criar("p", { class: "nota", texto: t.notaDaCota }));
 
   if (t.obras.length) {

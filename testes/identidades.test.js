@@ -15,6 +15,9 @@ test("as placas seguem a origem mesmo se o nome mudar, sem modelos ou com catál
     assert.equal(marcaDoProvedor({ ...p, modelos: [{ fabricante: "openai" }] }), marca);
   }
   assert.equal(marcaDoProvedor({ nome: "DeepSeek Harness" }), "deepseek");
+  assert.equal(marcaDoProvedor({ nome: "GitHub Copilot" }), "copilot");
+  assert.equal(marcaDoProvedor({ origem: "github-copilot" }), "copilot");
+  assert.equal(marcaDoProvedor({ nome: "Hermes Agent" }), "hermes");
   assert.equal(marcaDoProvedor({ id: "other", nome: "Other", modelos: [{ fabricante: "openai" }] }), null);
   assert.equal(marcaDoProvedor({ id: "codex", origem: "Unknown" }), null);
   assert.equal(marcaDoProvedor({ nome: "__proto__" }), null);

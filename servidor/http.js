@@ -71,7 +71,7 @@ function cabecalhoDaSala(sala, mundo) {
  * `pacote`: o pacote de conteúdo, como `lerPacote` (servidor/pacote.js) devolve; sem ele, o padrão. Pacote
  * com erro não derruba o servidor: /pacote.json diz o erro, a página o mostra, e a lista continua.
  */
-export function criarServidor({ vivo, porta = 4317, aceitar = [], tela = null, guardaTelaMs = 3000, sinalMs = 25000, relogio = () => Date.now(), provas = true, pacote = null }) {
+export function criarServidor({ vivo: primaryWorld, porta = 4317, aceitar = [], tela: primaryScreen = null, tools = null, guardaTelaMs = 3000, sinalMs = 25000, relogio = () => Date.now(), provas = true, pacote = null }) {
   pacote ??= padrao ??= lerPacote(join(PASTA_DOS_PACOTES, PACOTE_PADRAO), { sintaxe: false });
   const nomes = ["escritorio-facetado", "estacao-orbital"];
   const embutidos = new Map();
@@ -92,8 +92,12 @@ export function criarServidor({ vivo, porta = 4317, aceitar = [], tela = null, g
     ["/", join(RAIZ, "pagina")],
   ].map(([prefixo, pasta]) => [prefixo, realpathSync(pasta)]);
   const alternativas = [...embutidos.keys()].map((name) => ({ name }));
-  const telas = new Map();
-  const lerTela = async (sala, mundo) => {
+  const primary = { vivo: primaryWorld, tela: primaryScreen };
+  const screens = new WeakMap();
+  const lerTela = async (sala, mundo, source) => {
+    if (!screens.has(source)) screens.set(source, new Map());
+    const telas = screens.get(source);
+    const { tela } = source;
     const antes = telas.get(sala.id);
     if (antes && relogio() - antes.quando < guardaTelaMs) return antes.promessa;
     // Guarda a promessa, não o resultado: quem chega durante a leitura recebe a mesma.
@@ -110,9 +114,10 @@ export function criarServidor({ vivo, porta = 4317, aceitar = [], tela = null, g
     const responder = (status, corpo, tipo = "text/plain; charset=utf-8") => res.writeHead(status, { "content-type": tipo, "cache-control": "no-store", ...SEGURANCA }).end(corpo);
     if (!hospedeiros().has((req.headers.host ?? "").toLowerCase())) return responder(421, "address not accepted");
     if (req.method !== "GET" && req.method !== "HEAD") return responder(405, "read only");
-    let caminho;
+    let caminho, url;
     try {
-      caminho = decodeURIComponent(new URL(req.url, "http://x").pathname);
+      url = new URL(req.url, "http://x");
+      caminho = decodeURIComponent(url.pathname);
     } catch {
       return responder(400, "malformed address");
     }
@@ -136,6 +141,25 @@ export function criarServidor({ vivo, porta = 4317, aceitar = [], tela = null, g
       return responder(200, JSON.stringify(estado), TIPOS[".json"]);
     }
 
+    const dataPath = ["/archive", "/mundo", "/eventos"].includes(caminho) || caminho.startsWith("/tela/");
+    if (dataPath || caminho === "/tools.json") {
+      const site = req.headers["sec-fetch-site"];
+      if (site && !["none", "same-origin"].includes(site)) return responder(403, "same origin only");
+    }
+    if (caminho === "/tools.json") {
+      const id = primaryWorld?.mundo?.modo ?? "demo";
+      const catalog = tools?.list() ?? { defaultId: id, tools: [{ id, state: "ready" }] };
+      return responder(200, JSON.stringify(catalog), TIPOS[".json"]);
+    }
+    let source = primary;
+    if (dataPath) {
+      const ids = url.searchParams.getAll("tool");
+      if (ids.length > 1) return responder(400, "choose one tool");
+      if (tools) source = tools.source(ids[0]);
+      else if (ids.length && ids[0] !== (primaryWorld?.mundo?.modo ?? "demo")) source = null;
+      if (!source) return responder(404, "tool not enabled");
+    }
+    const { vivo, tela } = source;
     if (caminho === "/archive") {
       // The same immutable snapshot that supplied the counters. Never load chat
       // content or make a separate tour of the linked environments for a search.
@@ -176,7 +200,7 @@ export function criarServidor({ vivo, porta = 4317, aceitar = [], tela = null, g
       const sala = (mundo?.salas ?? []).find((s) => s.id === id && !s.arquivada);
       if (!sala) return json(404, JSON.stringify({ erro: "not a thread on the floor" }));
       try {
-        return json(200, await lerTela(sala, mundo));
+        return json(200, await lerTela(sala, mundo, source));
       } catch (erro) {
         return json(503, JSON.stringify({ erro: String(erro?.message ?? erro).slice(0, 200) }));
       }
@@ -258,6 +282,10 @@ export function criarServidor({ vivo, porta = 4317, aceitar = [], tela = null, g
   return {
     servidor,
     abrir: () => new Promise((ok, falha) => servidor.once("error", falha).listen(porta, "127.0.0.1", () => ok(servidor.address().port))),
-    fechar: () => new Promise((ok) => (servidor.closeAllConnections?.(), servidor.close(ok))),
+    fechar: () => new Promise((ok) => {
+      servidor.closeAllConnections?.();
+      tools?.close();
+      servidor.close(ok);
+    }),
   };
 }
