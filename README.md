@@ -1,9 +1,174 @@
 # Campus for T3 Code
 
-A read-only isometric view of threads, providers and environments.
-This independent community project is inspired by T3 Office.
+See which threads need you, what your agents are doing and how much usage is left. Campus turns your T3 Code environments into a read-only, isometric workspace. Each building represents a machine, each floor a project and each room a thread. The sidebar works even when the browser cannot draw the 3D scene.
 
-Use Node.js 24 or 26. Run `npm ci --ignore-scripts` and `npm run demo`,
-then open [the fictional demo](http://127.0.0.1:4317/). Run `npm test` to check your changes.
+**Unofficial community project.** Campus was inspired by T3 Office. It runs independently of [T3 Code](https://t3.codes/) and has no affiliation with T3 or Ping Labs.
 
-See [content packs](docs/packs.md), [the MIT license](LICENSE) and [third-party credits](THIRD_PARTY_NOTICES.md).
+[Try the demo](#try-the-demo) · [Connect T3](#connect-to-t3) · [Read the meters](#data-centers) · [Make a pack](docs/packs.md) · [Contribute](CONTRIBUTING.md)
+
+## Try the demo
+
+From the root of a checkout, use Node.js 24 or 26 and npm. The demo needs no account, API key or T3 installation.
+
+```sh
+npm ci --ignore-scripts
+npm run demo
+```
+
+Open [localhost](http://127.0.0.1:4317/) and try these three actions.
+
+| Action | What to look for |
+| --- | --- |
+| Pick a waiting agent | Read the request in **Screen**. A connected session can open the original T3 thread. |
+| Press **U** and choose **Running now** | See work by provider. Choose **Show rack** to follow a task to the server room. |
+| Choose **Map** | Pick a building or a bridge. Switch between Studio and Orbital in **Style**. |
+
+For a busy six-building example, stop the first server with Ctrl+C and run `npm run demo -- --demo=campus --pack orbital`. Use only fictional data in screenshots, issues and recordings. The demo script ignores provider configuration inherited from the shell. Passing an explicit `--usage` source will override its sample balances.
+
+## Connect to T3
+
+Keep the service on your machine. The defaults show project and thread names. **Screen** initially shows structure without message bodies. Only use `--screen content` when everyone who can access Campus is allowed to read the conversations.
+
+If you already have a read-only T3 session, point `T3_CAMPUS_TOKEN_FILE` at a file readable only by your user. Keep that file outside the repository. The following examples use a POSIX shell.
+
+```sh
+export T3_CAMPUS_TOKEN_FILE="$HOME/.config/t3-campus/token"
+npm start -- --no-demo
+```
+
+<details>
+<summary>Create a read-only session if you need one</summary>
+
+Check `t3 auth session issue --help` against your installed CLI. The following example requests read access for one hour. It sets private permissions before writing and refuses to overwrite an existing token.
+
+```sh
+(
+  umask 077
+  set -C
+  mkdir -p "$HOME/.config/t3-campus" &&
+  t3 auth session issue --scope orchestration:read --subject mcp-client --ttl 1h --label campus --token-only > "$HOME/.config/t3-campus/token"
+)
+```
+
+Then run the connection commands above. Campus cannot create or renew a session for you. After expiry, replace the file privately with a new read-only session and restart Campus.
+
+</details>
+
+Run `npm start -- --help` for the full list. Pass options after npm’s `--` separator, for example `npm start -- --no-demo --usage-cache --token-rate`. Without a token file, `--no-demo` prevents a silent switch to the sample data.
+
+### Options
+
+| Flag | Description |
+|---|---|
+| `--demo[=shape]` | Run with made-up data (`small`, `real`, `full`, `campus`) |
+| `--no-demo` | Refuse to start if `T3_CAMPUS_TOKEN_FILE` is not set |
+| `--port <n>` | Port on `127.0.0.1` (default: `4317`) |
+| `--pack <folder\|name>` | Content pack folder or built-in name (`studio`, `orbital`, `starter`) |
+| `--screen <level>` | Room screen panel level: `summary` (default) or `content` |
+| `--usage <file\|url>` | External usage JSON matching T3's `usageLimitSources` v1 schema |
+| `--usage-cache` | Opt in to reading provider status/windows/credits from local `~/.t3/caches/` (off by default) |
+| `--token-rate` | Estimate local output tokens per second from read-only step counts (off by default) |
+| `--linked` | Include projects, rooms and providers from reachable T3 links. Also available as `T3_CAMPUS_LINKED=1` |
+| `--allow-host <host>` | Extra `Host` header to accept (repeatable, e.g. for private Tailscale Serve) |
+
+## Exploring the campus
+
+Use **Style** to switch between the two built-in scenes. **Providers** lists the instances reported by T3 with their environment names. Pick a model and choose **Show rack** to focus it, even on a machine without projects. Each floor fits six provider bays with three racks per bay. Selecting a room or a model brings its rack into view. The catalog shows whether each instance accepts subagent tasks when T3 reports this. If the initial list is shortened, Campus also searches for GPT models and indicates how many models remain omitted.
+
+By default, linked buildings show connection and load information only. With `--linked`, the server uses its existing read-only T3 session to read each reachable environment. A **Local view** badge means the local floor is ready while other environments are still loading. The map and open panels update automatically. The same `--screen` setting applies to local and linked rooms. By itself, `--usage-cache` reads only this machine. You can [opt in to linked usage](#linked-usage-optional) for individual machines. Offline links and missing data stay labeled. Viewing a rack never starts a model or changes provider settings.
+
+### Camera and signs
+
+Drag to pan. Use the wheel to zoom towards the pointer. Drag with the right or middle mouse button, or hold Shift and drag, to rotate around the center of the view. On a touch screen, pan with one finger or use two fingers to pinch and twist together. Tap a room, monitor, or rack to inspect it.
+
+Wheel and button zoom ease into place. With motion set to **Off** or reduced motion enabled on your device, zoom changes immediately. Campus can temporarily lower the 3D resolution as you move. Text stays sharp and the full resolution returns when you stop.
+
+With the drawing focused, **Q** and **E** turn 90° and **R** restores the original direction. **+** and **−** zoom, **0** fits the current view. Tap the panel icon or press **F** to hide or restore the list. **U** opens **Data centers** even with the list hidden. The arrow keys choose the next room or building in the direction it appears on screen.
+
+Choose **Map** to see your environments. When the project names do not fit above a floor, **Floors** opens a list with full names, thread counts and requests. Open the location beside it to read the full path and inspect the selected thread or provider. Signs with a chevron respond to clicks or taps. Links marked ↗ open T3 in a new tab. **Screen** opens a read-only panel inside Campus. The **Guide** button or **?** explains the controls and symbols.
+
+When a building has no open floor, selecting it or its bridge highlights both on the map. If that environment is reachable and has providers, select either again or choose **View usage** in the location menu to see its data centers.
+
+Tap a bridge or its sign to visit the building at the other end. A gap and closed gates flag an unavailable link. Tap a waiting person or a request badge to open the T3 conversation that needs input, including a request from a subagent. The room’s **Screen** panel also offers **Open request in T3** when a destination is available. If there is no usable link, Campus opens the room screen. The demo stays inside Campus.
+
+Select **Archived chats** or press **A** to search across projects. Tap a floor’s archive sign or storage boxes to open the same view filtered to that project. Search matches titles, project names and environments. A link opens the settled chat in T3. If loading older chats fails, choose **Retry** to keep your filters and reload the directory. Bookmark `/?view=archive` for direct access. The archive indexes settled rooms that have left the floor and are still returned by the source. It never fetches chat contents.
+
+Light travels from a working room to its provider. In **Live**, completed threads celebrate and snoozed threads breathe slowly. Focus an idle room to see the agent glance at the monitors. **Events only** shows transitions, and **Off** keeps the scene still.
+
+Zoom out to spot requests, errors and active rooms. Zoom in to read the model, effort level and current action. The walls facing the camera lower as you turn. On smaller screens, open **View** to change the style, motion or **Light mode**. Light mode keeps the overview simple and brings back the detailed characters in a close-up.
+
+To share a particular view, append `?pack=orbital&motion=events&light=1` to the Campus URL. Choose `studio` or `orbital` for the style, `live`, `events` or `off` for motion, and `1` or `0` for light mode. The static demo also includes `starter`. Existing links and pack folder names still work.
+
+## Data centers
+
+Select **Data centers** near the top of the sidebar for all environments. Tap the **Data centers** sign on a floor to filter by that building. It opens **Running now** if there is activity but no reported quota. Tap a provider sign, rack or battery to inspect a specific provider. The sidebar summarizes the providers closest to a limit and separates independent groups within a provider. The full panel also works without WebGL. Bookmark `/?view=usage` for limits or `/?view=running` for activity.
+
+- **Usage limits** ranks each provider by its highest percentage used within the selected environment and period. The colored part of each bar shows how much is left. When one of several independent limits runs out, the panel shows how many limits were reached. Each row shows the percentage left, the percentage used and the next reset in your local time when reported. Accounts and limits stay separate. One empty pool can coexist with other available pools.
+- **Model groups** get separate rows. The battery shows the tightest current limit for each of up to four groups. Select a rack to see related limits side by side. Open its panel for the full list and reset credits. Credit counts stay separate from percentages. A custom T3 name appears alongside the connector that reports the limits.
+- The ranking uses the original fractions. Labels show up to two decimal places. A positive amount too small to display as a number appears as `<0.01%`. Expired limits leave the ranking at the reported reset time, even between minutes.
+- **Running now** counts working threads and subagents by provider and model. Select a room to visit it or **Show rack** to see the model. These counts describe current activity. They do not measure tokens, cost or quota consumption. If a provider cannot be identified, its tasks remain accessible by room and environment outside the ranking.
+- Missing readings stay unknown. After a reset Campus waits for the next reported limit. On a temporary source failure it can keep a labeled previous reading in memory for up to 15 minutes while it retries. Only current readings enter the ranking. Campus reads up to 64 valid windows per account. If a source sends more, Campus flags that account and omits its percentages so an incomplete list cannot suggest a false balance.
+
+### Rack activity
+
+In **Live** mode an active provider vents a little steam from a cabinet. Higher measured output produces larger, denser puffs. Working threads on other floors of the same building count too. Queued tasks, sleeping threads and parents waiting on a child do not produce steam. Choose **Events only** or **Off**, or enable reduced motion on your device, to rely on the labels instead.
+
+Choose **Data centers → Running now** for the numbers. A reading such as `~36 tok/s (1/2)` means that one of two running tasks reported enough data to estimate 36 output tokens per second. An unavailable rate still permits a small activity signal. The animation never uses the remaining quota to guess the speed.
+
+To enable measurements, add `--token-rate` or set `T3_CAMPUS_TOKEN_RATE=1` when connecting to local T3. The separate opt-in uses the built-in `node:sqlite` module and a compatible local T3 projection in `~/.t3/userdata/statev2.sqlite`. Campus selects only the latest output count and timestamp for matching active Codex and OpenCode runs. There are no extra provider requests or remote database reads.
+
+The sampler checks up to 40 active local tasks once per second while the feed is open. It uses distinct steps over the last 20 seconds and updates the display with the regular world refresh. Tool time counts and steps between samples can be missed, so the rate is approximate. New sessions, missing counters, older Node versions without SQLite, other drivers and linked machines show activity without a rate. The animated demo uses fictional readings.
+
+### Linked usage (optional)
+
+T3 can report a provider as ready on one machine while only another machine has its limits. To include a linked machine with an existing SSH connection, run `t3 environment list --json` and pair its `environmentId` with its SSH alias. For example, if the environment ID is `east` and the alias is `laptop`, start Campus with
+
+```sh
+T3_CAMPUS_USAGE_SSH=east=laptop npm start -- --no-demo --linked --usage-cache
+```
+
+For more machines, separate pairs with commas. Omit the setting to disable it. This requires a known host with noninteractive SSH access and Node on its command path. Nothing needs to be installed on the linked machine beyond Node and T3.
+
+Campus checks each listed, reachable T3 link at most once a minute while the app is in use. Each machine filters its own cache before returning provider IDs, status, usage windows, percentages, reset times and credits. No sign-in prompts or provider API calls are made. A failed check leaves the rooms available. A preview labeled **From** identifies the reporting machine. Open **Usage limits** to see each environment separately. An overall weekly limit and a model-specific weekly limit each have their own bar.
+
+## Create a content pack
+
+The Starter pack implements the eight required hooks. Generate a local copy and preview it with fictional data.
+
+```sh
+node bin/t3-campus.mjs new-pack ./my-pack
+npm run demo -- --pack ./my-pack
+```
+
+[The pack guide](docs/packs.md) explains the format, base API, and checks. **Only install packs you trust.** Their JavaScript runs in the same browser page as the thread list and any conversation text you enable. Review an unfamiliar pack in an isolated demo first.
+
+## Build a static demo
+
+```sh
+npm run site
+```
+
+Serve the contents of `dist-site/` from a static host at the root or a subdirectory. It includes the fictional worlds, a browser-only runtime, and a **Credits and licenses** link in the guide. It does not need a T3 backend. An existing build can be replaced if it is unchanged. If the builder finds a different folder or local edits, keep them and select an empty directory with `npm run site -- ./another-folder`.
+
+Choose **Style** to switch between Studio, Orbital and Starter. Choose **World** to change the scene. Open **View** on smaller screens for both controls. Try `?pack=orbital&shape=campus&motion=off` to start at a six-building map.
+
+## Privacy and performance
+
+- Campus listens on `127.0.0.1`. It checks the requested host. An extra allowed host does not provide authentication. Anyone with access to the page can read the data it shows.
+- The T3 adapter needs only `orchestration:read`. Incoming message bodies, tool output and titles are rendered as text. Avoid sharing any live views, logs, browser storage or exports.
+- `--usage-cache` selects provider IDs, enabled and installed flags, status, authentication status, usage windows and reset credits from local JSON files. It excludes account details. The server rechecks the cache when a page connects, when Data centers opens and after a reported reset. Output sampling is a separate option.
+- The 3D renderer reuses geometry and updates moving regions. It sleeps when hidden, idle or covered by a dialog. Software-rendering tests check reference scenes against 100 draw calls, 100,000 triangles and a Live CPU target of 0.6 of one core. Actual frame rates depend on the browser, hardware and scene.
+
+## Development
+
+Run `npm run check` to test the app and build the static demo. The [contribution guide](CONTRIBUTING.md) covers focused browser checks, review expectations and the steps for a first pull request. For sensitive reports, follow the [security policy](SECURITY.md).
+
+## License and credits
+
+Open **Guide → Credits and licenses** in the app or the static demo to read the full notices. The [MIT license](LICENSE) names the original developer. Keep the copyright and permission notices with copies or substantial portions of Campus, including modified distributions.
+
+Thanks to T3 Office for the inspiration. The [third-party notices](THIRD_PARTY_NOTICES.md) identify Three.js and the provider artwork. Names and trademarks remain with their respective owners.
+
+<!-- public-repo-support:start -->
+Support this project: [Buy me a coffee](https://www.buymeacoffee.com/fernandosluz).
+<!-- public-repo-support:end -->

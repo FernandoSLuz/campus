@@ -1,0 +1,33 @@
+name: Bug report
+description: Report an incorrect reading, broken action, visual issue or slowdown.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use fictional examples. Keep account details, tokens, real chat text, private URLs and live screenshots out of this report. Follow SECURITY.md for vulnerabilities.
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      description: Start from the demo if possible. Include the style, input method and zoom level when relevant.
+      placeholder: |
+        1. Open the campus demo in Studio.
+        2. Select a building in Map.
+        3. Zoom in using the wheel.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: What happened, and what did you expect?
+      description: Include how often this happens. Use a made-up example for a usage reading.
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Setup
+      description: Include the Campus version or commit if known, operating system, browser, Node version and motion preference.
+      placeholder: Linux, Chromium, Node 24, Live, demo
+    validations:
+      required: true

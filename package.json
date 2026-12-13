@@ -107,6 +107,10 @@
     "docs/packs.md",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
+    "SECURITY.md",
+    "CONTRIBUTING.md",
+    "CODE_OF_CONDUCT.md",
+    "docs/maintaining.md",
     "README.md"
   ],
   "scripts": {
