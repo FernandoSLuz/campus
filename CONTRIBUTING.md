@@ -4,6 +4,8 @@ A first contribution can be small. Fix an unclear label, add a missing failure c
 
 Read the [community guidelines](CODE_OF_CONDUCT.md). Use the [security policy](SECURITY.md) for vulnerabilities.
 
+For a tool connector, follow the [reader checklist](docs/tools.md#adding-a-reader). Include the supported storage format, a synthetic record and one example where the input must be rejected. Keep logic for local files and commands out of the renderer.
+
 ## Start with the demo
 
 Fork the project, clone your fork and create a branch from the current `main`. From the checkout, run

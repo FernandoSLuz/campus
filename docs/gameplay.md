@@ -2,6 +2,8 @@
 
 ## One workspace, four ways to move
 
+Select **Campus** to [choose a tool](tools.md). Each view uses the same session directory. A tool without a request queue or a provider meter omits those actions. Choose **History** to reach sessions outside the current map.
+
 Open **Gameplay** in the header or in **View** on a smaller screen. Choose the look separately in **Style**. The links below assume the local demo from the [quick start](../README.md#try-the-demo). Change the same query parameters on a connected installation.
 
 | Mode | What you do | Studio | Orbital |
@@ -67,9 +69,9 @@ Run `npm run prova:mobile` for the 320 × 568, 390 × 844 and 844 × 390 touch c
 | Move | WASD or arrows | Drag the thumbstick |
 | Run | Hold Shift while moving | Push the stick to its edge |
 | Look around in Explore | Click scene for Pointer Lock (hides cursor, Esc releases), or drag / Q & E | Drag the scene |
-| Jump / climb floors in Platform | Space to jump, W/S in glowing elevators, S + Space to drop through upper floors | Jump & stick |
-| Steer & barrel roll in Flight | Click scene for Star Fox mouse aim (Pointer Lock, Esc releases), WASD fly, Q/E barrel roll | Drag the thumbstick |
-| Switch Cockpit / Star Fox in Flight | C | Cockpit / Star Fox button |
+| Move between levels in Platform | Walk up the stairs or press Space to jump. Use W or S in the lift west of the map. Press S + Space on a high mezzanine to reach the lower concourse. | Use the stick on the stairs. Push up or down inside the lift. Hold down and tap Jump to drop. |
+| Steer & barrel roll in Flight | Click scene for mouse steering (Pointer Lock, Esc releases), WASD fly, Q/E barrel roll | Drag the thumbstick |
+| Switch Cockpit / Chase in Flight | C | Cockpit / Chase button |
 | Boost in Flight | Shift | Push the stick to its edge |
 | Brake in Flight | Hold Space, even while boosting | Hold Brake, even while steering |
 | See all planets in Flight | V | Overview |
@@ -84,6 +86,8 @@ Focus the scene for movement shortcuts. Use Tab to leave it. Escape closes a dia
 
 
 ## Implementing a new tool
+
+To connect a session store to all existing views, [add a reader](tools.md#adding-a-reader). For a different host application that supplies its own places and actions, use the bridge below.
 
 Use [the host bridge](../pagina/play-host.js) and [the directory](../pagina/play-directory.js) as the T3 example. Keep the neutral world and host actions together at this boundary. The [player](../pagina/play.js) takes two maps, `floors` and `places`. The optional `destinations` map adds searchable locations, including environments, empty projects and scoped archives. Without it, the player searches `places`. The host provides the [shared travel dialog](../pagina/travel.js). Each stop has an opaque `id`, a landmark `kind`, a `label`, a `caption`, a searchable `path`, a `status` and the text and handler for its action. Optional `floor` and `environment` fields scope a stop. An optional `arrive` callback synchronizes the host selection. It must only navigate. `activate` runs when the player explicitly interacts.
 
