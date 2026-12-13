@@ -1,0 +1,165 @@
+/* A tela do computador de uma sala (pagina/tela.js). Usa as cores da página (estilo.css) e repete os
+   valores como reserva, para o painel ficar de pé sozinho. Todas as classes começam por "tl". */
+.tl {
+  --tl-moldura: light-dark(#3a3443, #0d0b10);
+  --tl-moldura-borda: light-dark(#2a2530, #4a4355);
+  --tl-tela: var(--painel, light-dark(#fffdf9, #26222d));
+  --tl-texto: var(--texto, light-dark(#2a2530, #ece7f2));
+  --tl-apagado: var(--apagado, light-dark(#6b6472, #a59eb0));
+  --tl-linha: var(--linha, light-dark(#e2d9cd, #3a3443));
+  --tl-fundo: var(--fundo, light-dark(#f4efe8, #1d1a22));
+  --tl-codigo: light-dark(#f1ebe2, #1a1720);
+  --tl-precisa: var(--precisa, #f2a900);
+  --tl-erro: var(--erro, #d8363c);
+  color: var(--tl-texto);
+  background: transparent;
+  border: 0;
+  padding: 0;
+  width: min(980px, calc(100vw - 48px));
+  max-width: none;
+  height: min(820px, calc(100dvh - 48px));
+  max-height: none;
+  font: var(--corpo)/1.5 system-ui, sans-serif;
+  overflow: hidden;
+  /* Vale para o painel inteiro (herda): palavra sem espaço (um identificador, um caminho, o nome de um
+     modelo) quebra em qualquer letra em vez de passar da borda. Quem é linha de grade ou de flex encolhe junto. */
+  overflow-wrap: anywhere;
+}
+.tl[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.tl:modal { overscroll-behavior: contain; }
+.tl::backdrop { background: rgb(20 16 26 / 0.55); overflow: hidden; overscroll-behavior: contain; }
+
+/* A moldura do monitor e o pé. */
+.tl-moldura {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 0;
+  background: var(--tl-moldura);
+  border: 1px solid var(--tl-moldura-borda);
+  border-radius: 16px;
+  padding: 10px 12px 8px;
+}
+.tl-pe { justify-self: center; width: 120px; height: 18px; background: var(--tl-moldura); border: 1px solid var(--tl-moldura-borda); border-top: 0; border-radius: 0 0 10px 10px; }
+
+/* A barra de título: nome da thread, estado, modelo e o botão de fechar. */
+.tl-barra { display: flex; align-items: flex-start; gap: 12px; padding: 4px 4px 10px; color: #f3eef8; }
+.tl-ident { flex: 1; min-width: 0; max-height: 26dvh; overflow: auto; overscroll-behavior: contain; }
+.tl-titulo { margin: 0; font-size: var(--titulo); line-height: 1.3; }
+.tl-sub { margin: 3px 0 0; font-size: var(--acao); color: #ddd6e8; }
+.tl-estado { white-space: nowrap; font-weight: 600; color: #f3eef8; }
+.tl-estado .estado { width: 12px; height: 12px; margin: 0 6px 0 0; vertical-align: -1px; }
+.tl-fechar { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 14px; color: #f3eef8; background: rgb(255 255 255 / 0.08); border: 1px solid rgb(255 255 255 / 0.25); border-radius: 8px; font: inherit; cursor: pointer; }
+.tl-fechar:hover { background: rgb(255 255 255 / 0.16); }
+.tl-no-link { margin: 0 0 10px; font-size: var(--acao); color: var(--tl-precisa); }
+.tl-request {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px; margin-bottom: 10px;
+  font-size: var(--acao); font-weight: 650; background: var(--tl-precisa); color: #251b10;
+  border-radius: 8px; text-decoration: none;
+}
+.tl-request:is(:hover,:focus-visible) { text-decoration: underline; text-underline-offset: .18em; }
+
+/* A tela em si: rola sozinha e guarda a posição de leitura. */
+.tl-tela {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  /* A posição de leitura é guardada pelo painel (uma âncora por chave), não pela âncora do navegador. */
+  overflow-anchor: none;
+  background: var(--tl-tela);
+  border-radius: 6px;
+  padding: 12px 18px 24px;
+  box-shadow: inset 0 0 0 1px var(--tl-linha);
+}
+.tl-tela:focus-visible { outline: 3px solid var(--foco, #3b5bdb); outline-offset: -3px; }
+.tl-rodape { display: flex; justify-content: space-between; gap: 12px; padding: 8px 4px 0; font-size: var(--apoio); color: #cfc7da; }
+
+.tl-aviso { margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--tl-erro); border-left-width: 4px; border-radius: 6px; background: var(--tl-fundo); }
+.tl-oculto { margin: 0 0 10px; padding: 8px 12px; border: 1px dashed var(--tl-apagado); border-radius: 6px; color: var(--tl-apagado); font-size: var(--acao); }
+
+.tl-secao { padding: 6px 0 10px; border-bottom: 1px solid var(--tl-linha); }
+.tl-secao:last-child { border-bottom: 0; }
+.tl-secao h3 { margin: 8px 0 6px; font-size: var(--apoio); text-transform: uppercase; letter-spacing: 0.06em; color: var(--tl-apagado); }
+.tl-secao[data-secao="pedido"] { border: 2px solid var(--tl-precisa); border-radius: 8px; padding: 4px 14px 10px; margin-bottom: 10px; background: color-mix(in srgb, var(--tl-precisa) 9%, var(--tl-tela)); }
+.tl-secao[data-secao="pedido"] h3 { color: var(--tl-texto); }
+.tl-pedido-tipo { margin: 0 0 6px; font-weight: 600; }
+.tl-pergunta { margin: 6px 0; }
+.tl-pergunta-titulo { margin: 0; font-weight: 600; }
+.tl-pergunta .tl-texto { margin-left: 0; }
+.tl-opcoes { margin: 4px 0 0; padding-inline-start: 20px; }
+.tl-opcao { font-weight: 600; }
+.tl-nota { margin: 4px 0; color: var(--tl-apagado); font-size: var(--acao); }
+
+.tl-progresso { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; color: var(--tl-apagado); font-size: var(--acao); }
+.tl-progresso progress { inline-size: min(240px, 50%); accent-color: var(--concluido, #1f9d55); }
+.tl-tarefas { list-style: none; margin: 0; padding: 0; }
+.tl-tarefas li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 6px; padding: 2px 0; }
+.tl-tarefas li[data-estado="feito"] .tl-passo-texto { color: var(--tl-apagado); text-decoration: line-through; }
+.tl-tarefas li[data-estado="fazendo"] .tl-passo-texto { font-weight: 600; }
+.tl-tarefas li[data-estado="feito"] .tl-passo-marca { color: var(--concluido, #1f9d55); }
+.tl-tarefas li[data-estado="fazendo"] .tl-passo-marca { color: var(--trabalhando, #2f6fde); }
+
+.tl-subagentes { list-style: none; margin: 0; padding: 0; }
+.tl-subagentes li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 3px 0; }
+.tl-subagentes .tl-estado { color: var(--tl-texto); font-weight: 400; font-size: var(--acao); }
+.tl-sub-nome { font-weight: 600; }
+.tl-sub-modelo { color: var(--tl-apagado); font-size: var(--acao); }
+
+/* A linha do tempo: um tipo visual por item. */
+.tl-turno-meta { margin: 0 0 6px; color: var(--tl-apagado); font-size: var(--apoio); }
+.tl-linha { list-style: none; margin: 0; padding: 0; }
+.tl-item { position: relative; margin: 0 0 8px; padding: 6px 10px 6px 12px; border-left: 3px solid var(--tl-linha); border-radius: 0 6px 6px 0; background: var(--tl-fundo); }
+.tl-item[data-tipo="usuario"] { border-left-color: var(--foco, #3b5bdb); }
+.tl-item[data-tipo="resposta"] { border-left-color: var(--concluido, #1f9d55); background: var(--tl-tela); box-shadow: inset 0 0 0 1px var(--tl-linha); }
+.tl-item[data-tipo="erro"] { border-left-color: var(--tl-erro); }
+.tl-item[data-tipo="pedido"] { border-left-color: var(--tl-precisa); }
+.tl-item[data-tipo="comando"], .tl-item[data-tipo="ferramenta"], .tl-item[data-tipo="edicao"], .tl-item[data-tipo="busca"] { border-left-color: var(--tl-apagado); }
+.tl-item[data-tipo="raciocinio"], .tl-item[data-tipo="checkpoint"], .tl-item[data-tipo="compactacao"] { background: transparent; }
+.tl-item-cabeca { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 0; font-size: var(--acao); }
+.tl-marca { display: inline-grid; place-items: center; width: 20px; font: 600 var(--apoio) ui-monospace, monospace; color: var(--tl-apagado); }
+.tl-tipo { font-weight: 600; }
+.tl-ferramenta { font: var(--apoio) ui-monospace, monospace; }
+.tl-item-estado { font-size: var(--apoio); padding: 0 6px; border-radius: 999px; border: 1px solid var(--tl-linha); color: var(--tl-apagado); }
+.tl-item-estado[data-estado="erro"] { border-color: var(--tl-erro); color: var(--tl-texto); }
+.tl-item-estado[data-estado="esperando"] { border-color: var(--tl-precisa); color: var(--tl-texto); }
+.tl-hora { margin-inline-start: auto; font-size: var(--apoio); color: var(--tl-apagado); font-variant-numeric: tabular-nums; }
+.tl-alvo { margin: 2px 0 0 28px; font-size: var(--apoio); }
+.tl-alvo code { font: var(--apoio) ui-monospace, monospace; }
+.tl-oculto-item { margin: 0 0 0 28px; color: var(--tl-apagado); font-size: var(--apoio); font-style: italic; }
+.tl-texto { margin: 2px 0 0 28px; }
+/* break-spaces e não pre-wrap: uma fila de espaços no fim da linha quebra junto, em vez de pender para fora da caixa. */
+.tl-texto p { margin: 4px 0; white-space: break-spaces; }
+.tl-item details { margin: 4px 0 0 28px; }
+.tl-item details > .tl-texto { margin-left: 0; }
+.tl-item summary, .tl-turno > summary { cursor: pointer; color: var(--tl-apagado); font-size: var(--apoio); }
+.tl-codigo { margin: 4px 0; padding: 8px 10px; max-height: 320px; overflow: auto; background: var(--tl-codigo); border-radius: 6px; font: var(--apoio)/1.5 ui-monospace, monospace; white-space: break-spaces; }
+.tl-turno { margin: 6px 0; }
+.tl-turno > summary { padding: 6px 0; font-size: var(--acao); color: var(--tl-texto); }
+.tl-turno > .tl-linha { margin-top: 6px; }
+
+/* Celular: a tela inteira, com o botão de fechar grande. */
+@media (max-width: 760px) {
+  .tl { width: 100vw; height: 100dvh; margin: 0; inset: 0; }
+  .tl-moldura { border-radius: 0; padding: 8px 8px 6px; }
+  .tl-pe { display: none; }
+  .tl[open] { grid-template-rows: minmax(0, 1fr); }
+  .tl-barra { align-items: center; }
+  .tl-fechar { min-height: 48px; min-width: 48px; padding: 8px 14px; font-size: 1rem; }
+  .tl-tela { padding: 10px 12px 20px; }
+  .tl-texto, .tl-alvo, .tl-oculto-item, .tl-item details { margin-inline-start: 0; }
+  .tl-item { padding-inline: 10px; }
+  .tl-barra { gap: 8px; }
+  .tl-hora { margin-inline-start: 0; }
+}
+@media (forced-colors: active) {
+  .tl-moldura, .tl-tela, .tl-item { border: 1px solid CanvasText; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tl[open] { animation: tl-entra 0.14s ease-out; }
+  @keyframes tl-entra { from { opacity: 0; transform: scale(0.98); } }
+}
+
+/* O botão que abre a tela, ao lado de cada sala na lista lateral (a marcação vem de lista.js). */
+li:has(> .tl-abrir) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 4px; }
+.tl-abrir { margin-top: 3px; padding: 3px 10px; min-height: 40px; font-size: var(--acao); font-weight: 600; color: var(--tinta); background: var(--realce); }
+.tl-abrir:hover { color: var(--texto, #2a2530); }
+@media (max-width: 760px) { .tl-abrir { min-height: 44px; } }

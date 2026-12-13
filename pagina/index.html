@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Campus</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="uso.css">
+<link rel="stylesheet" href="tela.css">
+<script type="importmap">{ "imports": { "three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/" } }</script>
+<link rel="modulepreload" href="app.js" fetchpriority="high">
+<link rel="modulepreload" href="carregar-pacote.js">
+<link rel="modulepreload" href="cena.js">
+<link rel="modulepreload" href="/three/build/three.module.js">
+<link rel="modulepreload" href="/three/build/three.core.js">
+<script type="module" id="startup">
+async function start() {
+  await import("./app.js");
+}
+try {
+  await start();
+} catch {
+  const opening = document.getElementById("opening");
+  opening.textContent = "Reconnecting to Campus…";
+  await new Promise((resolve) => setTimeout(resolve, 550));
+  try {
+    await start();
+  } catch {
+    opening.hidden = true;
+    const error = document.getElementById("startup-error");
+    error.addEventListener("cancel", (event) => event.preventDefault());
+    document.getElementById("retry-start").addEventListener("click", () => location.reload());
+    error.showModal();
+  }
+}
+</script>
+</head>
+<body>
+<header class="topo">
+  <div class="assinatura">
+    <h1 data-texto="titulo">Campus</h1>
+    <p class="selo" id="modo" data-texto="demo" data-rotulo="selo" hidden>Demo data</p>
+  </div>
+  <button type="button" id="voltar-campus" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3ZM9 3v15m6-12v15"/></svg>
+    <span data-texto="mapa">Map</span>
+  </button>
+  <button type="button" class="onde" id="localizar" aria-haspopup="dialog" aria-controls="local" disabled>
+    <span id="onde">Opening Campus…</span>
+  </button>
+  <button type="button" id="abrir-ajustes" popovertarget="ajustes" data-rotulo="ajustes" aria-label="View settings" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h10m5 0h3M3 17h3m5 0h10"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></svg>
+    <span data-texto="vista">View</span>
+  </button>
+  <div id="ajustes">
+    <div class="ajustes-titulo"><strong data-texto="ajustes">View settings</strong>
+      <button type="button" id="fechar-ajustes" popovertarget="ajustes" popovertargetaction="hide" aria-label="Close">×</button>
+    </div>
+    <label id="escolha-pacote" hidden><span data-texto="estilos">Style</span> <select id="estilo-pacote"></select></label>
+    <fieldset class="movimento" id="movimento">
+      <legend data-texto="movimento">Motion</legend>
+      <label><input type="radio" name="movimento" value="vivo" checked> <span data-modo="vivo">Live</span></label>
+      <label><input type="radio" name="movimento" value="eventos"> <span data-modo="eventos">Events only</span></label>
+      <label><input type="radio" name="movimento" value="parado"> <span data-modo="parado">Off</span></label>
+    </fieldset>
+    <p class="ajuda-modo" data-texto="modosDescricao"></p>
+    <label class="leve"><input type="checkbox" id="leve" aria-describedby="economia"> <span data-texto="leve">Light mode</span></label>
+    <p id="economia" class="ajuda-modo" data-texto="leveDescricao"></p>
+    <p class="como-girar" data-texto="comoGirar">Twist two fingers or drag with the right mouse button to rotate.</p>
+  </div>
+  <button type="button" id="abrir-guia" data-rotulo="guiaTitulo" aria-keyshortcuts="?" aria-haspopup="dialog" aria-controls="guia">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.3"/><path d="M9 9a3 3 0 1 1 4 2.8c-.8.3-1 .7-1 1.7m0 3.1h.01"/></svg>
+    <span data-texto="guia">Guide</span>
+  </button>
+  <button type="button" id="proximo" disabled aria-keyshortcuts="n" data-rotulo="proximoPedido">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7a6 6 0 0 1 12 0v2M5 7c0 5-2 6-2 8h8m-3 4a3 3 0 0 0 5 0M14 15h8m-4-4 4 4-4 4"/></svg>
+    <span data-texto="proximoPedido">Next request</span> <kbd>N</kbd>
+  </button>
+</header>
+<main class="palco">
+  <section class="mundo" data-rotulo="rotuloDoMundo" aria-label="The 3D world">
+    <nav class="andares" id="andares" data-rotulo="rotuloDosAndares" aria-label="Floors" hidden>
+      <span class="regua-em" aria-hidden="true"></span>
+      <button type="button" id="abrir-andares" aria-haspopup="dialog" aria-controls="pisos" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 7 10-5 10 5-10 5Zm0 5 10 5 10-5M2 17l10 5 10-5"/></svg>
+        <span data-texto="rotuloDosAndares">Floors</span>
+        <span id="posicao-andar"></span>
+      </button>
+      <div id="opcoes-andares"></div>
+    </nav>
+    <canvas id="tela" tabindex="0" role="img" data-rotulo="rotuloDoDesenho" aria-label="Drawing of the floor. The list has the same content as text. Arrow keys move. Right-drag, twist with two fingers or press Q and E to rotate. R resets direction. Plus and minus zoom in and out. Zero fits the view. F toggles the list. U opens Data centers."></canvas>
+    <p id="opening" role="status" data-texto="openingCampus">Opening Campus…</p>
+    <div class="camera" data-camera role="group" aria-label="Camera" hidden>
+      <button type="button" id="camera-esquerda" data-acao="esquerda" aria-keyshortcuts="q" aria-label="Rotate left (Q) · Right-drag to orbit">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10V4m0 6h6M4.5 9A8 8 0 1 1 6 17"/></svg>
+      </button>
+      <button type="button" id="camera-orientar" data-acao="orientar" aria-keyshortcuts="r" aria-label="Reset rotation (R)">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 5 21 12 17 19 21Z M12 3v14"/></svg>
+      </button>
+      <button type="button" id="camera-direita" data-acao="direita" aria-keyshortcuts="e" aria-label="Rotate right (E) · Twist with two fingers">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10V4m0 6h-6M19.5 9A8 8 0 1 0 18 17"/></svg>
+      </button>
+      <button type="button" id="camera-menos" data-acao="menos" aria-keyshortcuts="-" aria-label="Zoom out (−)">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14"/></svg>
+      </button>
+      <button type="button" id="camera-mais" data-acao="mais" aria-keyshortcuts="Plus" aria-label="Zoom in (+)">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg>
+      </button>
+      <button type="button" id="camera-enquadrar" data-acao="enquadrar" aria-keyshortcuts="0" aria-label="Fit view (0)">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg>
+      </button>
+      <button type="button" id="camera-lista" aria-keyshortcuts="f" aria-controls="lista-lateral" aria-expanded="true" aria-label="Hide list (F)">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M15 4v16"/><path class="seta" d="m7 9 3 3-3 3"/></svg>
+      </button>
+    </div>
+    <p class="aviso" id="aviso" role="alert" hidden></p>
+  </section>
+  <p id="anuncio" class="so-leitor" role="status" aria-live="polite" aria-atomic="true"></p>
+  <aside class="lateral" id="lista-lateral" data-rotulo="rotuloDaLista" aria-label="The world as text">
+    <div class="indice">
+      <p id="resumo" class="resumo"></p>
+      <nav id="atalhos" aria-label="Jump to section">
+        <button type="button" data-destino="mesa">Desk</button>
+        <button type="button" data-destino="predios">Campus</button>
+        <button type="button" data-destino="salas">Threads</button>
+        <button type="button" data-destino="catalogo">Providers</button>
+      </nav>
+    </div>
+    <button type="button" id="abrir-uso" aria-keyshortcuts="u" aria-haspopup="dialog" aria-controls="uso" hidden></button>
+    <button type="button" id="open-archive" aria-haspopup="dialog" aria-controls="archive" aria-keyshortcuts="a" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v5H3zM5 9v11h14V9M10 13h4"/></svg>
+      <strong data-texto="archived">Archived chats</strong><span id="archive-count"></span><span class="uso-seta" aria-hidden="true"></span>
+    </button>
+    <div id="lista"></div>
+    <section class="registro" aria-labelledby="registro-titulo">
+      <h2 id="registro-titulo" data-texto="registro">Recent activity</h2>
+      <p id="registro-vazio" class="registro-vazio" data-texto="registroVazio">Nothing has happened yet.</p>
+      <ol id="registro" aria-live="polite" aria-relevant="additions"></ol>
+    </section>
+    <details class="legenda">
+      <summary data-texto="legenda">Legend</summary>
+      <ul id="legenda">
+        <li><span class="estado" data-estado="precisa-de-voce"></span> Needs input: a request is waiting for your answer</li>
+        <li><span class="estado" data-estado="trabalhando"></span> Working</li>
+        <li><span class="estado" data-estado="erro"></span> Failed: the last turn failed</li>
+        <li><span class="estado" data-estado="concluido"></span> Completed: finished and waiting for you to read it</li>
+        <li><span class="estado" data-estado="dormindo"></span> Snoozed</li>
+        <li><span class="estado" data-estado="parado"></span> Idle</li>
+        <li><span class="estado" data-estado="encerrada"></span> Settled: stays on the floor for a day, then only counts in the project's settled total</li>
+      </ul>
+      <p id="teclas">Keys: <kbd>N</kbd> jumps to the next request (on any floor), <kbd>↑</kbd> <kbd>↓</kbd> move through the threads, <kbd>Enter</kbd> opens the thread in T3.</p>
+    </details>
+  </aside>
+</main>
+<dialog class="folha" id="local" aria-labelledby="local-titulo">
+  <form method="dialog"><h2 id="local-titulo" data-texto="local">Current location</h2>
+    <button type="submit" data-rotulo="fechar" autofocus>×</button>
+  </form>
+  <dl id="caminho"></dl>
+  <footer><button type="button" id="acao-local" hidden></button></footer>
+</dialog>
+<dialog class="folha" id="pisos" aria-labelledby="pisos-titulo">
+  <form method="dialog"><h2 id="pisos-titulo"><span data-texto="rotuloDosAndares">Floors</span> <span id="pisos-posicao"></span></h2>
+    <button type="submit" data-rotulo="fechar" autofocus>×</button>
+  </form>
+</dialog>
+<dialog id="startup-error" aria-labelledby="startup-title" aria-describedby="startup-help">
+  <h2 id="startup-title">Campus couldn’t load</h2>
+  <p id="startup-help">Check your connection and try again. If this keeps happening, the app may need an update.</p>
+  <button id="retry-start" type="button" autofocus>Try again</button>
+</dialog>
+<dialog class="folha" id="guia" aria-labelledby="guia-titulo">
+  <form method="dialog"><h2 id="guia-titulo" data-texto="guiaTitulo">Campus guide</h2>
+    <button type="submit" data-rotulo="fechar" autofocus>×</button>
+  </form>
+  <dl id="guia-passos"></dl>
+  <h3 data-texto="legenda">Legend</h3>
+  <ul id="guia-estados"></ul>
+  <h3 data-texto="atalhos">Keyboard shortcuts</h3>
+  <p id="guia-teclas"></p>
+  <p data-texto="mapaTeclas"></p>
+  <p><a href="./licenses.txt" target="_blank" rel="noopener noreferrer" aria-label="Credits and licenses (opens in a new tab)">Credits and licenses <span aria-hidden="true">↗</span></a></p>
+</dialog>
+<dialog class="folha" id="archive" aria-labelledby="archive-title">
+  <form method="dialog">
+    <h2 id="archive-title" data-texto="archived">Archived chats</h2>
+    <button type="submit" data-rotulo="closeArchive">×</button>
+  </form>
+  <div class="archive-filters">
+    <label><span data-texto="searchChats">Search chats</span>
+      <input type="search" id="archive-search" autocomplete="off" autofocus>
+    </label>
+    <label class="opcao"><span class="opcao-rotulo" data-texto="nomeProjeto">Project</span>
+      <span class="opcao-valor" id="archive-selection" aria-hidden="true"></span>
+      <select id="archive-project"></select>
+    </label>
+  </div>
+  <div class="archive-summary">
+    <p role="status" id="archive-status"></p>
+    <button type="button" id="archive-retry" data-texto="archiveRetry" hidden>Retry</button>
+    <button type="button" id="archive-clear" data-texto="clearFilters">Clear filters</button>
+  </div>
+  <ul id="archive-list" aria-labelledby="archive-title"></ul>
+  <button type="button" id="archive-more" data-texto="showMoreChats" hidden>Show more chats</button>
+</dialog>
+<dialog id="uso" aria-labelledby="uso-titulo">
+  <header class="uso-topo">
+    <span class="uso-icone" aria-hidden="true"></span>
+    <div><h2 id="uso-titulo" data-texto="centros">Data centers</h2><p id="uso-resumo"></p></div>
+    <form method="dialog"><button class="uso-fechar" type="submit" data-rotulo="fecharUso" autofocus>×</button></form>
+  </header>
+  <div class="uso-controles">
+    <div role="group" class="uso-vistas" data-rotulo="vistaUso">
+      <button type="button" id="uso-limites" aria-pressed="true" data-texto="limites">Usage limits</button>
+      <button type="button" id="uso-atividade" aria-pressed="false" data-texto="rodando">Running now</button>
+    </div>
+    <select id="uso-ambiente" data-rotulo="filtroAmbiente"></select>
+    <select id="uso-periodo" data-rotulo="filtroJanela"></select>
+    <button type="button" id="uso-todos" data-texto="todosProvedores" hidden>All providers</button>
+  </div>
+  <p id="uso-aviso" role="status" hidden></p>
+  <div class="uso-corpo" id="uso-corpo" tabindex="0" role="region" aria-labelledby="uso-titulo"></div>
+</dialog>
+</body>
+</html>
