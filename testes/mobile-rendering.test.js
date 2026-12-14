@@ -1,12 +1,36 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Box3, Vector3 } from "three";
+import { Box3, Scene, Vector3 } from "three";
+import { sky } from "../pagina/flight-sky.js";
+import { createSkyDome } from "../pagina/play-world-art.js";
 import { SHIP_RADIUS } from "../pagina/flight-pilot.js";
 import { createShip } from "../pagina/flight-ship.js";
 import { HEIGHT, RADIUS } from "../pagina/play-physics.js";
 import { createAvatar } from "../pagina/play-avatar.js";
 import { buildingPlan } from "../pagina/play-boulevard.js";
 import { movementBudget } from "../pagina/perfil.js";
+
+test("sky shading follows solid geometry and leaves depth intact for glass and halos", () => {
+  for (const theme of ["studio", "orbital"]) {
+    const scene = new Scene();
+    const background = sky(null, scene, theme);
+    const dome = createSkyDome(theme);
+    try {
+      const flight = scene.children.find((child) => child.isMesh);
+      for (const mesh of [dome, flight]) {
+        assert.ok(mesh.renderOrder > 6, "draw after buildings, hull and cockpit displays");
+        assert.ok(mesh.material.depthTest);
+        assert.equal(mesh.material.depthWrite, false);
+        assert.equal(mesh.material.transparent, false);
+        assert.equal(mesh.frustumCulled, false);
+      }
+    } finally {
+      dome.geometry.dispose();
+      dome.material.dispose();
+      background.dispose();
+    }
+  }
+});
 
 test("a sustained slowdown reduces larger buffers once, then restores them at rest", () => {
   const draw = movementBudget(false);
@@ -20,10 +44,23 @@ test("a sustained slowdown reduces larger buffers once, then restores them at re
   assert.equal(move(32), 1);
 });
 
-test("a small phone canvas stays at CSS resolution throughout a gesture", () => {
-  for (const software of [true, false]) {
-    const draw = movementBudget(software);
-    for (const ms of [0, 17, 42, 42, 42, 63, 16]) assert.equal(draw(390, 523, 1, true, true, ms), 1);
+test("a hardware phone keeps full detail at 30 Hz and sheds work only after sustained stalls", () => {
+  const draw = movementBudget(false);
+  const move = ms => draw(390, 523, 1, true, true, ms);
+  for (const ms of [0, 17, 42, 42, 42, 63, 16, 61, 49]) assert.equal(move(ms), 1);
+  for (const ms of [66, 16, 32, 51]) assert.equal(move(ms), .8);
+  assert.equal(draw(390, 523, 1, true, false, 16), 1);
+  assert.equal(move(16), 1);
+});
+
+test("software WebGL responds to real frame pressure even in a phone-sized viewport", () => {
+  for (const light of [true, false]) {
+    const draw = movementBudget(true);
+    const move = ms => draw(390, 523, 1, light, true, ms);
+    for (const ms of [0, 33, 16, 45, 500, 33, 50]) assert.equal(move(ms), 1);
+    for (const ms of [34, 17, 50]) assert.equal(move(ms), light ? .8 : 1);
+    assert.equal(draw(390, 523, 1, light, false, 33), 1);
+    for (const ms of [0, 51, 51, 51, 35]) assert.equal(draw(320, 352, 1, light, true, ms), 1);
   }
 });
 

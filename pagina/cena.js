@@ -283,7 +283,11 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
     // Animated moves are a sequence from their very first frame. Avoid painting
     // a full-size software frame and then reallocating twice mid-gesture.
     if ((sequence || repeated) && perfil.software) missed = 2;
-    else if (missed < 2) missed = gap > 22 && gap <= 160 ? missed + 1 : 0;
+    else if (missed < 2) {
+      // Keep ordinary 30 Hz pinch gestures sharp on hardware phones.
+      const late = v.leve && !perfil.software ? 45 : 22;
+      missed = gap > late && gap <= 160 ? missed + 1 : 0;
+    }
     moving = true;
     clearTimeout(settle);
     settle = setTimeout(() => {

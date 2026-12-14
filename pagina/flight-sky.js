@@ -48,7 +48,7 @@ export const SUN_DIR = new THREE.Vector3(-0.48, 0.25, -0.84).normalize();
 const skySphereVertex = `varying vec3 dir;
   void main(){
     dir = normalize(position);
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww;
   }`;
 
 // Full 3D Spherical Volumetric Milky Way, Multi-Color Ionized Nebula, Twinkling
@@ -232,7 +232,9 @@ export function sky(renderer, scene, theme) {
     }),
   );
   sphere.frustumCulled = false;
-  sphere.renderOrder = -100;
+  // Shade the nebula only beyond solid planets, the hull and the cockpit.
+  // The sky stays opaque and at far depth so additive effects follow it.
+  sphere.renderOrder = 100;
 
   const dust = createSpaceDust(theme);
   scene.add(sphere, dust.mesh);

@@ -833,7 +833,7 @@ export function createSkyDome(theme) {
       vertexShader: `varying vec3 dir;
         void main() {
           dir = normalize(position);
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww;
         }`,
       fragmentShader: `varying vec3 dir;
 
@@ -887,6 +887,8 @@ export function createSkyDome(theme) {
     }),
   );
   dome.frustumCulled = false;
-  dome.renderOrder = -10;
+  // Draw the dome after opaque objects and before glass. The depth buffer
+  // can reject cloud and star shading behind the building.
+  dome.renderOrder = 10;
   return dome;
 }
