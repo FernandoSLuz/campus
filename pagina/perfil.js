@@ -44,7 +44,7 @@ export function perfilDeDesenho({ antialias, ritmo, renderizador = "", teto = RI
 // Moving the camera redraws the whole canvas. Limit only the world buffer
 // during sustained input. All controls and labels stay at CSS resolution.
 export function motionDensity(width, height, native, { software, light, slow }) {
-  const pixels = software ? (light || slow ? 230_000 : 325_000)
+  const pixels = software ? (light || slow ? 455_000 : 650_000)
     : slow || light ? 660_000 : 2_400_000;
   const ceiling = light && slow ? native * .8 : native;
   return Math.min(ceiling, Math.max(.45, Math.sqrt(pixels / (width * height))));
@@ -58,6 +58,11 @@ export function movementBudget(software) {
     if (!moving || !elapsed) misses = 0;
     if (!moving) return native;
     if (misses < 3) misses = elapsed > 25 && elapsed < 250 ? misses + 1 : 0;
+    // Keep a short gesture sharp. Pay the cost of resizing only after
+    // consecutive late frames, or immediately on very large render targets.
+    const area = width * height * native * native;
+    const ceiling = software ? 1_050_000 : light ? 900_000 : 3_100_000;
+    if (misses < 3 && area <= ceiling) return native;
     return motionDensity(width, height, native, { software, light, slow: misses === 3 });
   };
 }

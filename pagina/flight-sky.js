@@ -294,7 +294,10 @@ const globeShader = `
     vec2 off = vec2(seed, seed * 1.37);
     vec4 a = triplanar(p, 0.48, off);
     vec4 b = triplanar(p + 0.14 * a.xyz, 1.32, off);
-    vec4 c = triplanar(p + 0.08 * b.yzx, 3.85, off);
+    // Blend high-frequency terrain into view by distance to avoid a sudden
+    // relief and cloud pop during an approach.
+    float detail = 1.0 - smoothstep(10., 34., length(sight));
+    vec4 c = mix(vec4(.5), triplanar(p + 0.08 * b.yzx, 3.85, off), .42 + .58 * detail);
 
     float h = a.r * 0.56 + b.g * 0.30 + c.b * 0.14;
     float coast = smoothstep(0.492, 0.515, h);
@@ -316,7 +319,7 @@ const globeShader = `
     vec3 pCloud = vec3(p.x * cos(cAng) - p.z * sin(cAng), p.y, p.x * sin(cAng) + p.z * cos(cAng));
     vec4 cSwirl = triplanar(pCloud, 0.72, off + vec2(0.4, 0.1));
     vec4 cWisp = triplanar(pCloud + 0.14 * cSwirl.yzx, 1.95, off + vec2(0.2, 0.5));
-    float cDensity = cSwirl.r * 0.58 + cWisp.g * 0.42;
+    float cDensity = cSwirl.r * 0.58 + mix(.5, cWisp.g, .25 + detail * .75) * 0.42;
     float cover = smoothstep(0.49, 0.72, cDensity) * (1.0 - frozen * 0.82);
     float cShadow = triplanar(pCloud - sun * 0.025, 0.72, off + vec2(0.4, 0.1)).r;
     base *= 1.0 - 0.38 * smoothstep(0.50, 0.72, cShadow) * (1.0 - frozen * 0.8);
@@ -324,7 +327,7 @@ const globeShader = `
     // Dazzling ocean specular sun glint
     vec3 halfVec = normalize(sun + eye);
     float spec = pow(max(0.0, dot(halfVec, p)), 64.0) * (1.0 - coast) * (1.0 - ice);
-    vec3 col = base * (0.048 + 1.12 * bumpLit) + vec3(0.88, 0.95, 1.0) * spec * 1.2 * lit;
+    vec3 col = base * (0.105 + 1.12 * bumpLit) + vec3(0.88, 0.95, 1.0) * spec * 1.2 * lit;
 
     // Blend elevated volumetric clouds catching warm crimson-orange sunset light!
     float twilight = exp(-abs(day + 0.03) * 14.0);
@@ -344,7 +347,7 @@ const globeShader = `
     col += mix(vec3(.09, .76, .61), vec3(.69, .30, .14), warm) * ribbon * curtain * nightFactor * .57;
 
     // Light scattered along the terminator.
-    col += vec3(0.38, 0.12, 0.04) * twilight * (0.65 + 0.35 * (1.0 - face));
+    col += vec3(0.59, 0.245, 0.092) * twilight * (0.65 + 0.35 * (1.0 - face));
 
     // Inner atmospheric Fresnel scattering rim
     float rim = pow(1.0 - face, 3.2);
@@ -352,7 +355,7 @@ const globeShader = `
     vec3 atmoCol = mix(vec3(0.14, 0.58, 1.0), vec3(1.0, 0.48, 0.18), warm);
     float dayEdge = smoothstep(-0.55, 0.85, day);
     col += atmoCol * (0.22 + 1.18 * dayEdge) * rim + vec3(0.75, 0.92, 1.0) * sharpRim * dayEdge * 0.85;
-    col += vec3(0.015, 0.032, 0.072) * (1.0 - lit);
+    col += vec3(0.018, 0.066, 0.090) * (1.0 - lit);
 
     // Offline worlds turn desaturated lunar slate
     col = mix(col, vec3(dot(col, vec3(0.26, 0.61, 0.13))) * 0.72, frozen * 0.88);

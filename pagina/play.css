@@ -165,6 +165,11 @@
   content: ""; position: absolute; inset: auto auto -5px var(--tip); width: 7px; height: 7px;
   background: var(--accent); transform: translateX(-50%) rotate(45deg);
 }
+.flight-labels button[data-side=pin]::after { display: none; }
+[data-gameplay=flight] .flight-labels button[data-selected=true] {
+  border-color: var(--accent);
+  box-shadow: 0 0 12px #56cfed33, inset 0 0 14px #6fc4fc16;
+}
 .flight-labels button[data-side=below]::after { inset: -4px auto auto var(--tip); }
 .flight-labels button[data-side=out]::before {
   content: ""; position: absolute; top: 100%; left: var(--tip); width: 1px; height: 15px; background: var(--accent);

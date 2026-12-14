@@ -33,8 +33,9 @@ function rings(center, stations, field, theme) {
         float r=length(pos.xz), lane=(r-5.65)/.48;
         float d=abs(fract(lane+.5)-.5);
         float activeRing=activeLanes[clamp(int(floor(lane+.5)),0,4)];
-        vec3 sun=normalize(vec3(-.68,.34,-.65));
-        float shadow=dot(pos,sun)<0.?smoothstep(4.15,4.9,length(cross(pos,sun))):1.;
+        vec3 sun=normalize(vec3(-.48,.25,-.84));
+        float behindSun=step(0.0,-dot(pos,sun));
+        float sunlight=mix(1.0,smoothstep(3.85,4.65,length(cross(pos,sun))),behindSun);
         vec4 stripes=texture2D(field,vec2(.39,r*.412));
         float dust=texture2D(field,pos.xz*.13).a;
         float width=clamp(fwidth(lane),.04,.23);
@@ -44,15 +45,17 @@ function rings(center, stations, field, theme) {
         float opacity=(.39+.55*stripes.z+.17*threads+.19*dust)*gap;
         opacity+=.08+rim*.4;
         opacity*=smoothstep(5.27,5.62,r)*(1.-smoothstep(outer-.32,outer,r));
-        vec3 dustColor=mix(vec3(.45,.53,.69),vec3(1.,.83,.61),clamp(stripes.x-.13+warm*.3,0.,1.));
-        vec3 color=dustColor*(.15+.68*shadow)*(.21+stripes.y*.79+.31*dust);
+        vec3 dustColor=mix(vec3(.52,.59,.62),vec3(1.,.75,.45),clamp(stripes.x+.26+warm*.18,0.,1.));
+        vec3 color=dustColor*mix(vec3(.13,.25,.32),vec3(1.34,1.15,.94),sunlight)*(.46+stripes.y*.79+.31*dust);
         vec3 light=mix(vec3(1.,.65,.28),vec3(.15,.86,1.),activeRing);
-        color+=light*(.085*gap+.69*rim)*(.59+shadow*.41);
+        color+=light*(.085*gap+.69*rim)*(.52+sunlight*.48);
         gl_FragColor=vec4(color,clamp(opacity,0.,.97));
       }`,
   }));
   belt.position.set(center.x, center.y, center.z);
   belt.renderOrder = 2;
+  belt.userData.statusLanes = states;
+  belt.userData.stationIds = stations.map((station) => station.id);
   return belt;
 }
 
@@ -89,7 +92,7 @@ function moons(nodes, field) {
         float cr=.15*crater(q*8.+.08*m.xy)+.064*crater(q*22.);
         float roughness=m.b*.11+r.b*.145+.12*cr;
         vec2 slope=vec2(dFdx(roughness),dFdy(roughness));
-        float elevation=dot(p,normalize(vec3(-.68,.34,-.65)))+dot(slope,vec2(-1.6,1.2));
+        float elevation=dot(p,normalize(vec3(-.48,.25,-.84)))+dot(slope,vec2(-1.6,1.2));
         float light=smoothstep(-.085,1.,elevation);
         float stone=.23+r.r*.43+.37*m.g+.49*(m.z-.42)+cr;
         vec3 base=mix(vec3(.44,.52,.67),vec3(.96,.89,.8),m.r);
@@ -114,8 +117,19 @@ export function createSector(nodes, theme, field) {
   const stations = nodes.filter((node) => node.kind === "provider");
   const projects = nodes.filter((node) => node.kind === "moon");
   if (projects.length) root.add(moons(projects, field));
-  if (stations.length) root.add(rings(center, stations, field, theme));
+  const belt = stations.length ? rings(center, stations, field, theme) : null;
+  if (belt) root.add(belt);
   const bands = [], inks = [];
+  const indicators = new Map();
+  function signalColor(node) {
+    if (node.kind === "provider") return node.status === "active" ? cyan : gold;
+    return { waiting: 0xffb229, active: 0x5195ff, done: 0x4fd590, error: 0xf96775 }[node.status] ?? light;
+  }
+  function swatch(node) {
+    const value = { hex: signalColor(node), ranges: [] };
+    indicators.set(node.id, value);
+    return value;
+  }
   function band(x, y, z, radius, thickness, color) {
     const rgb = new THREE.Color(color);
     function push(t, r) {
@@ -136,7 +150,7 @@ export function createSector(nodes, theme, field) {
     if (kind === "moon") {
       if (n.satellites.length) band(x, .25, z, 2.64, .023, 0x334665);
     } else if (kind === "provider") {
-      const signal = n.status === "active" ? cyan : gold;
+      const signal = swatch(n);
       pillar(x, y, z, .33, 1.14, ink, .96, 12);
       pillar(x, y + .41, z, .36, .29, 0x8091a6, .76, 12);
       pillar(x, y - .51, z, .33, .18, 0x465571, 1.14, 12);
@@ -174,7 +188,7 @@ export function createSector(nodes, theme, field) {
         for (const offset of [-.214, 0, .214]) box(x + s * .72 + offset, y + .035, z, .195, .029, .58, 0x1f3e78);
         box(x + s * .72, y + .055, z, .65, .012, .025, 0x809aca);
       }
-      const tint = { waiting: 0xffb229, active: 0x5195ff, done: 0x4fd590, error: 0xf96775 }[n.status] ?? light;
+      const tint = swatch(n);
       pillar(x, y + .34, z, .21, .12, ink, .8);
       box(x, y + .41, z, .22, .07, .22, tint, null, true);
       box(x, y + .04, z + .32, .26, .14, .06, tint, null, true);
@@ -184,6 +198,28 @@ export function createSector(nodes, theme, field) {
       }
     }
   }
+  // A tiny instanced beacon is kept outside the static scenery batch. It lets
+  // live status updates recolour provider stations without rebuilding every
+  // mesh in the sector.
+  const providerBeacons = stations.length ? new THREE.InstancedMesh(
+    new THREE.SphereGeometry(.11, 8, 6),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: .92, toneMapped: false }),
+    stations.length,
+  ) : null;
+  if (providerBeacons) {
+    const beaconMatrix = new THREE.Matrix4();
+    const beaconColor = new THREE.Color();
+    stations.forEach((station, index) => {
+      beaconMatrix.makeScale(1, 1, 1).setPosition(station.x, station.y + 1.25, station.z);
+      providerBeacons.setMatrixAt(index, beaconMatrix);
+      beaconColor.setHex(station.status === "active" ? cyan : gold);
+      providerBeacons.setColorAt(index, beaconColor);
+    });
+    providerBeacons.instanceMatrix.needsUpdate = true;
+    providerBeacons.instanceColor.needsUpdate = true;
+    providerBeacons.frustumCulled = false;
+    root.add(providerBeacons);
+  }
   if (bands.length) {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(bands, 3));
@@ -191,7 +227,40 @@ export function createSector(nodes, theme, field) {
     root.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
   }
   root.add(finish());
+  root.userData.updateStatus = (nextNodes = []) => {
+    const byId = new Map(nextNodes.map((node) => [node.id, node]));
+    const rgb = new THREE.Color();
+    for (const node of nextNodes) {
+      const swatch = indicators.get(node.id);
+      if (!swatch || swatch.hex === signalColor(node)) continue;
+      swatch.hex = signalColor(node);
+      rgb.setHex(swatch.hex);
+      for (const { attribute, start, count } of swatch.ranges) {
+        for (let i = start; i < start + count; i++) attribute.setXYZ(i, rgb.r, rgb.g, rgb.b);
+        attribute.addUpdateRange(start * 3, count * 3);
+        attribute.needsUpdate = true;
+      }
+    }
+    if (belt?.userData.statusLanes) {
+      belt.userData.stationIds.forEach((id, index) => {
+        belt.userData.statusLanes[index] = Number(byId.get(id)?.status === "active");
+      });
+      belt.material.uniforms.activeLanes.value = belt.userData.statusLanes;
+    }
+    if (providerBeacons) {
+      const color = new THREE.Color();
+      stations.forEach((station, index) => {
+        color.setHex(byId.get(station.id)?.status === "active" ? cyan : gold);
+        providerBeacons.setColorAt(index, color);
+      });
+      providerBeacons.instanceColor.needsUpdate = true;
+    }
+  };
   return root;
+}
+
+export function updateSectorStatus(root, nodes) {
+  root?.userData?.updateStatus?.(nodes);
 }
 
 // The beacon stays lit while a provider works. A train of light moves

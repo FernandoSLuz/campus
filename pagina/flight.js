@@ -9,7 +9,7 @@ import { movementBudget, nomeDoRenderizador, perfilDeDesenho, watchViewport } fr
 import { buildAtlas, planetKey, moonKey, nearestPlanet, sector } from "./flight-data.js";
 import { advance, approach, dockable, flightBounds } from "./flight-pilot.js";
 import { sky, createPlanets, createJumpLanes, SUN_DIR } from "./flight-sky.js";
-import { createSector, createSignals, disposeTree } from "./flight-art.js";
+import { createSector, createSignals, disposeTree, updateSectorStatus } from "./flight-art.js";
 import { createShip } from "./flight-ship.js";
 import { createCockpit } from "./flight-cockpit.js";
 import { flightHUD } from "./flight-hud.js";
@@ -202,13 +202,14 @@ export function start(canvas, host, { theme }) {
   function loadSystem(next, target) {
     planet = next;
     nodes = sector(planet, target);
-    const key = JSON.stringify(nodes.map((n) => [n.id, n.kind, n.x, n.z, n.status, n.crew]));
+    // Only visible crew pods change the mesh. Status lights repaint in place.
+    const key = JSON.stringify(nodes.map((n) => [n.id, n.kind, n.x, n.y, n.z, n.radius, Math.min(3, n.crew ?? 0)]));
     if (key !== systemKey) {
       disposeTree(system);
       system = createSector(nodes, theme, background.field);
       scene.add(system);
       systemKey = key;
-    }
+    } else updateSectorStatus(system, nodes);
     cockpit.invalidate();
   }
 
@@ -271,6 +272,7 @@ export function start(canvas, host, { theme }) {
 
   function update(world, changes, nextFloor) {
     const previous = planet;
+    const previousTarget = atlas?.bodies.get(selected);
     atlas = buildAtlas(world, host);
     bounds = flightBounds(atlas.planets);
     hud.update(atlas);
@@ -297,7 +299,9 @@ export function start(canvas, host, { theme }) {
       return jump(next.id);
     } else {
       const target = atlas.bodies.get(selected);
-      if (target && target.environment !== current.environment) return jump(target.id, model);
+      // Crossing a system boundary is a pilot decision. A new snapshot must
+      // never warp the ship back to a destination in the previous system.
+      if (target && previousTarget && target.environment !== previousTarget.environment) return jump(target.id, model);
       const before = nodes.find((n) => n.id === selected);
       if (current.x !== previous.x || current.z !== previous.z) {
         pilot.x += current.x - previous.x;
@@ -311,7 +315,7 @@ export function start(canvas, host, { theme }) {
       if (selected && !target) {
         selected = null;
         nearby = null;
-      } else if (target) nearby = target;
+      } else if (target && nearby?.id === target.id) nearby = target;
       else if (nearby) {
         const match = dockable(pilot, nodes);
         nearby = match?.id === nearby.id ? match : null;
@@ -469,8 +473,8 @@ export function start(canvas, host, { theme }) {
 
       if (moving) {
         const next = nearestPlanet(atlas.planets, pilot);
-        selected = null;
-        if (next !== planet) loadSystem(next);
+        if (next !== planet) loadSystem(next, atlas.bodies.get(selected));
+        // A chart lock survives flight. Docking always requires physical proximity.
         nearby = dockable(pilot, nodes);
       }
 
@@ -521,11 +525,15 @@ export function start(canvas, host, { theme }) {
       draws++;
 
       if (!overview) {
-        const priority = (n) => n.id === nearby?.id ? 4 : n.kind === "request" ? 3 :
+        const priority = (n) => n.id === selected ? 5 : n.id === nearby?.id ? 4 : n.kind === "request" ? 3 :
           n.kind === "provider" && n.status === "active" ? 2 : n.kind === "planet" ? 1 : 0;
-        points.sort((a, b) => priority(b.node) - priority(a.node));
+        // When the HUD is full, a moon crossing one pixel of free space
+        // should not displace another visible moon for a single frame.
+        for (const point of points) point.rank = 2 * priority(point.node) + Number(hud.hasLabel(point.node.id));
+        points.sort((a, b) => b.rank - a.rank);
       }
-      hud.draw(points, overview ? null : nearby, speed, width, height, overview, silhouette, aimX, aimY);
+      hud.draw(points, overview ? null : nearby, speed, width, height, overview, silhouette, aimX, aimY,
+        overview ? null : atlas.bodies.get(selected));
 
       if (!overview && (lastStop !== nearby?.id || lastSystem !== planet?.id)) {
         lastStop = nearby?.id;
@@ -589,7 +597,7 @@ export function start(canvas, host, { theme }) {
       mode: "flight", theme, ambient, pilot: { ...pilot }, planetCount: atlas?.planets.length ?? 0,
       ship: { ...silhouette }, fov: pilotCamera.fov, effectTime: timeUniform.value,
       overview, cockpit: cockpitMode, bloom: Boolean(composer && !overview), pointerLocked: input.locked,
-      nearby: nearby?.id, coberta: covered, suspended, draws, calls: renderer.info.render.calls,
+      selected, nearby: nearby?.id, coberta: covered, suspended, draws, calls: renderer.info.render.calls,
       pulses: signals.mesh.count, route: nodes.map((n) => n.id),
     }),
     fechar() {

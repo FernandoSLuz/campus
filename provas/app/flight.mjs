@@ -94,6 +94,7 @@ try {
   assert.equal(await read(() => !!document.querySelector("dialog[open]")), false, "flight starts without auto-opening a stop");
 
   assert.equal(initial.pulses, 0);
+
   await read(() => campus.cena.definirMovimento("vivo"));
   await wait(`${game}.pulses > 0`);
   await read(() => campus.cena.definirMovimento("parado"));
@@ -128,6 +129,27 @@ try {
   const braked = (await metrics()).pilot;
   assert.equal(braked.vx, 0);
   assert.equal(braked.vz, 0);
+
+  // A selected provider is a persistent focus, even while the pilot moves or
+  // switches between chase and cockpit views. This catches the old regression
+  // where the HUD selection was replaced by the nearest body after a redraw.
+  const providerId = initial.route.find((id) => id.startsWith("provider/"));
+  assert.ok(providerId, "flight route exposes a provider target");
+  await read((id) => campus.cena.verProvedor(id), providerId.slice("provider/".length));
+  await wait(`${game}.selected === ${JSON.stringify(providerId)} && ${game}.nearby === ${JSON.stringify(providerId)}`);
+  const marker = JSON.stringify(`.flight-labels button[data-body="${providerId}"]`);
+  const visible = `document.querySelector(${marker})?.offsetWidth > 0`;
+  await read(() => document.querySelector("#tela").focus({ preventScroll: true }));
+  await key("KeyW", "w", 87, "rawKeyDown");
+  await wait(`${game}.pilot.z !== ${JSON.stringify((await metrics()).pilot.z)}`);
+  await key("KeyW", "w", 87, "keyUp");
+  await key("KeyC", "c", 67);
+  await wait(`${game}.cockpit === true && ${game}.selected === ${JSON.stringify(providerId)} && ${visible}`);
+  await key("KeyC", "c", 67);
+  await wait(`${game}.cockpit === false && ${game}.selected === ${JSON.stringify(providerId)} && ${visible}`);
+
+  await key("Space", " ", 32);
+  await wait(`${game}.pilot.vx === 0 && ${game}.pilot.vz === 0`);
 
   // C toggles Inside Cockpit <-> chase view; Q triggers a barrel roll.
   assert.equal(initial.cockpit, false);

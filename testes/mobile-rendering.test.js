@@ -68,4 +68,29 @@ for (const theme of ["studio", "orbital"]) {
     ship.root.updateMatrixWorld();
     for (const part of parts) assert.ok(part.matrixWorld.elements.every(Number.isFinite));
   });
+
+  test(`${theme} avatar keeps rounded authored surfaces in the same five draws`, () => {
+    const avatar = createAvatar({ theme });
+    const body = avatar.root.children[0];
+    const arms = body.children.filter((part) => part.isGroup).slice(2);
+    avatar.animate({ time: 1, speed: 0 });
+    assert.ok(arms.every((arm) => Number.isFinite(arm.rotation.x)), "arm transforms remain finite");
+    let meshes = 0;
+    avatar.root.traverse((part) => {
+      if (!part.isMesh) return;
+      meshes += 1;
+      if (!part.material.transparent) assert.equal(part.material.flatShading, false, "opaque character surfaces keep soft normals");
+    });
+    assert.equal(meshes, 5);
+  });
 }
+
+test("short software camera movements keep full detail before sustained pressure", () => {
+  const budget = movementBudget(true);
+  const move = ms => budget(1100, 850, 1, false, true, ms);
+  for (const ms of [0, 33, 17, 36, 31]) assert.equal(move(ms), 1);
+  const sustained = move(32);
+  assert.ok(sustained > .68 && sustained < .72);
+  assert.equal(move(16), sustained);
+  assert.equal(budget(1100, 850, 1, false, false, 0), 1);
+});

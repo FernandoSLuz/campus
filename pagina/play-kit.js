@@ -22,7 +22,9 @@ export function scenery(theme) {
     g.applyMatrix4(matrix);
     g.deleteAttribute("uv");
     const rgb = new Float32Array(g.attributes.position.count * 3);
-    colour.setHex(color);
+    // A mutable swatch keeps just its vertex ranges after the merge.
+    if (color?.ranges) g.userData.swatch = color;
+    colour.setHex(color?.hex ?? color);
     for (let i = 0; i < rgb.length; i += 3) colour.toArray(rgb, i);
     g.setAttribute("color", new THREE.BufferAttribute(rgb, 3));
     batches[Number(lit)].push(g);
@@ -61,7 +63,14 @@ export function scenery(theme) {
     for (const [i, batch] of batches.entries()) {
       if (!batch.length) continue;
       const Material = i ? THREE.MeshBasicMaterial : THREE.MeshLambertMaterial;
-      root.add(new THREE.Mesh(mergeGeometries(batch), new Material({ vertexColors: true })));
+      const geometry = mergeGeometries(batch);
+      let start = 0;
+      for (const part of batch) {
+        const count = part.attributes.position.count;
+        part.userData.swatch?.ranges.push({ attribute: geometry.attributes.color, start, count });
+        start += count;
+      }
+      root.add(new THREE.Mesh(geometry, new Material({ vertexColors: true })));
     }
     return root;
   }

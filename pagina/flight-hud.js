@@ -136,7 +136,8 @@ export function flightHUD(canvas, { go, travel, wake }) {
       hud.classList.toggle("wide", isWide);
       refreshHint();
     },
-    draw(points, nearby, velocity, width, height, wide, ship, aimX = 0, aimY = 0) {
+    hasLabel: (id) => labels.has(id),
+    draw(points, nearby, velocity, width, height, wide, ship, aimX = 0, aimY = 0, target = null) {
       prompt.show(nearby);
       const speedText = `${String(Math.round(velocity)).padStart(2, "0")} m/s`;
       if (speed.textContent !== speedText) {
@@ -164,17 +165,24 @@ export function flightHUD(canvas, { go, travel, wake }) {
       const compact = width < 560;
       const rem = controls.rem;
       const h = Math.max(44, Math.ceil(12 + 1.22 * (Math.max(12, .7 * rem) + .875 * rem)));
-      for (const { node, x, y, r } of points) {
+      // Reserve a safe slot even when the target is behind a globe or outside
+      // the projection. A pinned badge never draws a pointer to empty space.
+      const list = target && !points.some((p) => p.node.id === target.id)
+        ? [{ node: target, x: -1, y: -1, r: 0 }, ...points] : points;
+      for (const { node, x, y, r } of list) {
         if (keep.size >= (compact ? 3 : 6)) break;
         const big = node.kind === "planet";
         const min = 21 + Math.max(12, .7 * rem) * 6.75;
         const limit = Math.min(width - 16, Math.max(min, Math.min(width * .39, rem * (big ? 12 : 9.25))));
         const w = Math.round(Math.min(limit, Math.max(min, 31 + rem * .52 * node.label.length)));
-        if (x < 5 || x > width - 5 || y < 5 || y > height - 5) continue;
+        const tracked = node.id === target?.id;
+        const outside = x < 5 || x > width - 5 || y < 5 || y > height - 5;
+        if (outside && !tracked) continue;
+        const retained = labels.get(node.id);
         const middle = Math.max(7, Math.min(width - w - 7, x - w / 2));
         const outer = Math.min(width - w - 7, Math.max(7, x < width / 2 ? x - w + 13 : x - 13));
         const clampedR = Math.min(r, height * 0.26);
-        const candidates = [
+        const candidates = outside ? [] : [
           ["top", middle, y - clampedR - h - 10],
           ["right", x + clampedR + 10, y - h / 2],
           ["left", x - clampedR - w - 10, y - h / 2],
@@ -183,6 +191,20 @@ export function flightHUD(canvas, { go, travel, wake }) {
           ["out", outer, y - clampedR - h - 24],
           ["below", middle, y + clampedR + 10],
         ];
+        // Prefer the same side while it fits. A one-pixel movement across a
+        // layout threshold should not send labels back and forth across a moon.
+        if (retained && !outside) {
+          const old = candidates.findIndex(([side]) => side === retained.dataset.side);
+          if (old > 0) candidates.unshift(...candidates.splice(old, 1));
+          if (Math.hypot(retained.previousLeft + w / 2 - x, retained.previousTop + h / 2 - y) < clampedR + h + w * .7) {
+            candidates.push(["pin", retained.previousLeft, retained.previousTop]);
+          }
+        }
+        if (tracked) {
+          for (let top = 8; top + h < height - 8; top += h + 8) {
+            for (const left of [8, width - w - 8, (width - w) / 2]) candidates.push(["pin", left, top]);
+          }
+        }
         let placement;
         for (const [side, px, py] of candidates) {
           const left = Math.round(px), top = Math.round(py);
@@ -197,7 +219,7 @@ export function flightHUD(canvas, { go, travel, wake }) {
           if (!wide && isCockpit && left < width * 0.5 + 95 && left + w > width * 0.5 - 95 &&
             top < height * 0.48 + 75 && top + h > height * 0.48 - 75) continue;
           if (lock && lock.node !== node && intersects(lock, lock.r + 18)) continue;
-          if (points.some((p) => p.node.id !== node.id && p.r > 9 && p.r < height * 0.28 && intersects(p, p.r * .92))) continue;
+          if (side !== "pin" && points.some((p) => p.node.id !== node.id && p.r > 9 && p.r < height * 0.28 && intersects(p, p.r * .92))) continue;
           if (placed.some((p) => Math.abs(p.top - top) < h + 8 && left < p.left + p.w + 9 && p.left < left + w + 9)) continue;
           placement = { side, left, top, w };
           break;
@@ -213,11 +235,13 @@ export function flightHUD(canvas, { go, travel, wake }) {
           labels.set(node.id, button);
           marks.append(button);
         }
-        if (button.nodeData !== node) {
+        if (button.dataset.selected !== String(tracked)) button.dataset.selected = String(tracked);
+        if (button.nodeData !== node || button.outside !== outside) {
+          button.outside = outside;
           button.nodeData = node;
           button.dataset.kind = node.kind;
           button.dataset.status = node.status ?? "";
-          button.firstChild.textContent = node.offline ? "Offline" : categories[node.kind];
+          button.firstChild.textContent = node.offline ? "Offline" : outside ? "Off view" : categories[node.kind];
           button.lastChild.textContent = node.label;
           button.title = `Fly to ${node.label} · ${node.caption}`;
         }

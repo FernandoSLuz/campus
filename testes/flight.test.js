@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import * as THREE from "three";
 import { buildAtlas, chartEntries, moonKey, planetKey, sector } from "../pagina/flight-data.js";
 import { advance, approach, dockable, flightBounds } from "../pagina/flight-pilot.js";
+import { createSector, updateSectorStatus } from "../pagina/flight-art.js";
 
 const world = {
   ambientes: [
@@ -152,4 +154,32 @@ test("the chart retains every satellite and restores a selected item beyond the 
   const nodes = sector(atlas.planets[0], all.get("room/299"));
   assert.equal(nodes.filter((n) => n.kind === "room").length, 3);
   assert(nodes.some((n) => n.id === "room/299"));
+});
+
+test("sector status updates recolor provider beacons without replacing geometry", () => {
+  const nodes = [
+    { id: "planet/home", kind: "planet", x: 0, y: 0, z: 0, radius: 4, moons: [] },
+    { id: "provider/home", kind: "provider", x: 8, y: 0, z: 0, radius: .6, orbit: 8, status: "waiting", satellites: [] },
+  ];
+  const root = createSector(nodes, "orbital", { value: null });
+  const lights = root.children.at(-1).children.find(m => m.material.isMeshBasicMaterial);
+  const colors = lights.geometry.attributes.color;
+  const first = colors.array.slice();
+  const providers = nodes.filter((node) => node.kind === "provider");
+  assert.ok(providers.length > 0);
+  const active = providers[0];
+  const next = nodes.map((node) => node.id === active.id ? { ...node, status: "active" } : node);
+  updateSectorStatus(root, next);
+  assert.strictEqual(lights.geometry.attributes.color, colors);
+  assert.notDeepEqual(colors.array, first, "the station trim must follow its beacon");
+  const version = colors.version;
+  updateSectorStatus(root, next);
+  assert.equal(colors.version, version, "unchanged trim stays on the GPU");
+  const beacon = root.children.find((child) => child.isInstancedMesh && child.instanceColor);
+  assert.ok(beacon, "provider beacon batch is present");
+  const color = beacon.getColorAt(0, new THREE.Color());
+  assert.ok(color.b > color.r, "active provider beacon is cool and visible");
+  const belt = root.children.find((child) => child.material?.uniforms?.activeLanes);
+  assert.ok(belt, "provider rings expose live status lanes");
+  assert.equal(belt.material.uniforms.activeLanes.value[0], 1);
 });
