@@ -36,6 +36,38 @@
   .assinatura #current-tool { font-size: min(var(--apoio), 5vw); }
 }
 #tool-picker { width: min(44rem, calc(100vw - 20px)); padding-inline: clamp(12px, 3vw, 24px); scroll-padding-top: 5rem; }
+/* The first screen has no scene underneath. All art is inline and local. */
+.tool-art, .tool-brand { display: none; }
+#tool-picker.startup-picker {
+  --inset: clamp(16px, 3vw, 36px);
+  width: min(71rem, calc(100vw - 28px)); border: 0;
+  background: var(--painel); padding: 0 var(--inset) var(--inset);
+}
+#tool-picker.startup-picker::backdrop { background: linear-gradient(145deg, #0a192a, #183745 76%, #22645e); }
+#tool-picker.startup-picker form {
+  position: relative; overflow: hidden; isolation: isolate;
+  margin: 0 calc(-1 * var(--inset)); padding: 26px var(--inset); color: #fff5e0;
+  border: 0; background: linear-gradient(115deg,#0b2232,#153c49 65%,#1c5c63);
+}
+#tool-picker.startup-picker form button { display: none; }
+#tool-picker.startup-picker #tool-title { font-size: clamp(1.85rem, 3.2vw, 2.8rem); line-height: 1.12; color: inherit; letter-spacing: -.045em; }
+#tool-picker.startup-picker .tool-brand { display: block; color: #90ebcd; font-size: .8rem; font-weight: 750; letter-spacing: .24em; margin-bottom: 10px; }
+.startup-picker .tool-art { display: block; position: absolute; height: 100%; right: 0; bottom: 0; z-index: -1; }
+#tool-picker.startup-picker #tool-description { font-size: 1rem; margin-block: 20px 12px; }
+#tool-picker.startup-picker .tool-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 12px; }
+#tool-picker.startup-picker .tool-card { min-height: 76px; padding: 12px; border-radius: 12px; }
+#tool-picker.startup-picker .tool-card[aria-checked="true"] { outline: 2px solid var(--foco); outline-offset: 2px; }
+#tool-picker.startup-picker:has(#tool-detail:not([hidden])) { width: min(46rem, calc(100vw - 28px)); }
+#tool-picker.startup-picker #tool-detail { margin-top: 20px; }
+#tool-picker.startup-picker #tool-name { outline: none; font-size: 1.5rem; margin-block: 18px; }
+#tool-picker.startup-picker #tool-connect { margin-top: 15px; }
+@container (width < 37rem) {
+  .startup-picker .tool-art { height: 77%; right: -35px; }
+  .startup-picker .tool-heading { max-width: 52%; }
+}
+@container (width < 25rem) {
+  .startup-picker .tool-art { height: 62%; right: -28px; }
+}
 #tool-picker[open] { container-type: inline-size; }
 #tool-picker form { border: 0; padding-block: 14px 6px; }
 #tool-picker h2 { font-size: 1.35rem; letter-spacing: -.025em; }
@@ -53,8 +85,7 @@
 .tool-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .tool-card {
   background: var(--painel); border-radius: 13px; padding: 12px;
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 10px; text-align: start; align-items: center; line-height: 1.32;
+  display: grid; text-align: start; align-items: center; line-height: 1.32;
 }
 .tool-icon {
   display: grid; place-items: center; font-weight: 750; font-size: 1rem; letter-spacing: -.035em;
@@ -78,25 +109,28 @@
 .tool-state::after { transform: rotate(-45deg); margin: 0 2px 0 0; }
 .tool-card[data-state="detected"] .tool-state { color: light-dark(#17695a, #9fe4d2); }
 .tool-card[aria-current], .tool-card:hover { background: color-mix(in srgb, var(--realce) 58%, var(--painel)); border-color: var(--tinta); }
+.tool-card[aria-checked="true"] { background: color-mix(in srgb, var(--realce) 70%, var(--painel)); border-color: var(--tinta); }
 .tool-card[aria-current] .tool-state { color: var(--tinta); }
 #tool-detail { padding-bottom: 4px; }
 #tool-name { display: flex; gap: 12px; align-items: center; font-size: 1.2rem; }
 #tool-detail p, #tool-command, #tool-connect { margin-top: 14px; }
 #tool-command:not([hidden]) { display: block; background: var(--fundo); padding: 12px; border-radius: 9px; user-select: all; }
 #tool-connect { color: var(--painel); background: var(--tinta); width: 100%; }
+#tool-connect:disabled { opacity: .45; cursor: not-allowed; }
 @container (width < 38rem) {
   .tool-grid { grid-template-columns: minmax(0, 1fr); }
 }
+/* Keep long names usable even in a four-column catalog. */
+.tool-card { grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; }
+.tool-card .tool-icon { grid-row: span 2; }
+.tool-card .tool-state { grid-column: 2; justify-content: space-between; }
 @container (width < 19rem) {
   .tool-search { flex-direction: column; }
-  .tool-card { grid-template-columns: auto minmax(0, 1fr); gap: 4px 8px; }
-  .tool-icon { grid-row: span 2; }
-  .tool-state { grid-column: 2; }
 }
 @container (width < 13rem) {
   .tool-card { grid-template-columns: minmax(0, 1fr); }
   .tool-card .tool-icon { display: none; }
-  .tool-state { grid-column: 1; }
+  .tool-card .tool-state { grid-column: 1; }
 }
 /* The session card is much shorter than a conversation. Keep its close
    button and resume action together, with an inner scroller on small screens. */

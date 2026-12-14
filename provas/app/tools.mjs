@@ -108,7 +108,9 @@ async function tap(selector) {
 }
 try {
   const base = "http://127.0.0.1:" + await server.abrir();
-  nav = await abrirNavegador({ url: base + "/?mode=platform&pack=studio&dimension=2d&motion=off", largura: 1360, altura: 850 });
+  // This proof exercises switching after a known initial source. The normal
+  // first-launch path is covered by prova:entry.mjs.
+  nav = await abrirNavegador({ url: base + "/?mode=platform&pack=studio&dimension=2d&motion=off&tool=codex", largura: 1360, altura: 850 });
   await ready("codex");
   assert.equal(await read("document.getElementById('resumo').textContent"), "71 sessions · 12 on map");
   assert.equal(await read("document.querySelector('#proximo span').textContent"), "Switch tool");
@@ -239,7 +241,7 @@ try {
   await nav.enviar("Page.navigate", { url: base + "/?tool=unavailable" });
   await wait("document.getElementById('tool-picker')?.open && document.getElementById('tool-status').textContent.includes('unavailable')");
   assert.ok(!await read("window.campus?.estado?.mundo"));
-  await nav.enviar("Page.navigate", { url: base + "/?view=tools" });
+  await nav.enviar("Page.navigate", { url: base + "/?tool=codex&view=tools" });
   await ready("codex");
   await wait("document.querySelector('#tool-picker[open] [data-tool=pi]')");
   await read("document.getElementById('tool-picker').close()");

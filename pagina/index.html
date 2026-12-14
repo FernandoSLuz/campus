@@ -13,9 +13,6 @@
 <link rel="stylesheet" href="tools.css">
 <script type="importmap">{ "imports": { "three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/" } }</script>
 <link rel="modulepreload" href="app.js" fetchpriority="high">
-<link rel="modulepreload" href="carregar-pacote.js">
-<link rel="modulepreload" href="/three/build/three.module.js">
-<link rel="modulepreload" href="/three/build/three.core.js">
 <script type="module" id="startup">
 async function start() {
   await import("./app.js");
@@ -225,17 +222,45 @@ try {
 </dialog>
 <dialog class="folha" id="tool-picker" aria-labelledby="tool-title" aria-describedby="tool-description">
   <form method="dialog">
-    <h2 id="tool-title">Choose a tool</h2>
+    <div class="tool-heading"><span class="tool-brand">CAMPUS</span><h2 id="tool-title">Choose a tool</h2></div>
+    <svg class="tool-art" aria-hidden="true" viewBox="0 0 480 168" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="tool-sky" x2="0.85" y2=".48"><stop stop-color="#146976"/><stop offset="1" stop-color="#359887"/></linearGradient>
+        <pattern id="tool-window" width="17" height="26" patternUnits="userSpaceOnUse"><path fill="#244958" d="M0 0h17v26H0z"/><path fill="#86c7c2" d="M2 1h12v20H2z"/><path fill="#bcf0dd" d="M2 1h12L2 11z"/></pattern>
+      </defs>
+      <circle cx="324" cy="119" r="135" fill="url(#tool-sky)"/>
+      <circle cx="360" cy="55" r="34" fill="#ffd190"/>
+      <g stroke="#9fe6d4" opacity=".56"><ellipse cx="354" cy="56" rx="87" ry="12" transform="rotate(-18 354 56)"/><path d="M147 35h6m-3-3v6m58-23h6m-3-3v6m226 38h6m-3-3v6"/></g>
+      <path fill="#215166" d="m0 168 118-48 32 13 79-47 109 31 81-40 61 16v75"/>
+      <path fill="#0d2634" d="m15 168 192-50 273 6v44"/>
+      <g transform="translate(198 72) skewY(-13)">
+        <path fill="#e7a465" d="M0 12h99v99H0z"/><path fill="url(#tool-window)" d="M9 21h83v74H9z"/>
+        <path stroke="#4c4341" stroke-width="5" d="M6 48h88M7 74h87"/>
+        <path fill="#ffd3a0" d="M-7 7 91-4l17 13-115 7z"/>
+      </g>
+      <g transform="translate(297 50) skewY(14)">
+        <path fill="#945a3b" d="M0 9h95v100H0z"/>
+        <path fill="url(#tool-window)" d="M6 19h85v74H6z"/>
+        <path stroke="#f6b66b" stroke-width="5" d="M4 48h86M4 74h86"/>
+        <path fill="#ffe5ab" d="M-8-4 100 8v9L0 12z"/>
+      </g>
+      <path fill="#9bdbbc" d="M63 168 297 144l156 24z"/><path fill="#ffdfa8" d="m237 168 57-24 23 5-36 19"/>
+      <path fill="#103541" d="M186 168v-52l79-16 48 11v38l-48-9z"/><path fill="#efae60" d="M222 159v-34l41-9v31z"/>
+      <path stroke="#352e37" stroke-width="3" d="M242 121v37"/><path fill="#ffdfae" d="m173 117 91-24 59 13-3 8-55-11-93 21z"/>
+      <g fill="#287665"><circle cx="156" cy="133" r="22"/><circle cx="400" cy="135" r="29"/><circle cx="438" cy="152" r="21"/></g>
+      <g fill="#3a9d72"><circle cx="144" cy="122" r="14"/><circle cx="383" cy="127" r="19"/><circle cx="113" cy="159" r="19"/><circle cx="419" cy="158" r="17"/></g>
+      <path stroke="#112c30" stroke-width="4" d="M154 132v36m245-35v35m0-21 11-13"/>
+    </svg>
     <button type="submit" autofocus aria-label="Close tool picker">×</button>
   </form>
   <div class="tool-body">
-    <p id="tool-description">Choose the app that owns your sessions. Its model providers appear inside the world.</p>
+    <p id="tool-description">Explore one workspace at a time. Campus reads projects and sessions without changing them.</p>
     <div class="tool-search">
       <input id="tool-filter" type="search" autocomplete="off" aria-label="Filter tools" placeholder="Find a tool">
       <button type="button" id="tool-refresh">Refresh</button>
     </div>
     <p id="tool-status" role="status"></p>
-    <div id="tool-list"></div>
+    <div id="tool-list" role="radiogroup" aria-label="Available tools"></div>
   </div>
   <div id="tool-detail" hidden>
     <button type="button" id="tool-back">‹ All tools</button>
@@ -244,7 +269,7 @@ try {
     <p id="tool-setup"></p>
     <code id="tool-command" hidden></code>
     <p role="status" id="tool-result"></p>
-    <button type="button" id="tool-connect">Connect</button>
+    <button type="button" id="tool-connect" disabled>Connect</button>
   </div>
 </dialog>
 <dialog class="folha" id="guia" aria-labelledby="guia-titulo">

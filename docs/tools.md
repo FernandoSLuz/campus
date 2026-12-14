@@ -6,7 +6,9 @@ A **tool** owns a collection of sessions. A **provider** runs a model. For examp
 
 1. Install Node.js 24 or 26 and run `npm ci --ignore-scripts` from the checkout.
 2. On the computer that stores the sessions, run a command from the table below.
-3. Open [Campus](http://127.0.0.1:4317/). Select **Campus → Choose a tool** or **Guide → Choose a tool**, choose an app, and press **Connect**. The picker checks the source before leaving your current world. Bookmark [the picker](http://127.0.0.1:4317/?view=tools) for later.
+3. Open [Campus](http://127.0.0.1:4317/). A local installation starts on a source picker before opening a world or live stream. Select exactly one detected app and press **Connect**. The picker checks that source before leaving the startup screen. Use **Demo** only when the server reports that it is demo-only. The `?demo=1` query is never treated as proof of demo mode. Bookmark [the picker](http://127.0.0.1:4317/?view=tools) for later.
+
+The first screen groups readers detected on the Campus host separately from readers that need setup. It starts with no selected radio option and keeps **Connect** disabled until an explicit choice. A failed check leaves the picker open and does not replace the current world. A host started with `--demo` reports `demoOnly` from `/tools.json`, so the built-in demo may open automatically. A bookmark with a single explicit tool ID opens that source directly, subject to the host allowlist.
 
 | Start with | Command |
 | --- | --- |

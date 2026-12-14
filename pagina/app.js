@@ -24,6 +24,17 @@ const estado = { mundo: null, atual: null, andar: null, cena: null, erroDaCena: 
 estado.nasceu = document.visibilityState;
 estado.ligouEm = null;
 const parametros = new URLSearchParams(location.search);
+// An explicit tool link already identifies a single source. With no source,
+// ask the host for capabilities only. A demo-only host keeps the original URL.
+let inventory = null;
+if (!document.documentElement.dataset.staticDemo && !parametros.has("tool")) {
+  try {
+    const response = await fetch("/tools.json", { cache: "no-store", signal: AbortSignal.timeout(6000) });
+    if (response.ok) inventory = await response.json();
+  } catch { /* The picker offers a retry if the catalog is temporarily offline. */ }
+}
+const firstLaunch = !document.documentElement.dataset.staticDemo && !parametros.has("tool") && !inventory?.demoOnly;
+if (firstLaunch) document.documentElement.dataset.startup = "true";
 const gameplay = el("gameplay");
 const mode = ["explore", "platform", "flight"].includes(parametros.get("mode")) ? parametros.get("mode") : "isometric";
 document.documentElement.dataset.gameplay = mode;
@@ -672,7 +683,7 @@ function receber({ mundo, mudancas }) {
 }
 
 function ligarFluxo() {
-  if (estado.fluxo || document.visibilityState === "hidden") return;
+  if (firstLaunch || estado.fluxo || document.visibilityState === "hidden") return;
   const fluxo = new EventSource(sourcePath("/eventos"));
   estado.ligouEm ??= Math.round(performance.now());
   // Reconectar é como abrir a página: o mundo que chega primeiro não faz ninguém andar.
@@ -1162,7 +1173,7 @@ function temWebGL() {
 // A cena 3D é opcional: se o navegador não tiver WebGL, ou o pacote de conteúdo não carregar, a lista continua
 // valendo sozinha (o aviso diz o porquê).
 // (Na prova do recorte a página não abre a cena dela: a prova abre as duas que compara.)
-(parametros.has("provar") ? new Promise(() => {}) : import("./carregar-pacote.js").then((m) => m.cenaComPacote(mode, navigate)))
+if (!firstLaunch && !parametros.has("provar")) import("./carregar-pacote.js").then((m) => m.cenaComPacote(mode, navigate))
   .then(({ criarCena }) => {
     // ?soltas desenha as placas uma a uma, como na prova do estilo: serve para comparar com a cena juntada.
     // Marco 4: entrar num prédio que não é o do andar mostrado pede um andar dele; as setas trocam de andar.
@@ -1183,7 +1194,9 @@ function temWebGL() {
 
 // Modo de conferência (?conferir): usado pela captura sem janela. Lê o mundo uma vez, sem fluxo, e
 // publica na página o que a cena mediu logo depois de desenhar e alguns segundos mais tarde, parada.
-if (parametros.get("provar") === "recorte") {
+if (firstLaunch) {
+  tools.open("", inventory);
+} else if (parametros.get("provar") === "recorte") {
   // Prova do recorte (provas/app/recorte.mjs): lê o mundo uma vez e compara as duas cenas da prova.
   (async () => {
     let saida;

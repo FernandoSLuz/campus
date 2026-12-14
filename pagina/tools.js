@@ -28,7 +28,7 @@ function symbol(group) {
   svg.append(path);
   return svg;
 }
-const labels = { ready: "Available", detected: "Detected", missing: "Set up", unreadable: "Check access", disabled: "Set up" };
+const labels = { ready: "Ready", detected: "Detected here", missing: "Set up", unreadable: "Check access", disabled: "Not enabled" };
 
 export function toolPicker(onCover) {
   const dialog = byId("tool-picker"), opener = byId("choose-tool"), list = byId("tool-list");
@@ -36,6 +36,7 @@ export function toolPicker(onCover) {
   const status = byId("tool-status"), filter = byId("tool-filter"), connect = byId("tool-connect");
   const result = byId("tool-result"), command = byId("tool-command"), current = byId("current-tool");
   let catalog, selected, currentId, request, lastFocus, invalid, coverage;
+  const startup = document.documentElement.dataset.startup === "true";
   let connected = false;
 
   function state(tool) {
@@ -57,20 +58,23 @@ export function toolPicker(onCover) {
     for (const tool of candidates) {
       if (![tool.name, tool.id, tool.group, tool.reads].join(" ").toLowerCase().includes(query)) continue;
       const section = tool.id === currentId || ["ready", "detected"].includes(state(tool))
-        ? "On this host" : "More tools";
+        ? "Detected on this host" : "Ready to set up";
       if (!group.has(section)) group.set(section, []);
       group.get(section).push(tool);
     }
     list.replaceChildren();
     status.textContent = invalid || (!group.size ? "No matching tools. Try a different name." :
       catalog.static ? "This demo uses fictional data. Choose a tool for local setup instructions." : "");
-    for (const section of ["On this host", "More tools"]) {
+    for (const section of ["Detected on this host", "Ready to set up"]) {
       const items = group.get(section);
       if (!items) continue;
       const grid = tag("div", "", "tool-grid");
       for (const tool of items.sort((a, b) => Number(b.id === currentId) - Number(a.id === currentId))) {
         const button = tag("button", "", "tool-card");
         button.type = "button";
+        button.setAttribute("role", "radio");
+        button.setAttribute("aria-checked", String(tool.id === selected?.id));
+        button.tabIndex = -1;
         button.dataset.tool = tool.id;
         const active = tool.id === currentId;
         if (active) button.setAttribute("aria-current", "true");
@@ -82,14 +86,35 @@ export function toolPicker(onCover) {
           lastFocus = button;
           showDetail(tool);
         });
+        button.addEventListener("keydown", (event) => {
+          if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(event.key)) return;
+          const cards = [...list.querySelectorAll('[role="radio"]')];
+          const index = cards.indexOf(button);
+          const delta = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
+          const next = cards[(index + delta + cards.length) % cards.length];
+          event.preventDefault();
+          for (const card of cards) {
+            card.tabIndex = card === next ? 0 : -1;
+            card.setAttribute("aria-checked", String(card === next));
+          }
+          selected = TOOLS.find((item) => item.id === next.dataset.tool) ?? DEMO;
+          next.focus();
+        });
         grid.append(button);
       }
       list.append(tag("h3", section), grid);
     }
+    const first = list.querySelector('[aria-checked="true"]') ?? list.querySelector(".tool-card");
+    if (first) first.tabIndex = 0;
   }
 
   function showDetail(tool) {
     selected = tool;
+    list.querySelectorAll('[role="radio"]').forEach((item) => {
+      const active = item.dataset.tool === tool.id;
+      item.setAttribute("aria-checked", String(active));
+      item.tabIndex = active ? 0 : -1;
+    });
     const enabled = state(tool) !== "disabled", demo = tool.id === "demo", t3 = tool.id === "t3";
     body.hidden = true;
     details.hidden = false;
@@ -107,7 +132,7 @@ export function toolPicker(onCover) {
       ? "Run this command on the computer with your tool after installing Campus." : "Enable this tool on your host to connect.";
     connect.hidden = !enabled;
     connect.textContent = same && connected ? "Return to world" : demo ? "Open demo" : "Connect";
-    connect.disabled = false;
+    connect.disabled = !enabled;
     dialog.scrollTop = 0;
     name.focus({ preventScroll: true });
   }
@@ -149,23 +174,30 @@ export function toolPicker(onCover) {
       if (!job.signal.aborted && dialog.open) location.assign(toolAddress(location.href, selected.id));
     } catch {
       if (job !== request || !dialog.open || details.hidden) return;
-      result.textContent = "Couldn’t connect. Your current world is still open.";
+      result.textContent = startup ? "Couldn’t connect. Check the tool on this host or choose another one." : "Couldn’t connect. Your current world is still open.";
       byId("tool-setup").textContent = selected.setup ?? "";
       connect.textContent = "Try again";
       connect.disabled = false;
     } finally { clearTimeout(timeout); }
   }
-  function open(problem = "") {
+  function open(problem = "", inventory = null) {
     if (dialog.open || document.querySelector("dialog[open]")) return;
+    selected = null;
+    connect.disabled = true;
     invalid = problem;
     filter.value = "";
     lastFocus = null;
     back();
     document.exitPointerLock?.();
+    dialog.classList.toggle("startup-picker", document.documentElement.dataset.startup === "true");
+    if (startup) dialog.setAttribute("closedby", "none");
     dialog.showModal();
     onCover(true);
     dialog.scrollTop = 0;
-    load();
+    if (Array.isArray(inventory?.tools)) {
+      catalog = inventory;
+      render();
+    } else load();
   }
   function update(world) {
     const tool = findTool(world.modo);
@@ -199,11 +231,18 @@ export function toolPicker(onCover) {
     // The browser queues close events. A fast reopen already owns a new
     // request and the input lock by the time an older close is delivered.
     if (dialog.open) return;
+    if (startup) return open();
     request?.abort();
     onCover(!!document.querySelector("dialog[open]"));
   });
+  dialog.addEventListener("keydown", (event) => {
+    if (startup && event.key === "Escape") {
+      event.preventDefault();
+      if (!details.hidden) back();
+    }
+  });
   dialog.addEventListener("cancel", (event) => {
-    if (details.hidden) return;
+    if (details.hidden && !startup) return;
     event.preventDefault();
     back();
   });

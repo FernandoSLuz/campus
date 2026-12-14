@@ -116,7 +116,9 @@ export function createTools({ primary, initial, allowed, env = process.env, home
         }
       });
       if (base === "demo") tools.push({ id: base, state: "ready" });
-      return { defaultId, tools };
+      // A server started explicitly in demo mode is safe to open directly.
+      // The browser uses this marker instead of trusting a query parameter.
+      return { defaultId, demoOnly: base === "demo" && !available.size, tools };
     },
     source(id = defaultId) {
       if (!active.has(id) && available.has(id)) active.set(id, localSource(id, locations, home));

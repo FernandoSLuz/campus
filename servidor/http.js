@@ -148,7 +148,7 @@ export function criarServidor({ vivo: primaryWorld, porta = 4317, aceitar = [], 
     }
     if (caminho === "/tools.json") {
       const id = primaryWorld?.mundo?.modo ?? "demo";
-      const catalog = tools?.list() ?? { defaultId: id, tools: [{ id, state: "ready" }] };
+      const catalog = tools?.list() ?? { defaultId: id, demoOnly: id === "demo", tools: [{ id, state: "ready" }] };
       return responder(200, JSON.stringify(catalog), TIPOS[".json"]);
     }
     let source = primary;
