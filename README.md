@@ -91,7 +91,7 @@ Run `npm start -- --help` for the full list. Pass options after npm’s `--` sep
 
 ## Exploring the campus
 
-Choose **Gameplay** in the header or open **View**. **Isometric** shows the map. **Explore** lets you walk, run and switch between first and third person. **Platform** gives you a side view or a route with depth. Both character modes start at a fast-travel station. **Flight** puts you at the controls of a ship. Visit an environment planet, browse its project moons or use the star chart to jump to a chat, provider or archive. See the [gameplay guide, controls and playable links](docs/gameplay.md).
+Choose **Gameplay** in the header or open **View**. **Isometric** shows the map. **Explore** lets you walk the central aisle, visit workspaces and switch between first and third person without turning. **Platform** lets you take the stairs or ride the lift between floors in a side view or in 3D. Both character modes start at a fast-travel station. **Flight** puts you at the controls of a ship. Visit an environment planet, browse its project moons or use the star chart to jump to a chat, provider or archive. See the [gameplay guide, controls and playable links](docs/gameplay.md).
 
 **Find** works in every mode, including the text view. Combine part of a name with a project or environment to distinguish similar results. Pick **Requests** to see who needs you. In Explore, Platform and Flight, use the action at your destination to open its screen. Switching modes can carry the selected stop with you in the same tab. A normal reload starts fresh.
 
