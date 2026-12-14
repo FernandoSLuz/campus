@@ -46,7 +46,9 @@ export function perfilDeDesenho({ antialias, ritmo, renderizador = "", teto = RI
 export function motionDensity(width, height, native, { software, light, slow }) {
   const pixels = software ? (light || slow ? 455_000 : 650_000)
     : slow || light ? 660_000 : 2_400_000;
-  const ceiling = light && slow ? native * .8 : native;
+  // A small phone canvas already falls below the low-power budget.
+  // Downscaling it again blurs the lettering and adds two buffer resizes.
+  const ceiling = light && slow && width * height * native ** 2 > 360_000 ? native * .8 : native;
   return Math.min(ceiling, Math.max(.45, Math.sqrt(pixels / (width * height))));
 }
 

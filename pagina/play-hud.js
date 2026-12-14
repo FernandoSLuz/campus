@@ -25,16 +25,16 @@ export function createHUD(canvas, { platform, wake, go }) {
 
   const guide = el("guia-passos");
   const help = platform
-    ? "Walk inside buildings, jump up stairwells with Space or ride glowing elevators with W/S. Switch between 2D cutaway and 3D diorama with V."
-    : "Click the scene to lock & hide the mouse for full 3D game look (Esc releases the cursor), or drag / press Q and E. Switch first and third person with V.";
+    ? "Walk right past the studios to the stairs. Use W or S at the stairs or the lift, or tap the action button. Space jumps. V switches between 2D and 3D."
+    : "Click the scene to hide the pointer. Move the mouse or drag to look around. W moves where you face. Q and E turn. V switches cameras. Esc releases the pointer.";
   const movement = "Move with WASD, the arrow keys or the thumbstick. Hold Shift or push the stick to the edge to run.";
   document.querySelector(".como-girar").textContent = help;
   canvas.setAttribute("aria-label", `${movement} ${help} Enter interacts. R returns to transit. Tab leaves the scene.`);
   guide.replaceChildren();
   for (const [title, copy] of [
     ["Move", movement],
-    [platform ? "Explore buildings & floors" : "Game look (Pointer Lock)", help],
-    ["Campus map & fast travel", "Start at the outdoor Campus Map. Use Enter or click Fast travel to jump to any environment, floor, thread or provider. Press R to return to the entrance."],
+    [platform ? "Explore buildings and floors" : "Look around", help],
+    ["Fast travel", "At the entrance, press Enter or tap Fast travel. Choose an environment, floor, thread or provider. Press R to return to the entrance."],
     ["Open a stop", "Walk up to any studio desk, server rack, building entrance or archive vault. Press Enter or click while mouse-locked to open it."],
     ["Change gameplay", "Choose Gameplay in the header or View. Map takes you back to Isometric."],
   ]) {
@@ -46,15 +46,17 @@ export function createHUD(canvas, { platform, wake, go }) {
   el("guia-teclas").textContent = "Focus the scene and use F for the list. Use U for data centers when available. A opens history or archived chats outside the scene.";
   document.querySelector("#guia [data-texto=mapaTeclas]").hidden = true;
 
-  let signs = [], isFirst = false, isSide = false, isLocked = false;
+  let markerWidth = 0;
+  let signs = [], retained = new Set(), current = null, isSide = false, isLocked = false, isFirst = false;
+  const waiting = new Map();
   const prompt = actionPrompt(action);
   const controls = instrumentLayout(hud, wake);
 
   function refreshHint() {
     if (platform) {
-      hint.textContent = `${isSide ? "A D" : "WASD"} move · Space jump · W/S elevator & floors · Shift run`;
+      hint.textContent = `${isSide ? "A D" : "WASD"} move · Space jump · W/S stairs & lift · Shift run`;
     } else if (isLocked) {
-      hint.textContent = "Mouse locked · WASD move · Click or Enter interact · Esc release cursor";
+      hint.textContent = "WASD move · V camera · Click or Enter interact · Esc release cursor";
     } else {
       hint.textContent = "Click scene for mouse look · WASD move · Shift run · V camera";
     }
@@ -67,57 +69,120 @@ export function createHUD(canvas, { platform, wake, go }) {
     setPointerLock(locked) {
       isLocked = Boolean(locked);
       hud.classList.toggle("pointer-locked", isLocked);
-      if (reticle) reticle.hidden = !isLocked;
+      if (reticle) reticle.hidden = !isLocked || !isFirst;
       refreshHint();
     },
     setView(first, side) {
-      isFirst = first;
       isSide = side;
-      change.textContent = platform ? (side ? "Switch to 3D" : "Switch to 2D") : (first ? "Third person" : "First person");
+      isFirst = first;
+      if (reticle) reticle.hidden = !isLocked || !isFirst;
+      const nextView = platform ? (side ? "3D" : "2D") : (first ? "third person" : "first person");
+      change.textContent = `Switch to ${nextView}`;
       hud.classList.toggle("side", side);
-      home.title = "Return to Campus Map (R)";
+      home.title = "Return to the entrance (R)";
       change.title = `${change.textContent} (V)`;
       refreshHint();
     },
     setRoute(route) {
+      const existing = new Map(signs.map((button) => [button.dataset.target, button]));
       signs = route.map((place) => {
-        const mark = document.createElement("button");
-        mark.type = "button";
-        mark.className = "stop-marker";
-        mark.dataset.target = place.id;
-        mark.title = `Travel to ${place.label}`;
-        mark.setAttribute("aria-label", mark.title);
-        mark.addEventListener("click", () => go(place.id));
+        let mark = existing.get(place.id);
+        if (!mark) {
+          mark = document.createElement("button");
+          mark.type = "button";
+          mark.className = "stop-marker";
+          mark.dataset.target = place.id;
+          mark.hidden = true;
+          mark.dir = "auto";
+          mark.addEventListener("click", () => {
+            if (current?.id === mark.dataset.target) action.click();
+            else go(mark.dataset.target);
+          });
+          marks.append(mark);
+        }
+        existing.delete(place.id);
         mark.dataset.status = place.status;
-        mark.textContent = place.label;
-        mark.dir = "auto";
+        if (mark.textContent !== place.label) mark.textContent = place.label;
         return mark;
       });
-      marks.replaceChildren(...signs);
+      for (const [id, button] of existing) {
+        retained.delete(id);
+        waiting.delete(id);
+        button.remove();
+      }
     },
-    draw(points, nearby, width, height) {
+    draw(points, nearby, width, height, head, moving, now) {
+      current = nearby;
       prompt.show(nearby);
       if (reticle) reticle.classList.toggle("engaged", Boolean(nearby));
-      // Project in CSS pixels. Reserve room for the toolbar, action and stick.
-      const placed = [];
-      const size = Math.min(156, width * .36);
-      const labelHeight = Math.max(44, Math.ceil(16 + controls.rem * .8125 * 1.45));
-      const visible = new Set();
+      const placed = [], next = new Set(), candidates = new Set();
+      // Two signs can share a row with 8px at each edge and a 16px gap.
+      // Use that space on compact screens so "Archived chats" fits at 320px.
+      const size = Math.max(44, Math.min(172, Math.floor(width / 2) - 16));
+      if (size !== markerWidth) {
+        markerWidth = size;
+        marks.style.setProperty("--sign-width", `${size}px`);
+      }
+      const h = Math.max(44, Math.ceil(16 + controls.rem * .9 * 1.42));
+      // Give a visible sign a small lead over a newly approaching neighbour.
+      // Retain the same button on arrival. Its action changes from travel to
+      // opening the stop without an intervening frame of empty space.
+      for (const p of points) {
+        const id = signs[p.i].dataset.target;
+        p.rank = p.d - (retained.has(id) ? 1.1 : 0) - (nearby?.id === id ? 1.3 : 0);
+      }
+      points.sort((a, b) => a.rank - b.rank || a.i - b.i);
       for (const { i, x, y } of points) {
         if (placed.length >= (width < 600 ? 2 : 4)) break;
-        if (isLocked || signs[i].dataset.target === nearby?.id) continue;
-        if (y < labelHeight + 6 || y > height - 12 || controls.occupied(x - size / 2, y - labelHeight, size, labelHeight)) continue;
-        if (x < size / 2 + 6 || x > width - size / 2 - 6) continue;
-        if (placed.some((a) => Math.abs(a.x - x) < size + 6 && Math.abs(a.y - y) < labelHeight + 6)) continue;
-        const transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%,-100%)`;
-        if (signs[i].style.transform !== transform) signs[i].style.transform = transform;
-        visible.add(i);
-        placed.push({ x, y });
+        const mark = signs[i], id = mark.dataset.target;
+        if (i === 0) continue;
+        const margin = retained.has(id) ? 6 : 16;
+        if (x < 0 || x > width || y < -6 || y > height) continue;
+        const left = Math.round(Math.max(7, Math.min(width - size - 7, x - size / 2)));
+        if (Math.abs(left + size / 2 - x) > size * .5 - margin) continue;
+        let top = Math.round(y - (platform ? h * .5 : h));
+        if (head && Math.abs(left + size / 2 - head.x) < size / 2 + head.r) {
+          top = Math.min(top, Math.floor(head.y - h - 8));
+        }
+        if (top < margin || top + h > height - margin || controls.occupied(left, top, size, h)) continue;
+        if (placed.some((a) => Math.abs(a.left - left) < size + margin && Math.abs(a.top - top) < h + margin)) continue;
+        // A rapid sweep past a doorway can expose a legible slot for one
+        // frame. Wait for steady visibility while turning, and show signs
+        // immediately once stationary so idle scenes never need polling.
+        if (!platform && moving && !retained.has(id) && id !== nearby?.id) {
+          candidates.add(id);
+          const sample = waiting.get(id) ?? { since: now, x, y, time: now };
+          const dt = now - sample.time;
+          const dx = x - sample.x, dy = y - sample.y;
+          const lead = dt > 1 && dt < 240 ? 175 / dt : 0;
+          const px = x + dx * lead, py = top + dy * lead;
+          if (px < 12 || px > width - 12 || py < 8 || py + h > height - 8 ||
+              Math.hypot(dx, dy) * lead > width * .18 ||
+              controls.occupied(Math.max(7, Math.min(width - size - 7, px - size / 2)), py, size, h)) sample.since = now;
+          waiting.set(id, { since: sample.since, x, y, time: now });
+          if (now - sample.since < 150) {
+            // Reserve the gap while the nearest door settles.
+            placed.push({ left, top });
+            continue;
+          }
+        }
+        const transform = `translate3d(${left}px, ${top}px, 0)`;
+        if (mark.style.transform !== transform) mark.style.transform = transform;
+        const title = nearby?.id === id ? `${nearby.action} · ${nearby.label}` : `Travel to ${mark.textContent}`;
+        if (mark.title !== title) {
+          mark.title = title;
+          mark.setAttribute("aria-label", title);
+          mark.dataset.arrived = String(nearby?.id === id);
+        }
+        next.add(id);
+        placed.push({ left, top });
       }
-      signs.forEach((sign, i) => {
-        const hidden = !visible.has(i);
+      signs.forEach((sign) => {
+        const hidden = !next.has(sign.dataset.target);
         if (sign.hidden !== hidden) sign.hidden = hidden;
       });
+      for (const id of waiting.keys()) if (!candidates.has(id) || next.has(id)) waiting.delete(id);
+      retained = next;
     },
     dispose() {
       controls.dispose();

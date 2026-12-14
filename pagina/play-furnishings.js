@@ -39,7 +39,7 @@ export function workstation(arch, signs, place, x, y, z) {
   metal(x - .08, top + .63, z - .17, 1.28, .73, .085, 0x111d30);
   lit(x + .44, top + .29, z - .12, .09, .018, .012, color);
   signs.addMonitorScreen({
-    label: place.label, status: place.status,
+    label: place.label || (place.kind === "request" ? "INBOX" : "WORKSPACE"), status: place.status,
     x: x - .08, y: top + .638, z: z - .12, width: 1.207, height: .642,
   });
   metal(x - .18, top + .042, z + .24, .73, .048, .22, p.metalDark);
@@ -88,4 +88,25 @@ export function rackDetail(arch, place, x, y, z, compact = false) {
       metal(cx + a, y + high + .17, z - .18, .049, .035, .27, orbital ? p.metal : 0x587083);
     }
   }
+}
+
+// Build in the furniture's local +Z-facing frame. Turn the display, shadows,
+// hardware and sign atlas together before the material batches are compiled.
+export function faceAisle(arch, signs, cx, cz, side) {
+  if (!side) return { art: arch, panels: signs };
+  const yaw = -side * Math.PI / 2;
+  const localX = (z) => cx - side * (z - cz);
+  const localZ = (x) => cz + side * (x - cx);
+  const turn = (rot) => rot ? [rot[0], yaw + rot[1], rot[2], "YXZ"] : [0, yaw, 0];
+  const part = (draw) => (x, y, z, w, h, d, c, rot) => draw(localX(z), y, localZ(x), w, h, d, c, turn(rot));
+  const art = {
+    ...arch, metal: part(arch.metal), glass: part(arch.glass), lit: part(arch.lit),
+    box(x, y, z, w, h, d, c, options) {
+      arch.box(localX(z), y, localZ(x), w, h, d, c, { ...options, rot: turn(options?.rot) });
+    },
+    pillar(x, y, z, ...params) { arch.pillar(localX(z), y, localZ(x), ...params); },
+    shadow(x, y, z, w, d, a) { arch.shadow(localX(z), y, localZ(x), d, w, a); },
+  };
+  const face = (draw) => (item) => draw({ ...item, x: localX(item.z), z: localZ(item.x), rotY: (item.rotY ?? 0) + yaw });
+  return { art, panels: { addSign: face(signs.addSign), addRackDisplay: face(signs.addRackDisplay), addMonitorScreen: face(signs.addMonitorScreen) } };
 }

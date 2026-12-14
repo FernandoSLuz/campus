@@ -1,8 +1,10 @@
 // Numeric player movement shared by the play modes.  This module deliberately
 // has no DOM or Three.js dependency: the host owns rendering and respawning.
 
-const RADIUS = 0.33;
-const HEIGHT = 1.75;
+// The pressure suit has the widest shoulders. The employee's hair is
+// the highest point, including the small take-off animation.
+export const RADIUS = .39;
+export const HEIGHT = 1.85;
 const WALK_SPEED = 4.8;
 const RUN_SPEED = 7.6;
 const ACCELERATION = 34;
@@ -40,33 +42,29 @@ function resolveAxis(player, axis, amount, world) {
   if (!amount) return;
   const before = player[axis];
   const candidate = before + amount;
-  const other = axis === "x" ? player.z : player.x;
-  const x = axis === "x" ? candidate : other;
-  const z = axis === "z" ? candidate : other;
-  if (!blockedAt(player, x, z, world)) {
-    player[axis] = candidate;
-    return;
-  }
-
-  // Move to the nearest safe face of each intersected box.  Keeping the
-  // correction conservative prevents tunnelling at the maximum frame step.
+  const alongX = axis === "x";
+  const other = alongX ? player.z : player.x;
   let resolved = candidate;
   for (const solid of world.solids ?? []) {
     if (!verticalOverlap(player, solid)) continue;
-    const cross = axis === "x"
-      ? other > solid.minZ - RADIUS && other < solid.maxZ + RADIUS
-      : other > solid.minX - RADIUS && other < solid.maxX + RADIUS;
-    if (!cross) continue;
-    if (axis === "x") {
-      if (amount > 0 && before <= solid.minX - RADIUS + EPSILON && candidate > solid.minX - RADIUS) resolved = Math.min(resolved, solid.minX - RADIUS);
-      if (amount < 0 && before >= solid.maxX + RADIUS - EPSILON && candidate < solid.maxX + RADIUS) resolved = Math.max(resolved, solid.maxX + RADIUS);
-    } else {
-      if (amount > 0 && before <= solid.minZ - RADIUS + EPSILON && candidate > solid.minZ - RADIUS) resolved = Math.min(resolved, solid.minZ - RADIUS);
-      if (amount < 0 && before >= solid.maxZ + RADIUS - EPSILON && candidate < solid.maxZ + RADIUS) resolved = Math.max(resolved, solid.maxZ + RADIUS);
+    const crossMin = (alongX ? solid.minZ : solid.minX) - RADIUS;
+    const crossMax = (alongX ? solid.maxZ : solid.maxX) + RADIUS;
+    if (other <= crossMin || other >= crossMax) continue;
+    const low = (alongX ? solid.minX : solid.minZ) - RADIUS;
+    const high = (alongX ? solid.maxX : solid.maxZ) + RADIUS;
+    if (before <= low + EPSILON) resolved = Math.min(resolved, low);
+    else if (before >= high - EPSILON) resolved = Math.max(resolved, high);
+    else {
+      // A restored position can already be just inside a partition. Recover
+      // through its nearest face, preserving motion parallel to the wall.
+      const depth = Math.min(before - low, high - before);
+      if (depth > Math.min(other - crossMin, crossMax - other)) continue;
+      if (before - low <= high - before) resolved = Math.min(resolved, low);
+      else resolved = Math.max(resolved, high);
     }
   }
   player[axis] = resolved;
-  player[axis === "x" ? "vx" : "vz"] = 0;
+  if (resolved !== candidate) player[alongX ? "vx" : "vz"] = 0;
 }
 
 function surfaceAt(world, x, z, y, canStep = false) {
@@ -108,7 +106,66 @@ export function createPlayer(spawn = {}) {
   };
 }
 
-function inElevator(world, x, z, y) {
+// Live directories can resize a gallery while the player is in motion.
+// Move the stairs with their passenger, but never reset a jump, a ride, a
+// walk or the direction of the camera just because an old stop disappeared.
+export function reconcilePlayer(player, before, after, stopId) {
+  if (player.stairTrip && before.stair && after.stair) {
+    const shift = after.stair.topX - before.stair.topX;
+    player.x += shift;
+    player.stairTrip.x += shift;
+    return;
+  }
+  if (player.liftTarget != null) return;
+  const old = before.anchors.find((a) => a.id === stopId);
+  const next = after.anchors.find((a) => a.id === stopId);
+  if (old && next && player.grounded && !player.vx && !player.vz &&
+      Math.hypot(old.x - player.x, old.y - player.y, old.z - player.z) < .025) {
+    // A traveller standing on a pad stays at the selected destination.
+    // Preserve their own rotation relative to the counter in its new bay.
+    player.x = next.x;
+    player.y = next.y;
+    player.z = next.z;
+    player.yaw += number(next.yaw) - number(old.yaw);
+  }
+  const lane = after.lanes?.findLast((s) => player.y >= s.y - EPSILON);
+  if (lane) player.x = clamp(player.x, lane.minX + RADIUS, lane.maxX - RADIUS);
+  // An occupied alcove can become a solid storage bank after a refresh.
+  // Slide to the first free position on its own path to the central aisle.
+  if (!lane && blockedAt(player, player.x, player.z, after)) {
+    const start = player.x;
+    for (let distance = .1; distance < Math.abs(start) + .1; distance += .1) {
+      const x = Math.sign(start) * Math.max(0, Math.abs(start) - distance);
+      if (!blockedAt(player, x, player.z, after)) {
+        player.x = x;
+        player.vx = 0;
+        return;
+      }
+    }
+  }
+}
+
+// Do not offer a new action for a split second after landing at the
+// outgoing edge of a desk. The current position always gates activation.
+// Forecast only the next 150 ms, so arriving or stopping needs no timer.
+export function inReach(player, x, z, radius, active) {
+  const dx = x - player.x, dz = z - player.z;
+  const r2 = radius * radius;
+  if (dx * dx + dz * dz > r2) return false;
+  if (active) return true;
+  const nextX = dx - player.vx * .15, nextZ = dz - player.vz * .15;
+  return nextX * nextX + nextZ * nextZ <= r2;
+}
+
+export function clearApproach(player, stop, solids) {
+  const dx = stop.x - player.x, dz = stop.z - player.z;
+  const d = Math.hypot(dx, dz);
+  if (d < .01) return true;
+  return cameraDistance({ x: player.x, y: player.y + 1.32, z: player.z },
+    { x: dx, y: 0, z: dz }, d, solids) >= d;
+}
+
+export function inElevator(world, x, z, y) {
   for (const shaft of world.elevators ?? []) {
     if (x >= shaft.minX && x <= shaft.maxX && z >= shaft.minZ && z <= shaft.maxZ &&
       y >= shaft.minY - 0.15 && y <= shaft.maxY + 0.15) return shaft;
@@ -116,10 +173,65 @@ function inElevator(world, x, z, y) {
   return null;
 }
 
+// Walk into the stair flight, follow its incline, then turn back onto the
+// landing. In side view this same path takes the walker behind the corridor.
+// Enter, the action button and W/S all use these endpoints and the same rail.
+function walkStairs(player, input, world, dt) {
+  const flight = world.stair;
+  if (!flight) return false;
+  const { topX, bottomX, rise, z } = flight;
+  if (!player.stairTrip && player.grounded && !input.jump &&
+      (player.takeStairs || Math.abs(number(input.x)) < .55 && !!input.up !== !!input.down)) {
+    const ascending = player.y < rise / 2;
+    const landing = world.portals.find((p) => p.kind === "stairs" && p.y === player.y);
+    if (landing && Math.hypot(landing.x - player.x, player.z) <= landing.radius &&
+        (player.takeStairs || (ascending ? input.up : input.down))) {
+      player.stairTrip = { ascending, x: player.x, z: player.z, time: 0 };
+      player.coyoteTime = player.jumpBuffer = 0;
+    }
+    player.takeStairs = false;
+  }
+  const trip = player.stairTrip;
+  if (!trip) return false;
+  const enter = .51, climb = flight.steps * .216, leave = .49;
+  const t = trip.time = Math.min(enter + climb + leave, trip.time + dt);
+  const mix = (a, b, s) => a + (b - a) * s;
+  const blend = (f) => f * f * (3 - 2 * f);
+  const from = trip.ascending ? bottomX : topX;
+  const to = trip.ascending ? topX : bottomX;
+  const h = trip.ascending ? rise : 0;
+  const x0 = player.x, z0 = player.z, y0 = player.y;
+  trip.step = t >= enter && t < enter + climb ? (t - enter) * flight.steps / climb : null;
+  trip.align = t >= enter - .163 && t < enter + climb;
+  player.grounded = t >= enter + climb + leave;
+  if (t < enter) {
+    const f = blend(t / enter);
+    player.x = mix(trip.x, from, f);
+    player.z = mix(trip.z, z, f);
+  } else if (t < enter + climb) {
+    const f = (t - enter) / climb;
+    player.x = mix(from, to, f);
+    player.z = z;
+    player.y = mix(rise - h, h, f);
+  } else {
+    const f = player.grounded ? 1 : blend((t - enter - climb) / leave);
+    player.x = to + f * (trip.ascending ? -.66 : .29);
+    player.z = z * (1 - f);
+    player.y = h;
+  }
+  const inv = dt && !player.grounded ? 1 / dt : 0;
+  player.vx = (player.x - x0) * inv;
+  player.vz = (player.z - z0) * inv;
+  player.vy = (player.y - y0) * inv;
+  if (player.grounded) player.stairTrip = null;
+  return true;
+}
+
 export function stepPlayer(player, input = {}, world = {}, dt = 0, options = {}) {
   const delta = clamp(number(dt), 0, 0.08);
   const platform = Boolean(options.platform);
   const side = Boolean(options.side);
+  if (platform && walkStairs(player, input, world, delta)) return false;
   const shaft = platform ? inElevator(world, player.x, player.z, player.y) : null;
   // Start from a landing, never catch a character jumping past the shaft.
   // One deliberate tap is enough for touch users. Keep the cabin on its rail
@@ -133,6 +245,21 @@ export function stepPlayer(player, input = {}, world = {}, dt = 0, options = {})
     const gap = player.liftTarget - player.y;
     const speed = 3.8;
     player.vx = player.vz = player.jumpBuffer = player.coyoteTime = 0;
+    // Board before leaving either landing. Walking the rider to the same
+    // spot from both directions keeps their shoulder clear of the bridge.
+    const dx = number(shaft.boardX, player.x) - player.x;
+    const dz = number(shaft.boardZ, player.z) - player.z;
+    const remaining = Math.hypot(dx, dz);
+    if (remaining > EPSILON) {
+      const step = Math.min(remaining, speed * delta) / remaining;
+      player.vx = delta > 0 ? dx * step / delta : 0;
+      player.vz = delta > 0 ? dz * step / delta : 0;
+      player.x += dx * step;
+      player.z += dz * step;
+      player.vy = 0;
+      player.grounded = false;
+      return false;
+    }
     player.grounded = Math.abs(gap) <= speed * delta + EPSILON;
     player.vy = player.grounded ? 0 : Math.sign(gap) * speed;
     player.y = player.grounded ? player.liftTarget : player.y + player.vy * delta;
@@ -148,7 +275,8 @@ export function stepPlayer(player, input = {}, world = {}, dt = 0, options = {})
   const target = (input.run ? RUN_SPEED : WALK_SPEED);
   // Explore worlds use a single broad walkable rectangle. Keep the capsule
   // inside it rather than letting a harmless edge walk become a respawn.
-  const exploreBounds = !platform && (world.surfaces ?? []).length === 1 ? world.surfaces[0] : null;
+  const bounds = platform ? world.lanes?.findLast((s) => player.y >= s.y - EPSILON) ?? world.lanes?.[0]
+    : world.surfaces?.length === 1 ? world.surfaces[0] : null;
   const tx = nx * target, tz = nz * target;
   const acceleration = player.grounded ? ACCELERATION : AIR_ACCELERATION;
   const approach = (value, goal, amount) => value < goal ? Math.min(value + amount, goal) : Math.max(value - amount, goal);
@@ -159,7 +287,7 @@ export function stepPlayer(player, input = {}, world = {}, dt = 0, options = {})
     player.vx = Math.abs(player.vx) <= slow ? 0 : player.vx - Math.sign(player.vx) * slow;
     player.vz = Math.abs(player.vz) <= slow ? 0 : player.vz - Math.sign(player.vz) * slow;
   }
-  if (side) { player.z = 0; player.vz = 0; }
+  if (side) { if (!world.lanes) player.z = 0; player.vz = 0; }
 
   const dropThrough = Boolean(platform && input.down && input.jump && player.grounded &&
     surfaceAt(world, player.x, player.z, player.y)?.oneWay);
@@ -183,11 +311,14 @@ export function stepPlayer(player, input = {}, world = {}, dt = 0, options = {})
   if (platform || !player.grounded) player.vy -= GRAVITY * delta;
   resolveAxis(player, "x", player.vx * delta, world);
   resolveAxis(player, "z", player.vz * delta, world);
-  if (exploreBounds) {
-    player.x = clamp(player.x, exploreBounds.minX + RADIUS, exploreBounds.maxX - RADIUS);
-    player.z = clamp(player.z, exploreBounds.minZ + RADIUS, exploreBounds.maxZ - RADIUS);
+  if (bounds) {
+    const x = clamp(player.x, bounds.minX + RADIUS, bounds.maxX - RADIUS);
+    const z = clamp(player.z, bounds.minZ + RADIUS, bounds.maxZ - RADIUS);
+    if (player.x !== x) player.vx = 0;
+    if (player.z !== z) player.vz = 0;
+    player.x = x;
+    player.z = z;
   }
-  if (side) { player.z = 0; player.vz = 0; }
   const nextY = player.y + player.vy * delta;
   let landed = null;
   if (player.vy <= 0) {

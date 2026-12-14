@@ -38,9 +38,37 @@ export function boulevard(arch, span, end) {
       }
       for (const off of [-1.38, -.27, .85, 1.96]) box(x + off, h / 2 - 1.89, z + 2, .08, h - .1, .065, 0xd9d6c7);
     }
-    box(span / 2 - 4, -2.5, -8.51, span + 36, 3.6, 6.2, 0x42785d);
-    for (let j = -3; j < span / 5 + 2; j++) {
-      foliage(j * 5, -.7, -7.1 - Math.abs(j % 2) * 1.1, .83 + Math.abs(j % 4) * .19, j);
+    // From the upper landing the camera sees down past both ends of
+    // the building. Continue the park into the distant city and step down
+    // to the planted retaining wall instead of ending the grass in mid-air.
+    const mid = end / 2, extent = span + 110;
+    box(mid, -4.5, -10, extent, 3.16, 69, 0x788789);
+    box(mid, -1.842, -24.24, extent - 2, 2.284, 42, 0x577e58);
+    box(mid, -1.858, -4.205, extent - 2.1, 2.378, 2.449, 0xcbb99c);
+    for (const z of [-5.36, -3.047]) box(mid, -.643, z, extent - 2.15, .071, .135, 0xf0d6af);
+    box(mid, -.71, -10.941, extent - 2.21, .078, 1.962, 0xb3b8a3);
+    for (let i = 0; i < 9; i++) {
+      const h = 2.26 - i * .248;
+      box(mid, -2.963 + h / 2, -2.841 + i * .371, extent - 2.4, h, .371, 0xa9947b);
+    }
+    for (let j = -4; j < span / 5 + 2; j++) {
+      const x = j * 5, z = -7.1 - Math.abs(j % 2) * 1.1;
+      const size = .83 + Math.abs(j % 4) * .19;
+      foliage(x, -.7, z, size, j);
+      arch.shadow(x - .27, -.699, z - .137, 3.72 * size, 2.21 * size, .52);
+      if (j % 2 === 0) {
+        metal(x - 1.592, .571, -5.718, .095, 2.56, .095, p.metalDark);
+        lit(x - 1.592, 1.995, -5.718, .222, .297, .226, 0xffedbb);
+        metal(x - 1.592, 2.187, -5.718, .362, .099, .354, p.metalDark);
+      } else {
+        box(x + .443, -.26, -5.896, 1.966, .117, .568, p.wood);
+        box(x + .443, .064, -6.112, 1.967, .369, .105, p.wood);
+        for (const dx of [-.251, 1.137]) {
+          metal(x + dx, -.477, -5.879, .089, .456, .355, p.metalDark);
+          metal(x + dx, -.189, -6.138, .084, .802, .076, p.metalDark);
+        }
+        arch.shadow(x + .426, -.699, -5.92, 2.36, .863, .43);
+      }
     }
     // Keep both ends of the catenary in the plaza, clear of the west sign.
     const catenary = (i) => 3.99 + (i - 5) ** 2 * .029;
@@ -59,115 +87,320 @@ export function boulevard(arch, span, end) {
     }
   }
 
-  // The recesses in the plinth are behind the jump lane. The landing pads
-  // and their shadows always have a clean silhouette against this background.
+  // The street is on a masonry plinth in Studio. Only Orbital has a truss.
+  if (!orbital) {
+    const width = end + 9.9, center = end / 2 - 2.42;
+    box(center, -2.548, .262, width, 4.48, 2.68, 0x355052);
+    box(center, -.592, 1.615, width - .04, .391, .082, 0x785044);
+    for (let i = -5.33; i < end + 3; i += 3.6) {
+      metal(i, -.57, 1.699, .129, .441, .14, 0x293a42);
+      box(i, -1.833, 1.692, 3.492, 1.906, .169, 0x3c6462);
+      for (let j = 0; j < 4; j++) box(i, -1.137 - j * .407, 1.778, 3.329, .074, .04, 0x30494d);
+    }
+    // Recessed planter along the retaining wall. The soil and coping sit
+    // below the foliage so the street view has a visible ground plane.
+    box(center, -2.482, 2.926, width, 1.62, 2.221, 0x563f37);
+    box(center, -1.754, 4.01, width - .12, .232, .147, 0xc88750);
+    box(center, -1.592, 4.01, width - .04, .108, .194, 0xe5b579);
+    box(center, -2.344, 4.01, width - .16, .907, .092, 0x935238);
+    for (let x = -6.024; x < end + 2.214; x += 2.564) {
+      box(x, -2.368, 4.071, .094, .874, .079, 0x583d33);
+      lit(x + .285, -2.062, 4.067, .287, .067, .055, 0xffdc92);
+    }
+    // Low, staggered planting pockets below the pavement. Leave gaps
+    // between the leaves so the coping and the building base still read.
+    for (let i = -6.28, k = 0; i < end + 2.4; i += 1.255, k++) {
+      const size = .82 + .19 * Math.sin(k * 1.23);
+      const z = 2.549 + .167 * (k % 4);
+      arch.fronds(i, -1.697, z, size, k);
+      arch.fronds(i + .709, -1.706, z + .199, .616, k + 2);
+      if (k % 3 === 2) {
+        const tint = k % 2 ? 0xde8350 : 0xeab969;
+        for (let j = 0; j < 3; j++) {
+          const x = i + .359 + j * .126, h = .451 + .169 * ((j + k) % 3);
+          pillar(x, -1.676 + h / 2, z, .018, h, 0x486e49, { seg: 5 });
+          pillar(x, -1.647 + h, z, .064, .141, tint, { seg: 6, top: .64 });
+        }
+      }
+    }
+    return;
+  }
   const start = -4.88, center = (start + end) / 2, width = end - start;
   box(center, -2.21, -1.82, width, 3.74, 1.64, orbital ? 0x0b1529 : 0x21373d);
-  metal(center, -.59, -.42, width, .27, 1.38, edge);
-  metal(center, -2.64, -.51, width, .26, 1.28, street);
+  metal(center, -.59, -.42, width + .14, .27, 1.38, edge);
+  metal(center, -2.64, -.51, width + .08, .26, 1.28, street);
   for (let j = 0; j < 3; j++) {
     const y = -1.24 - j * .41;
     const tint = j === 0 ? line : j === 1 ? edge : street;
-    metal(center, y, -.87, width, j ? .18 : .24, .24, tint);
-    if (j === 1) lit(center, y + .03, -.737, width, .032, .016, rail);
+    metal(center, y, -.87, width + .04, j ? .18 : .24, .24, tint);
+    if (j === 1) lit(center, y + .03, -.737, width - .14, .032, .016, rail);
   }
   const bays = Math.ceil(width / 3.9), pitch = width / bays;
   for (let j = 0; j < bays; j++) {
     const x = start + (j + .5) * pitch;
-    metal(x - pitch * .5 + .12, -2.16, -.59, .24, 3.23, .8, street);
+    metal(x - pitch * .5 + .16, -2.16, -.59, .24, 3.23, .73, street);
     metal(x, -1.73, -.345, Math.hypot(pitch - .17, 1.8), .121, .18, line,
       [0, 0, (j % 2 ? 1 : -1) * Math.atan2(1.8, pitch - .17)]);
     metal(x, -.814, -.38, .73, .17, .36, p.metalDark);
     lit(x, -.831, -.188, .49, .057, .049, rail);
     for (const offset of [-.44, .44]) {
-      metal(x + offset, -.57, .28, .089, .31, .072, street);
+      metal(x + offset, -.562, .28, .089, .294, .072, street);
     }
   }
 }
 
-// Use one layout for both the visible treads and the controller. The short
-// flight spans the actual gap, even where the 3D route turns into the screen.
-export function stepsBetween(arch, surfaces, a, b) {
-  const { orbital, metal, lit, p } = arch;
-  const left = a.x + a.w / 2, right = b.x - b.w / 2;
-  const count = Math.max(1, Math.ceil(Math.abs(b.y - a.y) / .29) - 1);
-  const rise = (b.y - a.y) / (count + 1), run = (right - left) / count;
-  const z = (a.z + b.z) / 2;
-  const depth = Math.abs(a.z - b.z) + 1.31;
-  for (let i = 0; i < count; i++) {
-    const x = left + (i + .5) * run, y = a.y + (i + 1) * rise;
-    const h = Math.abs(rise) + .055;
-    metal(x, y - h / 2, z, run, h, depth, orbital ? 0x324a70 : 0x947152);
-    metal(x, y - .032, z, run + .013, .064, depth + .025, orbital ? 0x647fa0 : 0xd9b689);
-    lit(x, y - .036, z + depth / 2 + .019, run * .82, .031, .017, orbital ? p.accent : p.warm);
-    surfaces.push({ minX: left + i * run, maxX: left + (i + 1) * run,
-      minZ: z - depth / 2, maxZ: z + depth / 2, y, step: true });
+// Both cameras use this exact section. Street and bridge meet the lift on the
+// west. The only change of elevation on the east is the signed stair lobby.
+export function buildingPlan(destinations, neighbors) {
+  const bays = [[], []];
+  const rooms = [], equipment = [];
+  for (let i = 1; i < destinations.length; i++) {
+    const target = destinations[i];
+    (["usage", "provider", "archive"].includes(target.kind) ? equipment : rooms).push(i);
   }
+  // Keep hosts together and place archive storage at the quiet end of the
+  // gallery. Very large projects can use a second bank of desks upstairs.
+  const limit = Math.max(5, Math.ceil(rooms.length / 2));
+  bays[0].push(...rooms.slice(0, limit));
+  bays[1].push(...rooms.slice(limit), ...equipment);
+  const left = 2, pitch = 4.5, upper = 4.2, west = -4.82;
+  const columns = Math.max(2, ...bays.map((level) => level.length));
+  const end = left + columns * pitch;
+  const liftX = west + 1.34, landing = liftX + 1.29;
+  const stair = { topX: end + 1.65, bottomX: end + 8.45, z: -1.94, rise: upper, steps: 20 };
+  const east = stair.bottomX + 2.12;
+  const far = east + (neighbors ? .8 + neighbors * 9 : 0);
+  const lanes = [
+    { minX: west, maxX: far, minZ: -.767, maxZ: 1.54, y: 0, concourse: true },
+    { minX: west, maxX: stair.topX, minZ: -.767, maxZ: 1.54, y: upper },
+  ];
+  // Stand beside the map so its route and environment legend are visible
+  // even with the orthographic camera. Interact at the map itself.
+  const stops = [{ x: -.99, y: 0, z: 0, labelX: .474, labelZ: -2.03, labelY: 2.64 }];
+  const cx = (column) => left + (column + .5) * pitch;
+  bays.forEach((row, level) => row.forEach((i, col) => {
+    const x = cx(col), y = level * upper;
+    stops[i] = { x: x - .52, y, z: 0, labelX: x, labelY: y + 2.873, labelZ: -2.18, lintel: y + 3.966 };
+  }));
+  const anchors = stops.map((stop, i) => ({ ...stop, id: destinations[i]?.id, yaw: Math.PI / 2 }));
+  const floors = [
+    rooms.length ? "Studios" : "Lobby",
+    equipment.length ? (rooms.length > limit ? "Studios & services" : "Services") :
+      rooms.length > limit ? "Studios" : "Gallery",
+  ];
+  return { upper, west, liftX, landing, left, end, east, far, stair, lanes, anchors, bays, columns, cx, pitch, floors };
 }
 
-export function lowerWalk(arch, signs, surfaces, stops) {
-  const { orbital, metal, lit, p } = arch;
-  for (let i = 1; i < stops.length; i++) {
-    if (stops[i].y < 2.6) continue;
-    const from = i;
-    while (stops[i + 1]?.y >= 2.6) i++;
-    const first = stops[from], last = stops[i];
-    const minX = first.x - 2.78, maxX = last.x + (i + 1 < stops.length ? 2.78 : 1.79);
-    const minZ = Math.min(...stops.slice(from, i + 1).map((s) => s.z)) - 2.37;
-    const maxZ = Math.max(...stops.slice(from, i + 1).map((s) => s.z)) + 1.54;
-    const x = (minX + maxX) / 2, z = (minZ + maxZ) / 2;
-    const width = maxX - minX, depth = maxZ - minZ;
-    const accent = orbital ? p.accent : 0xffc571;
-    metal(x, -.108, z, width, .328, depth, orbital ? 0x23395b : 0x506f6a);
-    lit(x, -.058, maxZ + .006, width - .29, .052, .024, accent);
-    const panelZ = Math.max(minZ + .11, first.z ? -3.61 : -1.51);
-    metal(x, 1.26, panelZ, 3.01, .72, .16, p.metalDark);
-    signs.addSign({ title: "Lower concourse", subtitle: "JUMP UP AT THE EXIT", arrow: i + 1 < stops.length ? "↔" : "←",
-      x, y: 1.26, z: panelZ + .092, width: 2.92, height: .655 });
-    for (const dir of [-1, 1]) {
-      metal(x + dir * 1.25, .52, panelZ, .1, .97, .1, p.metalDark);
-      for (let j = 0; j < 3; j++) {
-        const px = x + dir * (width * .5 - .23 - .17 * j);
-        lit(px, .069, z, .076, .019, depth * .85, accent);
-      }
+// A glazed stairwell with a clear two-metre bypass in front at street level.
+// Route the handrail along the wall so it never hides the person climbing.
+export function stairwell(arch, signs, plan) {
+  const { upper, end, east, stair, floors } = plan;
+  const { topX, bottomX, steps, z } = stair;
+  const { box, metal, lit, p, orbital, glass } = arch;
+  const x = (topX + bottomX) / 2, span = bottomX - topX;
+  const run = span / steps, rise = upper / steps;
+  const ink = orbital ? 0x16283f : 0x213c41;
+  const edge = orbital ? 0x779fc9 : 0xba7142;
+  const accent = orbital ? p.accent : 0xffc778;
+  box((end + east) / 2, upper - .14, -3.59, east - end, upper * 2 - .28, .24, ink);
+  for (let j = 0; j < 6; j++) {
+    const cx = end + (east - end) * (j + .5) / 6;
+    for (let k = 0; k < 2; k++) {
+      box(cx, upper * (k + .5), -3.405, (east - end) / 6 - .09, upper - .19, .108,
+        orbital ? [0x263e63, 0x2e5078][(j + k) % 2] : [0x77a39a, 0x8ab8ac][(j + k) % 2]);
+      glass(cx, upper * (k + .5), -3.334, (east - end) / 6 - .1, upper - .2, .02);
     }
-    surfaces.push({ minX, maxX, minZ, maxZ, y: .056, concourse: true });
   }
+  for (let i = 0; i < steps; i++) {
+    const sx = topX + (i + .5) * run, h = (steps - i - .5) * rise;
+    // The cap owns the entire tread. End the riser at its underside.
+    box(sx, h - (rise + .064) / 2, z, run, rise - .064, 1.46, edge);
+    metal(sx, h - .032, z, run + .004, .064, 1.504, orbital ? p.metal : 0xe2be8e);
+    lit(sx, h - .057, z + .761, run * .82, .024, .02, accent);
+    if (i > 0 && i % 4 === 0) metal(sx, h + .44, z - .64, .054, .9, .054, ink);
+  }
+  const angle = [0, 0, -Math.atan2(upper, span)];
+  for (const sz of [z - .56, z + .56]) {
+    metal(x, upper / 2 - .274, sz, Math.hypot(span, upper) + .12, .204, .12, ink, angle);
+  }
+  metal(x, upper / 2 + .89, z - .64, Math.hypot(span, upper), .073, .088, p.white, angle);
+  // Vertical returns cap the rail and anchor both ends to a landing.
+  for (const [sx, y] of [[topX, upper], [bottomX, 0]]) {
+    metal(sx, y + .437, z - .64, .083, .914, .088, ink);
+    metal(sx, y + .048, z - .64, .126, .096, .132, edge);
+    lit(sx, y + .887, z - .64, .098, .078, .1, accent);
+  }
+  // A wainscot follows the stair stringer so the underside reads as
+  // supported from either viewing angle. Leave the access lane open.
+  for (let i = 0; i < steps; i++) {
+    const y = (steps - i - 1) * rise - .173;
+    if (y <= 0) continue;
+    box(topX + (i + .5) * run, y / 2, z - .159, run, y, 1.007, ink);
+  }
+  for (const [cx, cy, target, arrow] of [
+    [bottomX + .29, 0, floors[1], "↖"], [topX - .66, upper, floors[0], "↘"],
+  ]) {
+    // Set both signs inside the glazed opening, clear of the end posts.
+    const plaque = cy ? cx + .52 : cx;
+    metal(plaque, cy + 2.65, -3.122, 2.54, .82, .366, ink);
+    signs.addSign({ title: target, subtitle: cy ? "01   /   STAIRS DOWN" : "02   /   STAIRS UP",
+      x: plaque, y: cy + 2.65, z: -2.926, width: 2.43, height: .722, arrow });
+    for (const dir of [-1, 1]) lit(cx + dir * .83, cy + .015, -.01, .068, .018, 1.14, accent);
+  }
+  metal(east - .12, upper - .14, -1.996, .24, upper * 2 - .28, 2.56, ink);
+  metal(east - .12, upper * 2 - .39, .27, .24, .22, 2.28, ink);
+  metal(east - .12, upper * 1.4, -3.31, .26, .25, .22, accent);
 }
 
-// Repeated architectural bays replace a flat solid wall behind the desks.
-// Trim recesses, window panes and the fronts of columns occupy distinct planes.
-export function gallery(arch, stops, back, roof) {
-  const { orbital, box, metal, lit, glass, p } = arch;
-  const shade = orbital ? 0x101e36 : 0x25565e;
-  const trim = orbital ? 0x5b7897 : 0xa66140;
-  for (const { x, i, y, z } of stops) {
-    const left = x - 1.96;
-    metal(left, roof / 2, back + .27, .19, roof, .26, shade);
-    for (let start = .19; start + 1.74 < roof; start += 2.86) {
-      const h = Math.min(2.45, roof - start - .23);
-      const mid = start + h / 2;
-      box(x + .21, mid, back + .186, 3.9, h, .042, orbital ? 0x0e1f39 : 0x396b70);
-      for (const offset of [-1.16, 0, 1.16]) {
-        const cx = x + .21 + offset;
-        const tint = orbital ? (i % 2 ? 0x273959 : 0x2b3d66) : (i % 2 ? 0x79acb1 : 0x64989b);
-        box(cx, mid, back + .218, 1.09, h - .17, .021, tint);
-        glass(cx, mid, back + .246, 1.078, h - .2, .021, orbital ? 0x3264a4 : 0xbde3df);
-        box(cx, mid + h * .23, back + .268, 1.088, .042, .035, shade);
-        if (orbital) {
-          for (let k = 0; k < 3; k++) lit(cx + .14 - k * .174, mid + .48, back + .275, .084, .038, .027, k === 0 ? p.warm : p.accent);
+
+// A room is one structural bay deep. Desks, reading seats and equipment sit
+// behind the continuous passage, with the same door and column grid upstairs.
+export function gallery(arch, signs, plan, destinations, environment, project) {
+  const { upper, west, left, end, east, columns, cx, pitch, bays, floors } = plan;
+  const { orbital, box, pillar, metal, glass, lit, p, shadow } = arch;
+  const frame = orbital ? 0x243b60 : 0x25474a;
+  const oak = orbital ? 0x637d9d : 0xab5f39;
+  const cedar = orbital ? 0x92aeca : 0xeaad6e;
+  const light = orbital ? 0x95e9ff : 0xffe5ac;
+  const wall = orbital ? 0x344d70 : 0xe9d7b5;
+  const back = -3.59;
+  const levels = [0, upper];
+  const roof = upper * 2;
+  // Continuous load-bearing slabs, fascia, recessed toe and ceiling lights.
+  // The bridge stops flush with the lift aperture and stair landing.
+  for (const [index, floor] of plan.lanes.entries()) {
+    const start = index ? plan.landing : west;
+    const width = floor.maxX - start, center = start + width / 2, y = floor.y;
+    box(center, y - .138, -1.03, width, .276, 5.21, orbital ? 0x334e70 : 0xd2ad80);
+    metal(center, y - .26, 1.48, width + .038, .2, .286, frame);
+    box(center, y - .089, 1.588, width + .064, .149, .10, cedar);
+    metal(center, y - .238, 1.641, width - .064, .035, .053, oak);
+    // Stop the floor inlay at the car. At either landing the moving
+    // plate fills that part of the aperture flush with the runner.
+    const runner = floor.maxX - plan.landing, mid = floor.maxX - runner / 2;
+    box(mid, y + .004, .102, runner, .008, 1.72, orbital ? 0x20304b : index ? 0x416568 : 0x9b543a);
+    for (const sz of [-.694, .885]) box(mid, y + .011, sz, runner, .006, .03, orbital ? 0x73add0 : 0xefbc87);
+    for (let x = plan.landing + .38; x < floor.maxX; x += 1.12) {
+      box(x, y + .008, 1.256, .016, .014, .545, orbital ? 0x162838 : 0x9d7658);
+    }
+    // A low lip and individual posts delineate both edges in the diorama.
+    for (const sx of [west, floor.maxX]) {
+      if (sx === west && index) continue;
+      const edgeX = sx + (sx === west ? -.034 : .034);
+      metal(edgeX, y + .494, .495, .068, .072, 1.934, frame);
+      for (const sz of [-.42, 1.39]) metal(edgeX, y + .19, sz, .068, .54, .068, frame);
+    }
+    if (index) {
+      metal(.03, upper + .41, -1.15, 4.44, .053, .084, frame);
+      glass(.03, upper + .208, -1.15, 4.42, .4, .042);
+      for (const sx of [-2.14, .02, 2.09]) metal(sx, upper + .33, -1.15, .058, .66, .093, oak);
+      metal(.03, upper + .672, -1.15, 4.45, .068, .097, oak);
+      metal(.02, upper - .314, -.26, 4.4, .099, 3.13, frame);
+    }
+  }
+  // Join the lift tower and the first bay with a sheltered two-storey
+  // entrance. The open street level still looks out onto the plaza.
+  const entryWidth = left - plan.landing, entryX = plan.landing + entryWidth / 2;
+  for (const side of [-1, 1]) {
+    const sx = entryX + side * (entryWidth / 2 - .124);
+    metal(sx, roof / 2 - .121, -3.129, .19, roof - .242, .234, frame);
+    box(sx, upper + 1.924, -2.974, .113, 3.843, .09, oak);
+  }
+  // Main entrance sign hangs from the bridge, clear of the map canopy.
+  for (const x of [-1.416, 1.536]) metal(x, 3.768, -1.685, .067, .368, .093, oak);
+  metal(entryX, roof - .184, -.84, entryWidth + .137, .221, 4.984, frame);
+  lit(entryX, roof - .203, 1.674, entryWidth - .113, .044, .055, light);
+  for (const y of levels) {
+    metal(entryX, y + 3.692, -3.051, entryWidth - .215, .179, .214, frame);
+    metal(entryX, y + .126, -3.074, entryWidth - .226, .249, .193, frame);
+    glass(entryX, y + 1.909, -3.107, entryWidth - .318, 3.48, .046, orbital ? 0x367fa0 : 0x95c6bd);
+    for (const sx of [entryX - 1.131, entryX + 1.131]) {
+      metal(sx, y + 1.94, -3.041, .062, 3.469, .085, frame);
+    }
+  }
+  // A quieter elevation inside the cutaway. The projecting window frames,
+  // sill, reveal and tall coloured doors make the room depth legible.
+  for (let k = 0; k < columns; k++) {
+    const x = cx(k);
+    for (const [level, y] of levels.entries()) {
+      const place = destinations[bays[level][k]];
+      const technical = place?.kind === "provider" || place?.kind === "usage";
+      const tone = technical ? (orbital ? 0x152742 : 0x365663) : wall;
+      box(x, y + upper / 2, back, pitch - .008, upper, .24, tone);
+      box(x, y + .48, back + .145, pitch - .1, .96, .06, orbital ? 0x263b5d : 0x77513c);
+      metal(x, y + .136, back + .185, pitch - .1, .272, .028, frame);
+      metal(x, y + .978, back + .211, pitch - .1, .058, .105, cedar);
+      const wx = x - .53;
+      box(wx, y + 2.08, -3.36, 2.93, 2.07, .127, frame);
+      for (let j = -1; j <= 1; j++) {
+        const pane = wx + j * .929;
+        if (technical) {
+          for (let b = 0; b < 7; b++) metal(pane, y + 1.31 + b * .251, -3.28, .87, .147, .125, 0x172534);
+        } else {
+          box(pane, y + 2.09, -3.284, .876, 1.907, .052,
+            orbital ? [0x182b4b, 0x193556, 0x254368][j + 1] : [0x80ada7, 0x95bdb2, 0xaacac2][j + 1]);
+          if (orbital) {
+            lit(pane - .17, y + 2.45 - j * .3, -3.245, .042, .042, .025, p.white);
+            lit(pane + .23, y + 1.94 + j * .24, -3.245, .029, .029, .025, p.accent);
+          } else {
+            box(pane, y + 1.471, -3.24, .87, .66, .06, j % 2 ? 0x4e8878 : 0x578f7e);
+            box(pane + .124, y + 2.61, -3.24, .151, .65, .021, 0xc6dcc7, { rot: [0, 0, -.48] });
+          }
+          glass(pane, y + 2.09, -3.19, .88, 1.91, .026);
         }
       }
-      metal(x + .21, start + .065, back + .315, 3.86, .126, .2, trim);
-      box(x + .21, start + h - .1, back + .327, 3.87, .15, .26, shade);
-      lit(x + .21, start + h - .185, back + .43, 2.97, .048, .064, orbital ? p.accent : 0xffe2a6);
-      for (let k = 0; k < 3; k++) box(left + .16 + k * .093, mid, back + .302, .055, h - .052, .1, trim);
+      box(wx, y + 1.086, -3.14, 3.043, .09, .483, cedar);
+      metal(wx, y + 2.73, -3.151, 2.917, .059, .096, frame);
+      for (let b = 0; b < 6; b++) {
+        box(x + 1.152 + b * .146, y + 1.897, -3.301, .091, 3.755, .313, b % 3 ? oak : cedar);
+      }
+      box(x, y + 3.732, -2.242, pitch - .035, .132, 2.725, frame);
+      box(x, y + 3.761, -.781, pitch - .045, .19, .197, oak);
+      lit(x, y + 3.637, -1.928, 2.28, .059, .18, light);
+      shadow(x, y + .009, -2.705, 5.12, 2.06, .45);
+      // Vacant rooms double as reading nooks.
+      if (!place) {
+        box(x - .354, y + .273, -2.42, 2.47, .422, .984, frame);
+        box(x - .354, y + .787, -2.822, 2.47, .8, .266, frame);
+        for (const sx of [-.955, .248]) {
+          box(x + sx, y + .51, -2.312, 1.177, .169, .735, orbital ? 0x5977a1 : 0xbd714f);
+          box(x + sx, y + .84, -2.6, 1.17, .584, .197, orbital ? 0x7391b8 : 0xe09167,
+            { rot: [-.124, 0, 0] });
+        }
+        pillar(x + 1.395, y + .225, -2.17, .28, .45, p.wall, { top: 1.22 });
+        arch.fronds(x + 1.395, y + .388, -2.17, 1.237, k + level);
+      }
     }
-    // Light but visible steel brackets under each landing.
-    const high = y - .286;
-    if (high > .31) for (const offset of [-1.19, 1.19]) {
-      metal(x + offset, high / 2, z - .75, .108, high, .213, shade);
-      metal(x + offset * .86, high - .25, z - .73, .101, .64, .108, trim, [0, 0, Math.sign(offset) * -.72]);
+    for (const side of [-1, 1]) {
+      const rx = x + side * pitch / 4;
+      const tilt = -side * .159;
+      box(rx, roof + .124, -.981, pitch * .506, .218, 5.63, frame, { rot: [0, 0, tilt] });
+      box(rx, roof + .118, 1.853, pitch * .505, .119, .08, cedar, { rot: [0, 0, tilt] });
+    }
+    metal(x, roof - .176, -.865, pitch, .194, 5.09, frame);
+    lit(x, roof - .243, 1.692, pitch - .28, .037, .055, light);
+  }
+  for (let k = 0; k <= columns; k++) {
+    const x = left + pitch * k;
+    box(x, upper - .052, -2.29, .222, roof - .104, 2.64, frame);
+    box(x, upper - .072, -.958, .184, roof - .144, .091, oak);
+    for (const y of levels) {
+      metal(x, y + .24, -.879, .238, .48, .111, frame);
+      lit(x, y + 1.507, -.89, .057, .58, .05, light);
+      metal(x, y + 3.761, .123, .232, .158, 3.075, frame);
     }
   }
+  const tint = environment.offline ? "offline" : environment.alarm ? "waiting" : "active";
+  metal(.06, 3.218, -1.684, 3.756, .871, .22, frame);
+  signs.addSign({ title: environment.label, subtitle: project, status: tint, arrow: "→",
+    x: .06, y: 3.218, z: -1.554, width: 3.623, height: .755 });
+  // A directory on the skybridge, mounted on a backing between the columns.
+  metal(.074, upper + 1.471, -1.624, 3.26, 1.398, .155, frame);
+  for (const [i, label] of floors.entries()) signs.addSign({ title: label, subtitle: i ? "02  /  BRIDGE" : "01  /  ENTRANCE",
+    x: .074, y: upper + 1.16 + i * .649, z: -1.534, width: 3.127, height: .58, arrow: i ? "→" : "↓" });
+  for (const sx of [-1.355, 1.501]) metal(sx, upper + .631, -1.624, .089, 1.262, .112, frame);
+  const span = east - end;
+  metal(end + span / 2, roof - .128, -.91, span + .085, .28, 5.451, frame);
+  lit(end + span / 2, roof - .187, 1.832, span - .39, .046, .06, light);
+  stairwell(arch, signs, plan);
 }

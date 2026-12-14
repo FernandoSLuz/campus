@@ -4,7 +4,7 @@ import { movementBudget, nomeDoRenderizador, perfilDeDesenho, watchViewport } fr
 import { createAvatar } from "./play-avatar.js";
 import { controls } from "./play-controls.js";
 import { createHUD } from "./play-hud.js";
-import { createPlayer, stepPlayer, cameraDistance } from "./play-physics.js";
+import { createPlayer, stepPlayer, cameraDistance, clearApproach, inReach, inElevator, reconcilePlayer } from "./play-physics.js";
 import { routeFor, keepPositions } from "./play-route.js";
 import { applyStudioLighting } from "./play-world-art.js";
 
@@ -51,10 +51,12 @@ export function createGame(canvas, host, { theme, mode, build }) {
     transparent: true, depthWrite: false,
     vertexShader: `varying vec2 contact;
       void main(){contact=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    uniforms: { weight: { value: 1 } },
     fragmentShader: `varying vec2 contact;
+      uniform float weight;
       void main(){
         float r=dot(contact,contact);
-        gl_FragColor=vec4(.06,.08,.16,.44*exp(-4.*r)*(1.-smoothstep(.7,1.,r)));
+        gl_FragColor=vec4(.06,.08,.16,weight*.49*exp(-3.7*r)*(1.-smoothstep(.7,1.,r)));
       }`,
   }));
   shadow.rotation.x = -Math.PI / 2;
@@ -66,6 +68,7 @@ export function createGame(canvas, host, { theme, mode, build }) {
   const flat = new THREE.OrthographicCamera(-8, 8, 5, -5, .05, 180);
   let width = 0, height = 0, frame = 0, lastTime = 0, elapsed = 0, draws = 0;
   let layout, route = [], directory, floor, geometryKey, routeKey, model, player, nearby, checkpoint = 0;
+  let boomLength, facing, turned = false;
   let pitch = 0, respawns = 0, currentEnvironment, lastStop, smoothCamY = 1.4, cameraSettling = false;
   const abort = new AbortController(), { signal } = abort;
   const hud = createHUD(canvas, { platform, wake, go });
@@ -152,8 +155,10 @@ export function createGame(canvas, host, { theme, mode, build }) {
     player.grounded = true;
     if (spawn && first) player.yaw = 0;
     pitch = 0;
-    smoothCamY = player.y * .84 + 1.18 + (platform ? 1.12 * (1 - THREE.MathUtils.smoothstep(player.x, .2, 3.4)) : 0);
-    avatar.root.rotation.y = platform ? Math.PI / 2 : Math.PI - player.yaw;
+    smoothCamY = player.y + 1.55 + (platform ? 1.36 * (1 - THREE.MathUtils.smoothstep(player.x, .2, 5.8)) : 0);
+    boomLength = undefined;
+    turned = cameraSettling = false;
+    facing = avatar.root.rotation.y = platform ? Math.PI / 2 : Math.PI - player.yaw;
     input.reset();
     lastTime = 0;
     nearby = route[index];
@@ -188,6 +193,11 @@ export function createGame(canvas, host, { theme, mode, build }) {
     const previous = route[checkpoint]?.id;
     const nextRoute = routeFor(directory, floor, target, theme, environment);
     route = changed ? nextRoute : keepPositions(route, nextRoute);
+    // A disappearing desk must never hand a pending action to the next
+    // occupant of that bay. Return a stationary visitor to the directory.
+    // Keep a passer-by, a jump, a stair trip or an active ride in motion.
+    const lostStop = player?.grounded && !player.vx && !player.vz && !player.stairTrip &&
+      player.liftTarget == null && previous && nearby?.id === previous && !route.some((p) => p.id === previous);
     if (host.travel.active === "character") {
       host.travel.update(directory.destinations ?? directory.places, { from: `${route[0].label} · ${route[0].caption}` });
     }
@@ -200,7 +210,6 @@ export function createGame(canvas, host, { theme, mode, build }) {
     // Rack gauges are repainted in place. Include IDs even for same-named
     // destinations so replacements never inherit another provider's panel.
     const shape = JSON.stringify([
-      side,
       currentEnvironment,
       floor,
       route.map((p) => [p.id, p.kind, p.label, p.status]),
@@ -216,6 +225,7 @@ export function createGame(canvas, host, { theme, mode, build }) {
     if (rebuild) {
       const nextLayout = build({ theme, dimension: side ? "2d" : "3d", destinations: route, campus });
       nextLayout.obstacles = nextLayout.solids.concat(nextLayout.cameraWalls ?? []);
+      if (player && layout && !travel && !changed && !lostStop) reconcilePlayer(player, layout, nextLayout, previous);
       release(layout?.root);
       layout = nextLayout;
       scene.add(layout.root);
@@ -227,16 +237,12 @@ export function createGame(canvas, host, { theme, mode, build }) {
     runningVents = route.flatMap((p, i) => {
       if (p.kind !== "provider" || !p.output?.total) return [];
       const a = layout.anchors[i];
-      return [{ x: a.labelX - .44, y: a.y + 2.14, z: a.labelZ, rate: p.output.rate }];
+      return [{ x: a.ventX ?? a.labelX - .44, y: a.y + 2.14, z: a.labelZ, rate: p.output.rate }];
     });
     steam.setVents(runningVents, light);
     if (travel) arrive(Math.max(0, route.findIndex((p) => p.id === target)));
-    else if (!player || changed) home();
-    else if (route[checkpoint]?.id !== previous) {
-      const moved = route.findIndex((p) => p.id === previous);
-      if (moved >= 0) arrive(moved);
-      else home();
-    }
+    else if (!player || changed || lostStop) home();
+    else if (route[checkpoint]?.id !== previous) checkpoint = Math.max(0, route.findIndex((p) => p.id === previous));
     // A key already held when a live message arrives must never act on a
     // removed stop. Resolve its proximity again against the latest directory.
     nearest();
@@ -247,13 +253,13 @@ export function createGame(canvas, host, { theme, mode, build }) {
     const url = new URL(location.href);
     if (platform) {
       side = !side;
-      const id = route[checkpoint].id;
-      update(directory, floor, id, true, model?.id === id ? model.value : null, currentEnvironment);
+      // Same building, same player, including during a jump or lift ride.
       url.searchParams.set("dimension", side ? "2d" : "3d");
     } else {
       first = !first;
-      if (nearby?.kind === "travel") player.yaw = 0;
-      pitch = 0;
+      boomLength = undefined;
+      cameraSettling = false;
+      pitch = clamp(pitch, -.75, first ? .75 : .36);
       url.searchParams.set("camera", first ? "first" : "third");
     }
     history.replaceState(history.state, "", url);
@@ -263,6 +269,10 @@ export function createGame(canvas, host, { theme, mode, build }) {
   function interact() {
     if (!nearby || blocked() || !hud.shows(nearby)) return;
     if (nearby.kind === "travel") return find();
+    if (nearby.kind === "stairs") {
+      player.takeStairs = true;
+      return wake();
+    }
     if (nearby.kind === "lift") {
       player.liftTarget = nearby.targetY;
       return wake();
@@ -277,17 +287,24 @@ export function createGame(canvas, host, { theme, mode, build }) {
   }
   function look(dx, dy) {
     if (platform || !player) return;
+    // Compass bearings increase clockwise, just like E and mouse-right.
     player.yaw += dx;
+    turned ||= !!dx;
     pitch = clamp(pitch + dy, -.75, first ? .75 : .36);
     wake();
   }
   function nearest() {
+    const active = nearby?.id;
     nearby = null;
     if (!player.grounded) return;
-    let best = platform ? 1.75 : 2.15;
+    const radius = platform ? 1.75 : 2.15;
+    let best = radius;
     layout.anchors.forEach((a, i) => {
-      const d = distance(a, player);
-      if (Math.abs(a.y - player.y) > .25 || d > best) return;
+      const x = platform && i === 0 ? a.labelX : a.x;
+      if (Math.abs(a.y - player.y) > .25 || !inReach(player, x, a.z, radius, active === route[i].id)) return;
+      const d = Math.hypot(x - player.x, a.z - player.z);
+      if (d > best) return;
+      if (!platform && !clearApproach(player, a, layout.solids)) return;
       best = d;
       nearby = route[i];
       checkpoint = i;
@@ -297,6 +314,10 @@ export function createGame(canvas, host, { theme, mode, build }) {
       for (const portal of layout.portals) {
         const d = distance(portal, player);
         if (Math.abs(portal.y - player.y) > .45 || d > bestPortal || d > (portal.radius ?? Infinity)) continue;
+        // The prompt covers the same rectangular landing as the controls.
+        // A circular test strands the near edge after switching to 2D.
+        if (portal.kind === "lift" && platform && !inElevator(layout, player.x, player.z, player.y)) continue;
+        if (!platform && !clearApproach(player, portal, layout.solids)) continue;
         bestPortal = d;
         nearby = { ...portal, isPortal: true };
       }
@@ -311,7 +332,7 @@ export function createGame(canvas, host, { theme, mode, build }) {
       inputFrame.x = x * c - z * s;
       inputFrame.z = x * s + z * c;
     }
-    // Substeps keep coyote time and small landing pads reliable on slow GPUs.
+    // Substeps keep landings and the player capsule reliable on slow GPUs.
     const steps = Math.ceil(dt * 120) || 1;
     for (let i = 0; i < steps; i++) {
       if (stepPlayer(player, inputFrame, layout, dt / steps, { platform, side })) {
@@ -324,40 +345,62 @@ export function createGame(canvas, host, { theme, mode, build }) {
     nearest();
     if (layout.liftCar) {
       const lift = layout.elevators[0];
-      const inside = player.x >= lift.minX && player.x <= lift.maxX && player.z >= lift.minZ && player.z <= lift.maxZ;
-      if (inside && (player.liftTarget != null || player.grounded)) layout.liftCar.position.y = clamp(player.y, lift.minY, lift.maxY);
+      const inside = inElevator(layout, player.x, player.z, player.y);
+      // The car is also the bridge landing. Summon it while it is out of
+      // frame, before a walker coming from the stairs can reach the opening.
+      if (inside && player.liftTarget != null) layout.liftCar.position.y = player.y;
+      else if (player.grounded) layout.liftCar.position.y = clamp(player.y, lift.minY, lift.maxY);
     }
-    layout.updateCutaway?.(player);
     const speed = Math.hypot(player.vx, player.vz);
-    if (speed > .1) avatar.root.rotation.y = Math.atan2(player.vx, player.vz);
-    else if (!platform) avatar.root.rotation.y = Math.PI - player.yaw;
+    // Stay facing the last step after releasing a strafe or walking back.
+    // A deliberate look while stationary turns the shoulders with the view.
+    if (player.stairTrip?.align) facing = player.stairTrip.ascending ? -Math.PI / 2 : Math.PI / 2;
+    else if (speed > .1) facing = Math.atan2(player.vx, player.vz);
+    else if (!platform && (turned || inputFrame.turn || first)) facing = Math.PI - player.yaw;
+    turned = false;
+    const difference = facing - avatar.root.rotation.y;
+    const turn = Math.atan2(Math.sin(difference), Math.cos(difference));
+    avatar.root.rotation.y += Math.abs(turn) > .012 && player.stairTrip?.step == null ? turn * (1 - Math.exp(-dt * 19)) : turn;
     avatar.root.position.set(player.x, player.y, player.z);
-    avatar.animate({ time: elapsed, speed, verticalVelocity: player.vy, grounded: player.grounded });
-    shadow.visible = player.grounded;
-    shadow.position.set(player.x, player.y + .04, player.z);
-    return speed > 0 || !player.grounded || Math.abs(player.vy) > .01 || x || z || inputFrame.turn;
+    avatar.animate({ time: elapsed, speed, verticalVelocity: player.vy, stairs: layout.stair, trip: player.stairTrip,
+      grounded: player.grounded || !!player.stairTrip || player.liftTarget != null });
+    // The shadow stays on the walkway during a jump. Keep the landing
+    // visible in side view and soften the contact with increasing height.
+    const air = platform && !player.grounded && player.liftTarget == null && !player.stairTrip;
+    const surface = air ? layout.lanes.findLast((lane) => lane.y <= player.y)?.y ?? 0 : player.y;
+    const height = Math.max(0, player.y - surface);
+    shadow.visible = player.stairTrip?.step == null;
+    shadow.material.uniforms.weight.value = 1 / (1 + height);
+    shadow.scale.set(1 + .32 * height, (side ? 1.7 : 1) * (1 + .19 * height), 1);
+    shadow.position.set(player.x, surface + .04, player.z);
+    return Math.abs(turn) > .012 || speed > 0 || !player.grounded || Math.abs(player.vy) > .01 || x || z || inputFrame.turn;
   }
   function cameraForPlayer(dt) {
     const camera = side ? flat : perspective;
     const { x, y, z, yaw } = player;
-    avatar.root.visible = !first;
     if (platform) {
+      avatar.root.visible = true;
       const aspect = width / height;
-      const plaza = 1 - THREE.MathUtils.smoothstep(x, .2, 3.4);
-      const lead = clamp(aspect * 1.42, .74, 2.4) + plaza * Math.min(1.18, aspect * .65);
+      const plaza = 1 - THREE.MathUtils.smoothstep(x, .2, 5.8);
+      const lead = clamp(aspect * .87, .31, 1.45) + plaza * Math.min(1.3, aspect * .62);
       if (side) {
-        const zoom = 1 - plaza * .245;
+        const zoom = 1.12 - plaza * .38;
         if (camera.zoom !== zoom) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
       }
       const center = x + lead;
-      const targetY = y * .84 + 1.18 + plaza * 1.12;
+      // Frame the room during a jump, the actual rider between floors. The
+      // perspective camera stays on the street side, clear of the lintels.
+      const floor = layout.lanes.findLast((s) => y >= s.y)?.y ?? 0;
+      const focusY = player.stairTrip || player.liftTarget != null ? y : floor + (y - floor) * .24;
+      const targetY = focusY + 1.55 + plaza * 1.36;
       const gap = targetY - smoothCamY;
-      smoothCamY = Math.abs(gap) < .01 ? targetY : smoothCamY + gap * (1 - Math.exp(-dt * 11));
+      smoothCamY = Math.abs(gap) < .01 ? targetY : smoothCamY + gap * (1 - Math.exp(-dt * 10));
       cameraSettling = Math.abs(smoothCamY - targetY) >= .01;
-      const pullback = clamp(.91 / aspect, 1, 1.1) + plaza * .25;
-      camera.position.set(center, smoothCamY + (side ? 1.2 : 4.45 * pullback), z + (side ? 15.2 : 9.45 * pullback));
-      camera.lookAt(center, smoothCamY + .43, z - (side ? 0 : .8));
+      const pullback = clamp(.88 / aspect, 1, 1.12) + plaza * .32;
+      camera.position.set(center + (side ? 0 : 2.4), smoothCamY + (side ? .94 : 2.35 * pullback), side ? 16 : 9.65 * pullback);
+      camera.lookAt(center, smoothCamY, side ? 0 : -.27);
     } else if (first) {
+      avatar.root.visible = false;
       const speed = Math.hypot(player.vx, player.vz);
       const bob = player.grounded && speed > 0.3 ? Math.sin(elapsed * 10.5) * 0.032 : 0;
       camera.position.set(x, y + 1.62 + bob, z);
@@ -366,17 +409,18 @@ export function createGame(canvas, host, { theme, mode, build }) {
       // Lift the eyeline in the courtyard so the full entrance, nameplate
       // and roof stay together. Follow the same arc back into the atrium.
       const outside = THREE.MathUtils.smoothstep(z, 5, 11);
-      point.set(x, y + 1.26 + outside * .93, z);
-      function boom(angle) {
-        direction.set(-Math.sin(yaw) * Math.cos(angle), Math.sin(angle), Math.cos(yaw) * Math.cos(angle));
-        return cameraDistance(point, direction, 5.2 + outside * 1.55, layout.obstacles);
-      }
-      const angle = .3 - outside * .16 - pitch;
-      let d = boom(angle);
-      if (d < 3.6 && angle < .72) d = boom(.72);
-      avatar.root.visible = d > 2.1;
-      camera.position.copy(point).addScaledVector(direction, d);
-      camera.lookAt(point);
+      point.set(x, y + 1.49 + outside * .70, z);
+      // A collision only shortens the boom. Changing its angle here used to
+      // yank the view down and invert a small upward look near every door.
+      const angle = .265 - outside * .125 - pitch;
+      direction.set(-Math.sin(yaw) * Math.cos(angle), Math.sin(angle), Math.cos(yaw) * Math.cos(angle));
+      const limit = cameraDistance(point, direction, 5.2 + outside * 1.55, layout.obstacles);
+      cameraSettling = boomLength != null && limit - boomLength > .012;
+      boomLength = cameraSettling ? limit - (limit - boomLength) * Math.exp(-dt * 9) : limit;
+      avatar.root.visible = boomLength >= (avatar.root.visible ? 1.03 : 1.22);
+      camera.position.copy(point).addScaledVector(direction, boomLength);
+      // Keep the heading even if a collision puts the camera at the pivot.
+      camera.rotation.set(-angle, -yaw, 0, "YXZ");
     }
     return camera;
   }
@@ -396,6 +440,7 @@ export function createGame(canvas, host, { theme, mode, build }) {
         camera.setViewOffset(width, height, 0, offset, width, height);
       }
       camera.updateMatrixWorld();
+      layout.clipToView(camera);
       const animated = steam.fullFrame(ambient === "vivo" && !host.relogioManual, camera, now);
       const ratio = budget(width, height, nativeRatio, light, moving, lastTime && now - lastTime);
       if (ratio !== renderer.getPixelRatio()) renderer.setDrawingBufferSize(width, height, ratio);
@@ -405,13 +450,25 @@ export function createGame(canvas, host, { theme, mode, build }) {
       layout.anchors.forEach((a, i) => {
         // Do not project indoor labels through the entrance facade.
         if (!platform && player.z > 6.15 && a.labelZ < 5.4) return;
-        if (platform && !layout.inside && i > 1 && player.x < 2.3) return;
-        if (first && nearby && i !== checkpoint && distance(a, player) > 4) return;
-        point.set(a.labelX, a.labelY, a.labelZ).project(camera);
+        if (platform && Math.abs(a.y - player.y) > 2.12) return;
+        // In the main aisle the placards in the next pair of bays are
+        // readable. Name the closer doors first so more distant ones never
+        // float over a nearer studio while it crosses the viewport edge.
+        if (!platform && (distance(a, player) > (a.x === 0 ? 10 : 5.78) || player.z < 4.1 && a.labelZ > 5.4)) return;
+        // The name hangs from a fixed lintel above jump height. This point
+        // is independent of the rear desk position used by the vent effect.
+        if (a.lintel != null) point.set(a.labelX, a.lintel, -.58);
+        else point.set(a.labelX, a.labelY, a.labelZ);
+        point.project(camera);
         if (point.z < -1 || point.z > 1 || Math.abs(point.x) > 1) return;
         points.push({ i, x: (point.x + 1) * width / 2, y: (1 - point.y) * height / 2, d: distance(a, player) });
       });
-      hud.draw(points.sort((a, b) => a.d - b.d), nearby, width, height);
+      let head = null;
+      if (!platform && avatar.root.visible) {
+        point.set(player.x, player.y + 1.86, player.z).project(camera);
+        head = { x: (point.x + 1) * width / 2, y: (1 - point.y) * height / 2, r: height * .057 };
+      }
+      hud.draw(points, nearby, width, height, head, moving, now);
       if (lastStop !== nearby?.id) {
         lastStop = nearby?.id;
         host.onApproach?.(nearby);
@@ -431,6 +488,8 @@ export function createGame(canvas, host, { theme, mode, build }) {
     metrics: () => ({
       mode, theme, first, side, pointerLocked: input.locked,
       player: { ...player }, checkpoint, respawns, draws, ambient,
+      boomLength, avatarVisible: avatar.root.visible, facing: avatar.root.rotation.y,
+      viewDirection: (side ? flat : perspective).getWorldDirection(new THREE.Vector3()).toArray(),
       steam: steam.stats(covered || suspended || document.hidden),
       coberta: covered, suspended, calls: renderer.info.render.calls, nearby: nearby?.id,
       route: route.map((p) => p.id),

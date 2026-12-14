@@ -27,7 +27,7 @@ export function actionPrompt(button) {
 export function instrumentLayout(hud, wake) {
   const controls = [...hud.querySelectorAll(".play-tools, .flight-speed, #move-stick, #play-jump, #play-action, #play-hint"),
     document.getElementById("camera-lista")];
-  let rem = 16, boxes = [], inset = 0, height = 0;
+  let rem = 16, boxes = [], inset = 0, height = 0, toolbar = 0;
   const observer = new ResizeObserver(() => {
     const origin = hud.getBoundingClientRect();
     // Keep the framing steady as a pilot or character leaves a stop.
@@ -38,7 +38,10 @@ export function instrumentLayout(hud, wake) {
     for (const item of controls) {
       const box = item.getBoundingClientRect();
       if (!box.width || !box.height) continue;
-      if (item.id === "play-action") inset = Math.ceil(origin.bottom - box.top) + 6;
+      if (item.matches(".play-tools")) toolbar = Math.ceil(box.bottom - origin.top) + 10;
+      if (item.id === "play-action" && !hud.classList.contains("cockpit-active")) {
+        inset = Math.ceil(origin.bottom - box.top) + 6;
+      }
       boxes.push({ left: box.left - origin.left - 6, right: box.right - origin.left + 6,
         top: box.top - origin.top - 6, bottom: box.bottom - origin.top + 6 });
     }
@@ -48,6 +51,7 @@ export function instrumentLayout(hud, wake) {
   return {
     get rem() { return rem; },
     get actionInset() { return inset; },
+    get underToolbar() { return Math.max(66, toolbar); },
     occupied(left, top, width, height) {
       return boxes.some((box) => left < box.right && left + width > box.left && top < box.bottom && top + height > box.top);
     },
@@ -76,7 +80,10 @@ export function controls(canvas, hud, {
   signal,
 }) {
   const held = new Set();
-  let drag, stickId, brakeId, pressed, x = 0, z = 0, jump = false, locked = false;
+  // A short W/S press can start and finish between two slow frames.
+  // Queue the one-shot landing command separately from continuous movement.
+  let pendingUp = false, pendingDown = false;
+  let drag, stickId, stickRect, brakeId, pressed, x = 0, z = 0, jump = false, locked = false;
   const on = (target, type, listener, opts) => target.addEventListener(type, listener, { signal, ...opts });
   const keys = new Set([
     "KeyW", "KeyS", "KeyA", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
@@ -110,11 +117,12 @@ export function controls(canvas, hud, {
   }
   function rest() {
     x = z = 0;
-    stickId = null;
+    stickId = stickRect = null;
     hud.knob.style.transform = "";
   }
   function reset() {
     held.clear();
+    pendingUp = pendingDown = false;
     drag = null;
     jump = false;
     brakeId = pressed = null;
@@ -130,7 +138,9 @@ export function controls(canvas, hud, {
     const dx = Math.max(-120, Math.min(120, e.movementX || 0));
     const dy = Math.max(-120, Math.min(120, e.movementY || 0));
     if (!dx && !dy) return;
-    look(-dx * 0.0026, -dy * 0.0022, { locked: true, rawX: dx, rawY: dy });
+    // All look callbacks receive positive right and positive up, whether
+    // the device supplies relative movement or a drag across the canvas.
+    look(dx * 0.0026, -dy * 0.0022, { locked: true, rawX: dx, rawY: dy });
   });
 
   on(document, "keydown", (event) => {
@@ -166,6 +176,10 @@ export function controls(canvas, hud, {
         if (flight) held.add(event.code);
         return requestJump();
     }
+    if (platform) {
+      pendingUp ||= event.code === "KeyW" || event.code === "ArrowUp";
+      pendingDown ||= event.code === "KeyS" || event.code === "ArrowDown";
+    }
     held.add(event.code);
     wake();
   });
@@ -189,20 +203,27 @@ export function controls(canvas, hud, {
   });
   on(canvas, "pointermove", (e) => {
     if (locked || drag?.id !== e.pointerId || blocked()) return;
-    look((drag.x - e.clientX) * .006, (drag.y - e.clientY) * .004, { locked: false, rawX: e.clientX - drag.x, rawY: e.clientY - drag.y });
+    look((e.clientX - drag.x) * .006, (drag.y - e.clientY) * .004, { locked: false, rawX: e.clientX - drag.x, rawY: e.clientY - drag.y });
     drag.x = e.clientX;
     drag.y = e.clientY;
   });
-  on(canvas, "lostpointercapture", (e) => { if (e.pointerId === drag?.id) drag = null; });
+  for (const type of ["lostpointercapture", "pointerup", "pointercancel"]) {
+    on(canvas, type, (e) => { if (e.pointerId === drag?.id) drag = null; });
+  }
   const stick = hud.stick;
   function steer(e) {
     if (stickId !== e.pointerId) return;
-    const rect = stick.getBoundingClientRect();
+    const rect = stickRect;
+    if (!rect?.width) return;
     const radius = rect.width * .36;
     const dx = e.clientX - rect.left - rect.width / 2, dz = e.clientY - rect.top - rect.height / 2;
     const amount = Math.max(radius, Math.hypot(dx, dz));
     x = dx / amount;
     z = dz / amount;
+    if (platform && Math.abs(x) < .55) {
+      pendingUp ||= z < -.55;
+      pendingDown ||= z > .55;
+    }
     hud.knob.style.transform = `translate(${x * radius}px, ${z * radius}px)`;
     if (Math.hypot(x, z) < .12) x = z = 0;
     wake();
@@ -211,11 +232,15 @@ export function controls(canvas, hud, {
     if (stickId != null || e.button !== 0 || blocked()) return;
     e.preventDefault();
     focus();
+    stickRect = stick.getBoundingClientRect();
     stickId = e.pointerId;
     stick.setPointerCapture(stickId);
     steer(e);
   });
   on(stick, "pointermove", steer);
+  // The stick cannot follow a thumb through a viewport rotation. Release
+  // the old gesture without forcing a layout read on every pointer move.
+  on(window, "resize", () => { if (stickId != null) { rest(); wake(); } });
   for (const type of ["lostpointercapture", "pointerup", "pointercancel"]) {
     on(stick, type, (e) => { if (stickId === e.pointerId) { rest(); wake(); } });
     on(hud.jump, type, (e) => { if (brakeId === e.pointerId) { brakeId = null; wake(); } });
@@ -240,8 +265,9 @@ export function controls(canvas, hud, {
   });
   on(hud.action, "click", (event) => {
     const current = prompt();
-    if (event.detail && (!pressed || pressed.some((value, i) => value !== current[i]))) return;
+    const origin = pressed;
     pressed = null;
+    if (event.detail && (!origin || origin.some((value, i) => value !== current[i]))) return;
     focus();
     interact();
   });
@@ -261,10 +287,10 @@ export function controls(canvas, hud, {
         turn: key("KeyE") - key("KeyQ"),
         run: !!key("ShiftLeft", "ShiftRight") || Math.hypot(x, z) > .88,
         jump: jump || (flight && (held.has("Space") || brakeId != null)),
-        up: !!key("KeyW", "ArrowUp") || z < -0.55,
-        down: !!key("KeyS", "ArrowDown") || z > 0.55,
+        up: pendingUp || !!key("KeyW", "ArrowUp") || z < -0.55,
+        down: pendingDown || !!key("KeyS", "ArrowDown") || z > 0.55,
       };
-      jump = false;
+      pendingUp = pendingDown = jump = false;
       return input;
     },
   };

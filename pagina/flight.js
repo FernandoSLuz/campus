@@ -165,10 +165,11 @@ export function start(canvas, host, { theme }) {
   function steerAim(dx, dy, meta) {
     if (overview || !pilot) return;
     const scale = meta?.locked ? 1.15 : 0.85;
-    pilot.heading += dx * scale;
+    // A Three.js rotation around +Y turns the nose to the left.
+    pilot.heading -= dx * scale;
     pilot.pitch = clamp((pilot.pitch ?? 0) + dy * scale * 0.72, -0.58, 0.58);
     // Responsive reticle deflection that eases back cleanly toward center
-    aimX = clamp(aimX - dx * 2.1, -1, 1);
+    aimX = clamp(aimX + dx * 2.1, -1, 1);
     aimY = clamp(aimY - dy * 2.1, -1, 1);
     wake();
   }

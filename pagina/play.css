@@ -36,7 +36,8 @@
 .play-signs span[data-status=error] { border-color: var(--erro); }
 .play-hud .stop-marker:not([hidden]) {
   position: absolute; display: block; font-size: var(--apoio); line-height: 1.35;
-  padding: 5px 25px 5px 11px; color: var(--ink); max-width: min(156px, 36%); min-width: 44px;
+  top: 0; left: 0; width: var(--sign-width, 172px); box-sizing: border-box;
+  padding: 5px 25px 5px 11px; color: var(--ink); min-width: 44px; text-align: start;
   border-radius: 11px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   border-left: 4px solid var(--ink); direction: ltr;
 }
@@ -134,7 +135,18 @@
 }
 [data-gameplay=platform] .play-tools button { background: var(--accent); border-color: var(--ink); }
 [data-gameplay=platform] .play-tools button:hover { background: var(--paper); }
-[data-gameplay=platform] .play-signs span { font-weight: 760; }
+[data-gameplay=platform] .play-hud .stop-marker:not([hidden]) {
+  background: #142436ee; color: #fffaf0; border-width: 1px 1px 1px 5px;
+  border-radius: 6px; box-shadow: 0 2px 4px #10162552;
+}
+[data-gameplay=platform] .play-hud .stop-marker:is(:hover, :focus-visible):not([hidden]) {
+  background: #284e5a;
+}
+.play-hud .stop-marker[data-arrived=true] { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (prefers-reduced-motion: no-preference) {
+  .play-hud .stop-marker:not([hidden]) { animation: reveal-marker .16s ease-out; }
+  @keyframes reveal-marker { from { opacity: 0; } }
+}
 [data-gameplay=flight] .play-hud {
   --ink: #070e28; --paper: #f4f8ff; --accent: #7eeeff; --line: #92cfff6b;
   --lift: 0 2px 10px #0004;
@@ -238,6 +250,8 @@
   border-color: var(--accent);
   box-shadow: 0 0 0 1px #09122499, 0 0 14px var(--accent);
 }
+.pointer-locked .stop-marker { pointer-events: none; }
+.pointer-locked .stop-marker::after { display: none; }
 .pointer-locked #play-hint {
   background: #091326d9; color: #f4f8ff; border-color: var(--accent);
 }

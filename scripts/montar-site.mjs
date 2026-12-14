@@ -48,6 +48,7 @@ const PAGINA_ARQUIVOS = [
   "travel.js",
   "waypoint.js",
   "play-explore.js",
+  "play-atrium.js",
   "play-physics.js",
   "play-platform.js",
   "play-kit.js",

@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // Use the same browser as the isometric navigation suite. All data is fictional.
 import assert from "node:assert/strict";
+import { RADIUS } from "../../pagina/play-physics.js";
+import { buildingPlan } from "../../pagina/play-boulevard.js";
 import { abrirNavegador } from "./navegador.mjs";
 
 const nav = await abrirNavegador({ forma: "real", caminho: "/?mode=explore&motion=off", largura: 1400, altura: 900 });
 const read = (fn, ...args) => nav.avaliar(`(${fn})(...${JSON.stringify(args)})`);
-const wait = (expr) => nav.esperarPor(expr, 12000);
+const wait = (expr) => nav.esperarPor(expr, 22000);
 const game = "window.campus?.cena?.medidas()";
 const metrics = () => nav.avaliar(game);
 async function key(code, key, virtual, type) {
@@ -63,6 +65,85 @@ async function travel(id) {
   await wait(`document.querySelector("#play-action bdi").textContent === ${JSON.stringify(label)}`);
 }
 
+async function lockedMouse() {
+  await tap("#return-stop");
+  await wait(`${game}.nearby === "transit" && ${game}.player.yaw === 0`);
+  const origin = await point("#tela");
+  const mouse = (x, y) => nav.enviar("Input.dispatchMouseEvent", {
+    type: "mouseMoved", button: "none", x: Math.round(origin.x) + x, y: Math.round(origin.y) + y,
+  });
+  await mouse(0, 0);
+  await tap("#tela");
+  await wait(`${game}.pointerLocked`);
+  for (const first of [false, true]) {
+    if ((await metrics()).first !== first) await key("KeyV", "v", 86);
+    await wait(`${game}.first === ${first}`);
+    await mouse(0, 0);
+    await wait(`Math.abs(${game}.player.yaw) < .005 && Math.abs(${game}.viewDirection[0]) < .005`);
+    const start = await metrics();
+    assert.equal(await read(() => document.querySelector("#perspective").textContent),
+      first ? "Switch to third person" : "Switch to first person", "the camera button identifies the next view");
+    assert.equal(await read(() => !document.querySelector(".game-reticle").hidden), first,
+      "only the first-person view uses a centre reticle");
+    await mouse(75, -34);
+    await wait(`${game}.draws > ${start.draws} && ${game}.viewDirection[0] > .12`);
+    const right = await metrics();
+    assert.ok(right.player.yaw > .15 && right.viewDirection[1] > start.viewDirection[1] + .045,
+      "moving the locked mouse up and right looks up and right");
+    await mouse(-35, 29);
+    await wait(`${game}.draws > ${right.draws} && ${game}.viewDirection[0] < -.05`);
+    const left = await metrics();
+    assert.ok(left.player.yaw < -.05 && left.viewDirection[1] < start.viewDirection[1] - .04,
+      "continuing down and left turns back past the original heading");
+    assert.ok(left.pointerLocked);
+  }
+  await key("Escape", "Escape", 27);
+  await wait(`!${game}.pointerLocked`);
+  console.log("Native pointer lock turns left, right, up and down with the mouse in both cameras.");
+}
+
+// Check actual camera vectors, not only the sign of a stored bearing. A
+// reversed pointer used to pass every keyboard test at the starting angle.
+async function checkBearings() {
+  await nav.enviar("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
+  const c = await point("#tela");
+  const lookRight = async () => {
+    const origin = { x: Math.round(c.x) - 130, y: Math.round(c.y) + 52 };
+    const before = await metrics();
+    await touch("touchStart", [origin]);
+    await touch("touchMove", [{ x: origin.x + 262, y: origin.y - 10 }]);
+    await touch("touchEnd", []);
+    await wait(`${game}.player.yaw > ${before.player.yaw + 1.52} && ${game}.draws > ${before.draws}`);
+    const { viewDirection: [x, , z], player } = await metrics();
+    const forward = (Math.sin(player.yaw) * x - Math.cos(player.yaw) * z) / Math.hypot(x, z);
+    assert.ok(forward > .999, "projection faces the same direction as the controls");
+    assert.ok(Math.abs(player.yaw - before.player.yaw - Math.PI / 2) < .015);
+  };
+  for (const first of [true, false]) {
+    await tap("#return-stop", true);
+    await wait(`${game}.nearby === "transit" && ${game}.player.yaw === 0`);
+    if ((await metrics()).first !== first) await tap("#perspective", true);
+    await wait(`${game}.first === ${first}`);
+    for (let i = 0; i < 4; i++) await lookRight();
+    await lookRight();
+    for (const [code, axis, sign] of [["W", "vx", 1], ["S", "vx", -1], ["D", "vz", 1], ["A", "vz", -1]]) {
+      await key(`Key${code}`, code.toLowerCase(), code.charCodeAt(0), "rawKeyDown");
+      await wait(`${game}.player.${axis} * ${sign} > 1`);
+      const { player: { vx, vz }, viewDirection: [x, , z] } = await metrics();
+      const projection = axis === "vx" ? vx * x + vz * z : vz * x - vx * z;
+      assert.ok(sign * projection > .999 * Math.hypot(vx, vz) * Math.hypot(x, z),
+        `${code} follows the displayed ${first ? "first" : "third"}-person view`);
+      await key(`Key${code}`, code.toLowerCase(), code.charCodeAt(0), "keyUp");
+      await wait(`${game}.player.vx === 0 && ${game}.player.vz === 0`);
+    }
+    const yaw = (await metrics()).player.yaw;
+    await tap("#perspective", true);
+    await wait(`${game}.first !== ${first}`);
+    assert.equal((await metrics()).player.yaw, yaw, "perspective switch preserves heading");
+  }
+  await nav.enviar("Emulation.setTouchEmulationEnabled", { enabled: false });
+  console.log("Both Explore cameras turn right on a right swipe and preserve screen-relative walking after a full turn.");
+}
 try {
   await ready("explore");
   const initial = await metrics();
@@ -93,6 +174,8 @@ try {
     await key("Escape", "Escape", 27);
     await wait(`!${game}.pointerLocked`);
   }
+  await lockedMouse();
+  await checkBearings();
   await tap("#perspective");
   await wait(`!${game}.first`);
   await tap("#return-stop");
@@ -190,10 +273,19 @@ try {
   await wait(`${game}.nearby === "lift"`);
   await key("KeyA", "a", 65, "keyUp");
   await tap("#play-action");
-  await wait(`${game}.player.grounded && ${game}.player.y > 3 && ${game}.nearby != null`);
-  await key("KeyS", "s", 83, "rawKeyDown");
+  await wait(`${game}.player.grounded && ${game}.player.y > 3 && ${game}.nearby === "lift/down"`);
+  await wait('document.querySelector("#play-action strong").textContent === "Ride down"');
+  await tap("#play-action");
+  await wait(`${game}.nearby === "lift" && ${game}.player.grounded`);
+  await tap("#play-action");
+  await wait(`${game}.player.grounded && ${game}.nearby === "lift/down"`);
+  // Both events land before the next redraw on purpose. A tap should
+  // survive a long rendering frame, even if the key is no longer held.
+  await read(() => {
+    for (const type of ["keydown", "keyup"]) document.getElementById("tela").dispatchEvent(
+      new KeyboardEvent(type, { key: "s", code: "KeyS", bubbles: true, cancelable: true }));
+  });
   await wait(`${game}.player.y < 2.9`);
-  await key("KeyS", "s", 83, "keyUp");
   await wait(`${game}.nearby === "lift" && ${game}.player.grounded`);
   await key("KeyR", "r", 82);
   await wait(`${game}.nearby === "transit"`);
@@ -210,23 +302,44 @@ try {
   await key("KeyV", "v", 86);
   await wait(`!${game}.side && ${game}.checkpoint === 1`);
   const pad = (await metrics()).player;
-  assert.notEqual(pad.z, 0);
+  assert.equal(pad.z, 0);
   await key("KeyS", "s", 83, "rawKeyDown");
-  await wait(`${game}.respawns === 1`);
+  const limit = buildingPlan([{ kind: "travel" }], 0).lanes[0].maxZ - RADIUS;
+  await wait(`Math.abs(${game}.player.z - ${limit}) < 1e-6 && ${game}.player.vz === 0`);
   await key("KeyS", "s", 83, "keyUp");
-  const position = ({ x, y, z, vx, vy, vz, grounded }) => ({ x, y, z, vx, vy, vz, grounded });
-  assert.deepEqual(position((await metrics()).player), position(pad));
+  const edge = await metrics();
+  assert.equal(edge.respawns, 0);
+  assert.equal(edge.player.y, pad.y);
+  assert.ok(edge.player.grounded);
+  await key("KeyV", "v", 86);
+  await wait(`${game}.side`);
+  assert.equal((await metrics()).player.z, edge.player.z, "switching views must not teleport to a checkpoint");
+  // In side view there is no depth control. A player left at the near edge
+  // of the lane must still be able to board the same car with Enter.
+  await key("KeyA", "a", 65, "rawKeyDown");
+  await wait(`${game}.nearby === "lift"`);
+  await key("KeyA", "a", 65, "keyUp");
+  await wait(`${game}.player.vx === 0`);
+  await key("Enter", "Enter", 13);
+  await wait(`${game}.nearby === "lift/down" && ${game}.player.grounded`);
+  assert.equal((await metrics()).player.z, 0);
+  assert.equal((await metrics()).respawns, 0);
+  await key("KeyV", "v", 86);
+  await wait(`!${game}.side`);
   await travel("usage");
   await tap("#play-action");
   await wait("document.querySelector('#uso[open]')");
   await close();
-  console.log("Platform passed a keyboard jump, depth change, checkpoint recovery and usage.");
+  console.log("Platform passed a keyboard jump, a bounded corridor, camera continuity and usage.");
 
   await nav.enviar("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await nav.enviar("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 3 });
   for (const mode of ["explore", "platform"]) {
     const url = new URL(`/?mode=${mode}&pack=orbital&motion=off&dimension=3d`, nav.url);
-    await nav.enviar("Page.navigate", { url: url.href });
+    // Independent fixtures. Caching a previous document after a CDP
+    // two-finger gesture can suppress the next page's pointer events,
+    // even on an empty HTTP page. Keep full touch input for both runs.
+    await read((href) => { location.replace(href); return true; }, url.href);
     await wait(`location.search === "${url.search}" && ${game}?.theme === "orbital"`);
     await ready(mode);
     await tap("#play-action", true);
@@ -248,6 +361,46 @@ try {
     await wait(`${game}.nearby === 'transit'`);
     await tap("#perspective", true);
     await wait(`${game}.${mode === "explore" ? "first" : "side"}`);
+    if (mode === "explore") {
+      // Walk down the aisle on a compact phone. A 44px hit area alone did
+      // not catch an ellipsis cutting off the end of the archive sign.
+      await nav.enviar("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: true });
+      await wait("innerWidth === 320 && document.querySelector('#tela').clientWidth === 320");
+      const forward = { ...await point("#move-stick"), id: 0 };
+      await touch("touchStart", [forward]);
+      await touch("touchMove", [{ ...forward, y: forward.y - 50 }]);
+      await wait(`${game}.player.z < .85`);
+      await touch("touchEnd", []);
+      await wait(`${game}.player.vz === 0 && document.querySelector('.stop-marker[data-target="archive"]:not([hidden])')`);
+      assert.ok(await read(() => {
+        const sign = document.querySelector('.stop-marker[data-target="archive"]');
+        return sign.textContent === "Archived chats" && sign.scrollWidth <= sign.clientWidth;
+      }), "The full archive sign fits at 320px");
+      await nav.enviar("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+      await wait("innerWidth === 390 && document.querySelector('#tela').clientWidth === 390");
+      console.log("The archive sign stays readable at 320px.");
+      // Look with the right finger while the other thumb stays on the
+      // stick. After a quarter turn, pushing up must travel along +X.
+      for (const first of [true, false]) {
+        await tap("#return-stop", true);
+        if (!first) await tap("#perspective", true);
+        await wait(`${game}.first === ${first} && ${game}.player.yaw === 0`);
+        const { x, y } = await point("#tela");
+        const thumb = { ...await point("#move-stick"), id: 0 };
+        await touch("touchStart", [thumb]);
+        await touch("touchStart", [thumb, { x: x - 131, y, id: 1 }]);
+        await touch("touchMove", [thumb, { x: x + 131, y: y - 32, id: 1 }]);
+        await wait(`${game}.player.yaw > 1.54 && ${game}.viewDirection[0] > .95`);
+        await touch("touchMove", [{ ...thumb, y: thumb.y - 40 }, { x: x + 131, y: y - 32, id: 1 }]);
+        await wait(`${game}.player.vx > 1`);
+        const { player, viewDirection } = await metrics();
+        assert.ok(Math.abs(player.vz) < .08 && Math.abs(viewDirection[2]) < .015,
+          "simultaneous touch look and walk follow the new direction");
+        await touch("touchEnd", []);
+        await wait(`${game}.player.vx === 0 && ${game}.player.vz === 0`);
+      }
+      console.log("Two-finger look and walk follow both Explore cameras at phone width.");
+    }
     await tap("#camera-lista", true);
     await wait("document.body.classList.contains('sem-lista')");
     console.log("Orbital touch controls passed", mode);

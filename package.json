@@ -75,6 +75,7 @@
     "pagina/travel.js",
     "pagina/waypoint.js",
     "pagina/play-explore.js",
+    "pagina/play-atrium.js",
     "pagina/play-physics.js",
     "pagina/play-platform.js",
     "pagina/play-kit.js",

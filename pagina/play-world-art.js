@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { T, percentual } from "../nucleo/textos.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
 const HAS_CANVAS = typeof document !== "undefined" && typeof document.createElement === "function";
@@ -89,6 +90,22 @@ export function createFloorTexture(theme) {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
+}
+
+// Initial construction and live refresh use the same reading. A shared
+// directory is a navigation terminal, and has no single quota of its own.
+export function rackReadout(place, providers = []) {
+  const { id, label, status = "idle" } = place;
+  if (place.kind === "usage") {
+    return { id, label, status, fraction: null, signal: place.path || "All environments", detail: place.action || "Directory" };
+  }
+  const fallback = providers.find((provider) => provider.id === id);
+  const balance = place.mainBalance;
+  const value = balance?.fraction ?? fallback?.fraction;
+  const fraction = Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : null;
+  const signal = place.signal || fallback?.signal || (status === "active" ? "Running" : "Standby");
+  const detail = fraction == null ? place.action : balance?.from || balance?.window;
+  return { id, label, status, fraction, signal, detail: detail || "" };
 }
 
 // Pack the map, signs and monitors into shelves grouped by height. Each
@@ -373,52 +390,46 @@ export function createSignAtlas(theme) {
 
   // Percentage and signal changes reuse the same panel, UVs and collision mesh.
   const racks = new Map();
-  function addRackDisplay({ id, label, signal = "", fraction = null, status = "idle", x, y, z, width, height, rotY = 0 }) {
+  function addRackDisplay({ id, label, signal = "", detail = "", fraction = null, status = "idle", x, y, z, width, height, rotY = 0 }) {
     const rect = alloc(256, 160);
-    if (id) racks.set(id, { rect, label, status, signal, fraction });
-    paintRack(rect, label, status, signal, fraction);
+    const panel = { rect, label, status, signal, detail, fraction };
+    if (id) racks.set(id, panel);
+    paintRack(panel);
     placePanel(rect, { x, y, z, width, height, rotY });
   }
 
-  function paintRack(rect, label, status, signal, fraction) {
+  function paintRack({ rect, label, status, signal, detail, fraction }) {
     ctx = rect.page.ctx;
-    if (ctx) {
-      const { x: rx, y: ry, w, h } = rect;
-      const active = status === "active";
-      ctx.fillStyle = "#091322";
-      ctx.fillRect(rx, ry, w, h);
-      ctx.strokeStyle = active ? "#55e5ff" : "#3a506b";
-      ctx.lineWidth = 4;
-      ctx.strokeRect(rx + 2, ry + 2, w - 4, h - 4);
-
-      ctx.font = "700 24px system-ui, sans-serif";
-      ctx.fillStyle = "#f2f8ff";
-      ctx.fillText(trimText(label, w - 28), rx + 14, ry + 38);
-
-      ctx.font = "600 16px system-ui, sans-serif";
-      ctx.fillStyle = active ? "#6be5f5" : "#f5c26b";
-      ctx.fillText(trimText(signal || (active ? "ACTIVE" : "STANDBY"), w - 28), rx + 14, ry + 66);
-
-      // Usage tank bar
-      const bx = rx + 14, by = ry + 88, bw = w - 28, bh = 24;
-      ctx.fillStyle = "#16263d";
-      roundedRect(bx, by, bw, bh, 6);
+    if (!ctx) return;
+    const { x, y, w, h } = rect;
+    const accent = status === "active" ? "#55e5ff" : "#7c9ab6";
+    const text = (s, line, size, color) => {
+      ctx.font = `700 ${size}px system-ui, sans-serif`;
+      ctx.fillStyle = color;
+      ctx.fillText(trimText(s, w - 32), x + 16, y + line);
+    };
+    ctx.fillStyle = "#091322";
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(x + 2, y + 2, w - 4, h - 4);
+    text(label, 37, 26, "#f2f8ff");
+    // A known zero has an empty track. Unknown limits and session-only
+    // providers show their activity and real action without a false meter.
+    if (Number.isFinite(fraction)) {
+      const color = fraction <= .15 ? "#ff7782" : fraction <= .35 ? "#ffbf52" : "#47e7b5";
+      text(T.uso.livre(percentual(fraction)), 78, 31, color);
+      ctx.fillStyle = "#273950";
+      ctx.fillRect(x + 16, y + 91, w - 32, 18);
+      ctx.fillStyle = color;
+      ctx.fillRect(x + 16, y + 91, (w - 32) * fraction, 18);
+      text(detail || signal, 140, 20, "#cadcf0");
+    } else {
+      text(signal, 76, 21, "#cadcf0");
+      ctx.fillStyle = "#143549";
+      roundedRect(x + 12, y + 94, w - 24, 50, 6);
       ctx.fill();
-      if (typeof fraction === "number" && Number.isFinite(fraction)) {
-        const clamped = Math.max(0, Math.min(1, fraction));
-        ctx.fillStyle = clamped <= 0.15 ? "#ff5c6c" : clamped <= 0.35 ? "#ffb732" : "#38d98a";
-        ctx.fillRect(bx + 2, by + 2, (bw - 4) * clamped, bh - 4);
-      } else {
-        ctx.fillStyle = "#adc2da";
-        ctx.font = "600 14px system-ui, sans-serif";
-        ctx.fillText("Limit unavailable", bx + 8, by + 17);
-      }
-
-      // Status LED row
-      for (let i = 0; i < 6; i++) {
-        ctx.fillStyle = i < (active ? 5 : 2) ? (active ? "#55e5ff" : "#f5b84c") : "#23364f";
-        ctx.fillRect(rx + 14 + i * 38, ry + 128, 28, 12);
-      }
+      text(detail || "Limit unavailable", 127, 22, "#86ecff");
     }
   }
 
@@ -427,12 +438,11 @@ export function createSignAtlas(theme) {
     for (const place of route) {
       const panel = racks.get(place.id);
       if (!panel) continue;
-      const fallback = providers.find((p) => p.id === place.id);
-      const fraction = place.mainBalance?.fraction ?? fallback?.fraction ?? null;
-      const signal = place.signal || fallback?.signal || (place.status === "active" ? "RUNNING" : "STANDBY");
-      if (panel.fraction === fraction && panel.signal === signal && panel.status === place.status) continue;
-      Object.assign(panel, { signal, fraction, status: place.status });
-      paintRack(panel.rect, panel.label, place.status, signal, fraction);
+      const reading = rackReadout(place, providers);
+      if (panel.fraction === reading.fraction && panel.signal === reading.signal && panel.status === reading.status &&
+          panel.label === reading.label && panel.detail === reading.detail) continue;
+      Object.assign(panel, reading);
+      paintRack(panel);
       dirty.add(panel.rect.page);
     }
     for (const page of dirty) if (page.texture) page.texture.needsUpdate = true;
@@ -522,6 +532,23 @@ export function createSignAtlas(theme) {
   return { addCampusMap, addSign, addRackDisplay, updateRacks, addMonitorScreen, buildMesh };
 }
 
+// Keep one index buffer per material. The architecture is stationary in
+// world space. Clipping either end of the street costs no mesh allocations,
+// index uploads or extra draw calls as the camera moves through a building.
+function visibleRanges(batches) {
+  const frustum = new THREE.Frustum(), projection = new THREE.Matrix4();
+  return (camera) => {
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const { geometry, sections } of batches) {
+      let first = 0, last = sections.length - 1;
+      while (first <= last && !frustum.intersectsBox(sections[first].bounds)) first++;
+      while (last > first && !frustum.intersectsBox(sections[last].bounds)) last--;
+      if (first > last) geometry.setDrawRange(0, 0);
+      else geometry.setDrawRange(sections[first].start, sections[last].end - sections[first].start);
+    }
+  };
+}
+
 /**
  * Architectural PBR Scenery Builder:
  * Batches geometry into just 4 lean PBR materials:
@@ -530,7 +557,7 @@ export function createSignAtlas(theme) {
  *  2: translucent reflective glass MeshStandardMaterial
  *  3: bright emissive architectural lighting strips MeshBasicMaterial
  */
-export function createArchBuilder(theme) {
+export function createArchBuilder(theme, axis) {
   const orbital = theme === "orbital";
   const p = orbital ? {
     plaza: 0x20314e, floor: 0x2b4064, wall: 0x1e2e4a, wallAlt: 0x283c5e,
@@ -546,12 +573,12 @@ export function createArchBuilder(theme) {
 
   const buckets = { matte: [], metal: [], glass: [], lit: [] };
   const cube = new THREE.BoxGeometry(1, 1, 1);
-  const ico = new THREE.SphereGeometry(1, 8, 6);
+  let crown;
   const cylCache = new Map();
   const matrix = new THREE.Matrix4(), normalMatrix = new THREE.Matrix3();
   const position = new THREE.Vector3(), normal = new THREE.Vector3(), scale = new THREE.Vector3();
   const angle = new THREE.Euler(), rotation = new THREE.Quaternion(), color = new THREE.Color();
-  const contacts = [];
+  const contacts = [], ranges = [];
 
   function addPart(bucket, source, hex, x, y, z, w, h, d, rot = null) {
     buckets[bucket].push({ source, hex, x, y, z, w, h, d, rot });
@@ -560,6 +587,11 @@ export function createArchBuilder(theme) {
   // Copy a primitive directly into its material batch. Keep shared vertices
   // and reuse scratch vectors instead of cloning a geometry per bolt or panel.
   function batch(parts, name) {
+    // Never reorder translucent panes. A long beam belongs to a section
+    // by its centre but contributes its entire transformed extent.
+    const sections = [];
+    const clip = axis && name !== "glass" && parts.length > 48;
+    if (clip) parts.sort((a, b) => a[axis] - b[axis]);
     let vertices = 0, indices = 0;
     for (const { source } of parts) {
       vertices += source.attributes.position.count;
@@ -570,11 +602,20 @@ export function createArchBuilder(theme) {
     const colors = new Uint8Array(vertices * 3);
     const faces = vertices >= 65535 ? new Uint32Array(indices) : new Uint16Array(indices);
     let base = 0, face = 0;
-    for (const { source, hex, x, y, z, w, h, d, rot } of parts) {
+    let section;
+    for (const part of parts) {
+      const { source, hex, x, y, z, w, h, d, rot } = part;
+      if (clip) {
+        const key = Math.floor(part[axis] / 2);
+        if (section?.key !== key) {
+          section = { key, start: face, end: face, bounds: new THREE.Box3() };
+          sections.push(section);
+        }
+      }
       const pos = source.attributes.position, n = source.attributes.normal;
       const fast = !rot && (source === cube || (w === h && h === d));
       if (!fast) {
-        if (rot) rotation.setFromEuler(angle.set(...rot));
+        if (rot) rotation.setFromEuler(angle.set(rot[0], rot[1], rot[2], rot[3] ?? "XYZ"));
         else rotation.identity();
         matrix.compose(position.set(x, y, z), rotation, scale.set(w, h, d));
         normalMatrix.getNormalMatrix(matrix);
@@ -603,9 +644,19 @@ export function createArchBuilder(theme) {
       const index = source.index?.array;
       const count = index?.length ?? pos.count;
       for (let i = 0; i < count; i++) faces[face++] = base + (index ? index[i] : i);
+      if (section) {
+        section.end = face;
+        for (let i = base * 3; i < (base + pos.count) * 3; i += 3) {
+          section.bounds.expandByPoint(position.fromArray(points, i));
+        }
+      }
       base += pos.count;
     }
     const g = new THREE.BufferGeometry();
+    if (sections.length) {
+      for (const { bounds } of sections) bounds.expandByScalar(.06);
+      ranges.push({ geometry: g, sections });
+    }
     g.setAttribute("position", new THREE.BufferAttribute(points, 3));
     g.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
     g.setAttribute("color", new THREE.BufferAttribute(colors, 3, true));
@@ -669,11 +720,57 @@ export function createArchBuilder(theme) {
     return addPart(bucket, cylCache.get(key), hex, x, y, z, r, h, r);
   }
   function foliage(x, y, z, s, idx = 0) {
-    const leaf = [0x397459, 0x649653, 0x28675e, 0xbb6260][Math.abs(idx) % 4];
-    pillar(x, y + s * 0.85, z, s * 0.14, s * 1.7, 0x6d4b37, { top: 0.72, seg: 7 });
-    addPart("matte", ico, leaf, x, y + s * 2.05, z, s * 1.05, s * 1.28, s * 1.05);
-    addPart("matte", ico, leaf, x + s * .56, y + s * 1.75, z + s * .22, s * .68, s * .78, s * .68);
-    addPart("matte", ico, Math.abs(idx) % 4 === 3 ? 0xe79178 : 0x93b459, x - s * .52, y + s * 2.13, z + s * .12, s * .68, s * .73, s * .72);
+    // One continuous crown. Shared vertices receive the same displacement
+    // on both sides of a facet, including the seam around the trunk.
+    if (!crown) {
+      crown = new THREE.IcosahedronGeometry(1, 2);
+      const points = crown.attributes.position;
+      for (let i = 0; i < points.count; i++) {
+        const u = points.getX(i), v = points.getY(i), w = points.getZ(i);
+        const lobe = Math.sin(6 * u + 3 * v) * Math.cos(5 * w - v * 4);
+        const spread = 1 - .18 * v + .113 * lobe;
+        points.setXYZ(i, u * spread + .108 * v, v + .089 * lobe, w * spread);
+      }
+      crown.computeVertexNormals();
+      // Keep a little faceting in the highlights without hard specular seams.
+      const n = crown.attributes.normal;
+      for (let i = 0; i < n.count; i++) {
+        normal.fromBufferAttribute(n, i).lerp(position.fromBufferAttribute(points, i).normalize(), .58).normalize();
+        n.setXYZ(i, normal.x, normal.y, normal.z);
+      }
+    }
+    const type = Math.abs(idx) % 4;
+    const leaf = [0x518451, 0x91ac50, 0x2d775f, 0xc56659][type];
+    pillar(x, y + s * .794, z, s * .134, s * 1.59, 0x624535, { top: .61, seg: 7 });
+    for (const side of [-1, 1]) {
+      box(x + side * .217 * s, y + (1.113 + side * .09) * s, z, .106 * s, .693 * s, .116 * s,
+        0x694734, { rot: [0, 0, -side * .74] });
+    }
+    const broad = type === 0 || type === 3;
+    addPart("matte", crown, leaf, x, y + s * 2.16, z, s * (broad ? 1.14 : .88),
+      s * (broad ? 1.013 : 1.195), s * .961, [0, idx * 1.731, 0]);
+  }
+
+  // Folded leaves share the building batch. A tapered, ridged silhouette
+  // keeps the planters distinct from the street trees in the distance.
+  const blade = new THREE.BufferGeometry();
+  blade.setAttribute("position", new THREE.Float32BufferAttribute([
+    0, 0, 0,  -.132, .51, .04,   0, .56, -.046,   .132, .51, .04,
+    -.092, .81, .109,   .092, .81, .109,  0, .78, .045,   0, 1, .225,
+    0, .52, .091,  0, .78, .138,
+  ], 3));
+  blade.setIndex([0,1,2, 0,2,3, 1,4,6, 1,6,2, 2,6,3, 3,6,5, 4,7,6, 6,7,5,
+    0,8,1, 0,3,8, 1,8,9, 1,9,4, 8,3,9, 3,5,9, 4,9,7, 9,5,7]);
+  blade.computeVertexNormals();
+  function fronds(x, y, z, scale, seed = 0) {
+    const shades = [0x32735d, 0x478957, 0x274e4a, 0x719d53, 0x347d67];
+    for (let j = 0; j < 9; j++) {
+      const tilt = j < 5 ? .694 + .071 * (j % 3) : .115 + .089 * (j % 4);
+      const length = scale * (.82 + .18 * Math.cos(j * 1.146 + seed));
+      const yaw = j * 2.401 + seed * 1.35;
+      addPart("matte", blade, shades[(j + seed) % shades.length], x, y, z,
+        scale, length, scale * .67, [tilt, yaw, 0, "YXZ"]);
+    }
   }
 
   /** Textured tiled ground slab for crisp perspective scale & depth cues. */
@@ -719,7 +816,7 @@ export function createArchBuilder(theme) {
     return root;
   }
 
-  return { p, orbital, box, metal, glass, lit, pillar, foliage, shadow, tiledFloor, finish };
+  return { p, orbital, box, metal, glass, lit, pillar, foliage, fronds, shadow, tiledFloor, finish, clipToView: visibleRanges(ranges) };
 }
 
 /**

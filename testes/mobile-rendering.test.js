@@ -2,24 +2,36 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Box3, Vector3 } from "three";
 import { createShip } from "../pagina/flight-ship.js";
+import { HEIGHT, RADIUS } from "../pagina/play-physics.js";
 import { createAvatar } from "../pagina/play-avatar.js";
+import { buildingPlan } from "../pagina/play-boulevard.js";
 import { movementBudget } from "../pagina/perfil.js";
 
-test("a sustained slowdown reduces mobile resolution once, then restores it at rest", () => {
+test("a sustained slowdown reduces larger buffers once, then restores them at rest", () => {
   const draw = movementBudget(false);
-  const move = (ms) => draw(390, 523, 1, true, true, ms);
+  const move = (ms) => draw(820, 650, 1, true, true, ms);
   for (const ms of [0, 39, 16, 32, 32]) assert.equal(move(ms), 1);
   for (const ms of [32, 16, 16, 42]) assert.equal(move(ms), .8);
-  assert.equal(draw(390, 523, 1, true, false, 17), 1);
+  assert.equal(draw(820, 650, 1, true, false, 17), 1);
   assert.equal(move(32), 1);
   assert.equal(move(32), 1);
   assert.equal(move(0), 1, "a pause starts a fresh gesture");
   assert.equal(move(32), 1);
 });
 
+test("a small phone canvas stays at CSS resolution throughout a gesture", () => {
+  for (const software of [true, false]) {
+    const draw = movementBudget(software);
+    for (const ms of [0, 17, 42, 42, 42, 63, 16]) assert.equal(draw(390, 523, 1, true, true, ms), 1);
+  }
+});
+
 for (const theme of ["studio", "orbital"]) {
   test(`${theme} articulates the limbs in five batches and keeps a foot planted`, () => {
     const avatar = createAvatar({ theme });
+    const restBox = new Box3().setFromObject(avatar.root, true);
+    assert.ok(Math.max(-restBox.min.x, restBox.max.x) <= RADIUS);
+    assert.ok(restBox.max.y <= HEIGHT);
     let count = 0;
     avatar.root.traverse((part) => { if (part.isMesh) count++; });
     assert.equal(count, 5);
@@ -32,7 +44,7 @@ for (const theme of ["studio", "orbital"]) {
       avatar.animate({ time: i / 60, speed: i < 3 ? 0 : i < 44 ? 4.8 : 7.6 });
       bounds.setFromObject(avatar.root, true);
       assert.ok(Math.abs(bounds.min.y) < .001, "a grounded boot stays on the surface");
-      assert.ok(bounds.max.y > 1.5 && bounds.max.y < 1.86);
+      assert.ok(bounds.max.y > 1.5 && bounds.max.y < HEIGHT);
     }
     assert.equal(limbs.length, 4);
     for (const attr of vertices) assert.ok(attr.version > 20);
@@ -93,4 +105,69 @@ test("short software camera movements keep full detail before sustained pressure
   assert.ok(sustained > .68 && sustained < .72);
   assert.equal(move(16), sustained);
   assert.equal(budget(1100, 850, 1, false, false, 0), 1);
+});
+
+test("on both stair directions each boot clears every riser and a sole contacts the tread", () => {
+  const { stair } = buildingPlan([{ kind: "travel" }], 0);
+  const run = (stair.bottomX - stair.topX) / stair.steps;
+  const rise = stair.rise / stair.steps;
+  const v = new Vector3();
+  for (const theme of ["studio", "orbital"]) for (const ascending of [true, false]) {
+    const avatar = createAvatar({ theme });
+    const feet = avatar.root.children[0].children.filter((a) => a.name.endsWith("boot")).map((pivot) => {
+      const mesh = pivot.children[0], position = mesh.geometry.attributes.position;
+      const sole = [];
+      for (let i = 0; i < position.count; i++) if (position.getY(i) < -.776) sole.push(i);
+      return { mesh, position, sole };
+    });
+    assert.equal(feet.length, 2);
+    for (let frame = 0; frame < stair.steps * 20; frame++) {
+      const step = frame / 20;
+      avatar.animate({ stairs: stair, trip: { step, ascending } });
+      avatar.root.updateMatrixWorld();
+      let gap = Infinity;
+      for (const { mesh, position, sole } of feet) {
+        assert.ok(sole.length > 12);
+        for (const i of sole) {
+          v.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
+          const tread = Math.floor(step + v.z / run) + .5;
+          const surface = Math.min(stair.steps, Math.max(0, tread));
+          const stepY = (surface - step) * rise * (ascending ? 1 : -1);
+          gap = Math.min(gap, v.y - stepY);
+        }
+      }
+      assert.ok(gap >= -.001 && gap < .001, `${theme}, up=${ascending}, step=${step}, boot gap ${gap}`);
+    }
+  }
+});
+
+test("a planted foot stays in place through a walk, jog and sprint", () => {
+  const point = new Vector3();
+  for (const theme of ["studio", "orbital"]) for (const speed of [1.5, 4.8, 7.6]) {
+    const avatar = createAvatar({ theme });
+    const feet = avatar.root.children[0].children.filter((a) => a.name.endsWith("boot")).map((pivot) => {
+      const mesh = pivot.children[0], attr = mesh.geometry.attributes.position;
+      const sole = [];
+      for (let i = 0; i < attr.count; i++) if (attr.getY(i) < -.879) sole.push(i);
+      assert.ok(sole.length >= 12);
+      return { mesh, attr, sole, planted: 0 };
+    });
+    assert.equal(feet.length, 2);
+    for (let i = 0; i <= 240; i++) {
+      const time = i / 120;
+      avatar.root.position.z = speed * time;
+      avatar.animate({ time, speed });
+      avatar.root.updateMatrixWorld(true);
+      for (const foot of feet) {
+        const onFloor = foot.sole.every((index) =>
+          Math.abs(point.fromBufferAttribute(foot.attr, index).applyMatrix4(foot.mesh.matrixWorld).y) < .0001);
+        if (onFloor && foot.last != null) {
+          assert.ok(Math.abs(foot.last - point.z) < .0004, `${theme} slips at ${speed} m/s on frame ${i}`);
+          foot.planted++;
+        }
+        foot.last = onFloor ? point.z : null;
+      }
+    }
+    assert.ok(feet.every((foot) => foot.planted > 36), "both feet take weight through the stride");
+  }
 });
