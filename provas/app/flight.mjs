@@ -282,6 +282,7 @@ try {
   await read(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))));
   assert.deepEqual((await metrics()).pilot, stopped, "A second finger holds the brake while steering");
   await nav.enviar("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await checkInstruments();
   await crossingReplay();
   console.log("Flight passed metrics, keyboard movement/boost/brake, overview, star chart, directory travel, explicit action and mobile touch.");
 } catch (error) {
@@ -289,6 +290,41 @@ try {
   throw error;
 } finally {
   await nav.fechar();
+}
+
+// With ambient movement disabled, looking up changes neither heading
+// nor engine speed. Check the projected instrument itself in a real canvas.
+async function checkInstruments() {
+  const result = await read(async () => {
+    const { createCockpit } = await import("/flight-cockpit.js");
+    const { PerspectiveCamera } = await import("three");
+    const camera = new PerspectiveCamera(58, 1.5, .1, 420);
+    const cockpit = createCockpit();
+    try {
+      const rig = cockpit.root.children[0];
+      const projection = rig.children.find((m) => m.material.map && m.material.transparent).material.map;
+      const panels = rig.children.find((m) => m.material.map && !m.material.transparent).material.map;
+      const pilot = { x: 0, y: 0, z: 0, bank: 0, heading: 0, pitch: -.35 };
+      function aim(aimY) {
+        cockpit.update({ camera, width: 980, pilot, speed: 0, boost: false, rollAngle: 0, aimY, nodes: [] });
+      }
+      const pixels = () => projection.image.toDataURL();
+      aim(0);
+      const neutral = pixels(), generation = panels.version;
+      aim(-.65);
+      const deflected = pixels() !== neutral;
+      for (let dy = -.65; Math.abs(dy) > .004; dy *= .86) aim(dy);
+      aim(0);
+      const centered = pixels() === neutral;
+      pilot.pitch = -.15;
+      aim(0);
+      return { deflected, centered, tilted: pixels() !== neutral, keptPanels: generation === panels.version };
+    } finally {
+      cockpit.dispose();
+    }
+  });
+  assert.deepEqual(result, { deflected: true, centered: true, tilted: true, keptPanels: true });
+  console.log("The cockpit reticle and pitch respond with a frozen clock and leave the provider displays intact.");
 }
 
 // Reproduce an archive fly-by followed by a cockpit return leg. Drive the

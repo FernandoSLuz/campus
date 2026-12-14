@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { buildAtlas, chartEntries, moonKey, planetKey, sector, nearestPlanet, orbitalScene, inPlanetShadow, bearingTo } from "../pagina/flight-data.js";
+import { createCockpit } from "../pagina/flight-cockpit.js";
 import { createPlanets } from "../pagina/flight-sky.js";
 import { advance, approach, chaseLift, dockable, flightBounds, SHIP_RADIUS, upcomingDock } from "../pagina/flight-pilot.js";
 import { createSector, createSignals, updateSectorStatus } from "../pagina/flight-art.js";
@@ -340,4 +341,37 @@ test("a passing satellite does not flash an action as the pilot crosses a dockin
   assert.equal(dockable(moving, [room], room.id), room, "an existing prompt stays until physically out of reach");
   assert.equal(dockable({ ...moving, vx: 0 }, [room]), room, "braking enables the action right away");
   assert.equal(dockable({ ...moving, x: 10 }, [room], room.id), undefined);
+});
+
+test("the cockpit stays fixed at rest and moves by elapsed time across frame rates", () => {
+  const camera = new THREE.PerspectiveCamera(58, 1.52, .1, 420);
+  function run(hz) {
+    const cockpit = createCockpit();
+    try {
+      const rig = cockpit.root.children[0];
+      const pilot = { x: 0, y: 0, z: 0, heading: 0, bank: .3, pitch: -.35 };
+      function draw(dt) {
+        cockpit.update({ camera, width: 980, pilot, speed: 0, boost: false, rollAngle: 0, nodes: [], dt });
+        return [...rig.position, rig.rotation.z];
+      }
+      const base = draw(0);
+      assert.deepEqual(draw(0), base, "a static redraw must leave the display anchored");
+      assert.ok(Math.abs(base[1]) > .001, "the initial pose reflects pilot pitch");
+      pilot.pitch = .42;
+      pilot.bank = -.8;
+      let end;
+      for (let i = 0; i < hz / 10; i++) end = draw(1 / hz);
+      const stopped = draw(0);
+      assert.deepEqual(draw(0), stopped);
+      assert.ok(stopped[1] < end[1] && end[1] < base[1], "damp motion, then settle at rest");
+      return end;
+    } finally {
+      cockpit.dispose();
+    }
+  }
+  const reference = run(60);
+  for (const hz of [20, 30, 120]) {
+    const actual = run(hz);
+    for (let i = 0; i < actual.length; i++) assert.ok(Math.abs(actual[i] - reference[i]) < 1e-8);
+  }
 });

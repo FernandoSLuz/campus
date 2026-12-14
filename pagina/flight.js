@@ -559,10 +559,12 @@ export function start(canvas, host, { theme }) {
       // immediately instead of creeping toward its target on each refresh.
       positionCamera(boosting, moving ? dt : 1, dt);
 
+      const flyingInCockpit = cockpit.root.visible && moving;
       cockpit.root.visible = cockpitMode && !overview;
       if (cockpit.root.visible) {
         cockpit.update({
-          camera, width, pilot, planet, nearby, nodes, speed, boost: boosting, rollAngle, aimX, aimY, now: timeUniform.value * 1000,
+          camera, width, pilot, planet, nearby, nodes, speed, boost: boosting, rollAngle, aimX, aimY,
+          now: timeUniform.value * 1000, dt: flyingInCockpit ? dt : 0,
         });
       }
 
@@ -591,7 +593,7 @@ export function start(canvas, host, { theme }) {
       }
       const target = !overview && atlas.bodies.get(selected);
       const location = target && (orbits.byId.get(selected) ?? atlas.bodies.get(planetKey(target.environment)));
-      const keepAnimating = moving || cameraSettling || Math.abs(aimX) > 0.01 || Math.abs(aimY) > 0.01;
+      const keepAnimating = moving || cameraSettling || aimX !== 0 || aimY !== 0;
       hud.draw(points, overview ? null : nearby, speed, width, height, overview, silhouette, aimX, aimY,
         target, location && bearingTo(pilot, location), keepAnimating, now, moving && upcomingDock(pilot, nodes));
 

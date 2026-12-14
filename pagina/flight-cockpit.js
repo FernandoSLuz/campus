@@ -160,8 +160,7 @@ export function createCockpit({ theme = "orbital" } = {}) {
   holoMesh.renderOrder = 9;
   rig.add(holoMesh);
 
-  let lastPaint = -1, lastReadout;
-  let swayX = 0, swayY = 0, swayRoll = 0, swayZ = 0;
+  let lastPaint = -1, lastReadout, lastHorizon;
 
   function trim(ctx, text, maxW) {
     const s = String(text ?? "");
@@ -291,14 +290,12 @@ export function createCockpit({ theme = "orbital" } = {}) {
     mfdTex.needsUpdate = true;
   }
 
-  function paintHolo({ pilot, speed = 0, boost = false, aimX = 0, aimY = 0, nearby }) {
+  function paintHolo({ heading, speed, boost, dx, dy, bank, pitchPx, nearby }) {
     if (!holoCtx || !holoTex) return;
     const ctx = holoCtx;
     ctx.clearRect(0, 0, 512, 320);
 
     const cx = 256, cy = 152;
-    const bank = -(pilot?.bank ?? 0) * 0.45;
-    const pitchPx = (pilot?.pitch ?? 0) * 140;
 
     ctx.save();
     ctx.translate(cx, cy);
@@ -324,7 +321,6 @@ export function createCockpit({ theme = "orbital" } = {}) {
     }
     ctx.restore();
 
-    const deg = (((-(pilot?.heading ?? 0) * 180 / Math.PI) % 360) + 360) % 360;
     ctx.strokeStyle = accentCss;
     ctx.globalAlpha = 0.68;
     ctx.lineWidth = 1.5;
@@ -332,7 +328,7 @@ export function createCockpit({ theme = "orbital" } = {}) {
     ctx.font = "700 13px monospace";
     ctx.fillStyle = accentCss;
     ctx.textAlign = "center";
-    ctx.fillText(`HDG ${String(Math.round(deg)).padStart(3, "0")}°`, cx, 20);
+    ctx.fillText(`HDG ${String(heading).padStart(3, "0")}°`, cx, 20);
 
     ctx.globalAlpha = 0.82;
     ctx.lineWidth = 2.5;
@@ -343,8 +339,8 @@ export function createCockpit({ theme = "orbital" } = {}) {
     ctx.fillStyle = accentCss;
     ctx.fillText(`${Math.round(speed)}`, 118, cy + 4);
 
-    const ax = cx + aimX * 92;
-    const ay = cy + aimY * 60;
+    const ax = cx + dx;
+    const ay = cy + dy;
     ctx.strokeStyle = nearby ? warnCss : accentCss;
     ctx.globalAlpha = 0.94;
     ctx.lineWidth = 2;
@@ -359,7 +355,7 @@ export function createCockpit({ theme = "orbital" } = {}) {
     holoTex.needsUpdate = true;
   }
 
-  function update({ camera, width, pilot, planet, nearby, nodes, speed, boost, rollAngle, aimX = 0, aimY = 0, now = 0 }) {
+  function update({ camera, width, pilot, planet, nearby, nodes, speed, boost, rollAngle, aimX = 0, aimY = 0, now = 0, dt = 0 }) {
     root.position.copy(camera.position);
     root.quaternion.copy(camera.quaternion);
 
@@ -381,24 +377,42 @@ export function createCockpit({ theme = "orbital" } = {}) {
     const targetY = -(pilot?.pitch ?? 0) * 0.028 + (boost ? Math.sin(now * 0.06) * 0.002 : 0);
     const targetZ = boost ? .009 : 0;
     const targetRoll = -(pilot?.bank ?? 0) * .033 + Math.sin(rollAngle) * .024;
-    swayX += (targetX - swayX) * 0.16;
-    swayY += (targetY - swayY) * 0.16;
-    swayZ += (targetZ - swayZ) * 0.14;
-    swayRoll += (targetRoll - swayRoll) * 0.18;
-    rig.position.set(swayX, swayY, swayZ);
-    rig.rotation.set(0, 0, swayRoll);
+    // The pilot can be redrawn on resize or a data change without advancing
+    // time. Anchor a stationary rig exactly, and damp flight in seconds.
+    if (dt > 0) {
+      const blend = 1 - Math.exp(-10 * dt);
+      rig.position.x += (targetX - rig.position.x) * blend;
+      rig.position.y += (targetY - rig.position.y) * blend;
+      rig.position.z += (targetZ - rig.position.z) * blend;
+      rig.rotation.z += (targetRoll - rig.rotation.z) * blend;
+    } else {
+      rig.position.set(targetX, targetY, targetZ);
+      rig.rotation.z = targetRoll;
+    }
 
-    const readout = [planet?.id, nearby?.id, Math.round(speed), boost, Math.round(pilot.heading * 57.296)].join("/");
+    const heading = (Math.round(-pilot.heading * 180 / Math.PI) % 360 + 360) % 360;
+    const readout = [planet?.id, nearby?.id, Math.round(speed), boost, heading].join("/");
     if (lastPaint < 0 || now - lastPaint > 95 || (now === lastPaint && readout !== lastReadout) ||
         (!speed && readout !== lastReadout)) {
       lastReadout = readout;
       lastPaint = now;
       paintMFDs({ pilot, planet, nearby, nodes, speed, boost });
-      paintHolo({ pilot, speed, boost, aimX, aimY, nearby });
+    }
+    // Looking straight up or moving the reticle can leave the heading,
+    // speed and effects clock unchanged. Update just the projection.
+    // Use the same screen pixels to draw and compare. The final subpixel
+    // step must not leave the reticle a fraction away from its origin.
+    const dx = Math.round(aimX * 92), dy = Math.round(aimY * 60);
+    const pitchPx = Math.round((pilot.pitch ?? 0) * 140);
+    const bank = Math.round(-(pilot.bank ?? 0) * .45 * 114) / 114;
+    const horizon = [readout, pitchPx, bank, dx, dy].join("/");
+    if (horizon !== lastHorizon) {
+      lastHorizon = horizon;
+      paintHolo({ heading, speed, boost, dx, dy, bank, pitchPx, nearby });
     }
   }
 
-  function invalidate() { lastPaint = -1; }
+  function invalidate() { lastPaint = -1; lastHorizon = undefined; }
 
   function dispose() {
     root.traverse((obj) => {
