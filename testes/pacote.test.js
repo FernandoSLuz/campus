@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, request } from "node:http";
 import { tmpdir } from "node:os";
@@ -45,33 +46,34 @@ function subirCli(t, args, envExtra = {}, entry = BIN) {
       env: { ...process.env, T3_CAMPUS_TOKEN_FILE: "", T3_CAMPUS_COTA: "", T3_CAMPUS_USAGE: "", ...envExtra },
       stdio: ["ignore", "pipe", "pipe"],
     });
-    t.after(() => filho.kill());
     let stdout = "";
     let stderr = "";
-    let resolvido = false;
+    // Seeing the URL confirms the port. The remaining lines may arrive in
+    // later chunks. Only read the complete log after both pipes have closed.
+    const closed = once(filho, "close").then(([codigo]) => ({ codigo, stdout, stderr }));
+    function stop() {
+      if (filho.exitCode === null && filho.signalCode === null && !filho.killed) filho.kill();
+      return closed;
+    }
+    t.after(stop);
     const prazo = setTimeout(() => {
-      if (!resolvido) {
-        resolvido = true;
-        falha(new Error(`timeout starting CLI:\nstdout: ${stdout}\nstderr: ${stderr}`));
-      }
+      falha(new Error(`timeout starting CLI:\nstdout: ${stdout}\nstderr: ${stderr}`));
     }, 15_000);
-    filho.stdout.on("data", (d) => {
+    filho.stdout.setEncoding("utf8").on("data", (d) => {
       stdout += d;
       const m = /127\.0\.0\.1:(\d+)\//.exec(stdout);
-      if (m && !resolvido) {
-        resolvido = true;
+      if (m) {
         clearTimeout(prazo);
-        // Aguarda os demais console.log imediatos da partida antes de devolver stdout/stderr.
-        setTimeout(() => ok({ porta: Number(m[1]), stdout, stderr, filho }), 60);
+        ok({ porta: Number(m[1]), stderr, stop });
       }
     });
-    filho.stderr.on("data", (d) => (stderr += d));
-    filho.on("exit", (codigo) => {
+    filho.stderr.setEncoding("utf8").on("data", (d) => (stderr += d));
+    closed.then((result) => {
       clearTimeout(prazo);
-      if (!resolvido) {
-        resolvido = true;
-        ok({ codigo, stdout, stderr, filho });
-      }
+      ok(result);
+    }, (error) => {
+      clearTimeout(prazo);
+      falha(error);
     });
   });
 }
@@ -158,8 +160,6 @@ for (const caso of CASOS_QUEBRADOS) {
     const estado = pastaTemp(t, "campus-estado-");
     const srv = await subirCli(t, ["--demo=small", "--port", "0", "--pack", dir], { CAMPUS_ESTADO: estado });
     assert.ok(srv.porta, `servidor devia subir mesmo com pacote quebrado: ${srv.stderr}`);
-    assert.match(srv.stderr, /Pack error:/);
-    assert.match(srv.stderr, caso.espera);
 
     // Servidor de pé: página e mundo respondem 200, /pacote.json entrega o erro exato.
     assert.equal((await pedir(srv.porta, "/")).status, 200);
@@ -171,6 +171,9 @@ for (const caso of CASOS_QUEBRADOS) {
     assert.match(corpo.erro, caso.espera);
     // Com pacote quebrado, /pacote/ não é montado.
     assert.equal((await pedir(srv.porta, "/pacote/pack.js")).status, 404);
+    const { stderr } = await srv.stop();
+    assert.match(stderr, /Pack error:/);
+    assert.match(stderr, caso.espera);
   });
 }
 
@@ -258,9 +261,10 @@ test("linha de comando: bandeiras em inglês, sinônimos em português, --help, 
     CAMPUS_ESTADO: dir,
   });
   assert.ok(subiu.porta, `campus.service não subiu: ${subiu.stderr}`);
-  assert.match(subiu.stdout, /reading local T3 Code/);
-  assert.match(subiu.stdout, /content \(with chat text\)/);
   assert.equal((await pedir(subiu.porta, "/")).status, 200);
+  const { stdout } = await subiu.stop();
+  assert.match(stdout, /reading local T3 Code/);
+  assert.match(stdout, /content \(with chat text\)/);
 });
 
 test("the public demo ignores inherited live sessions and usage settings", async (t) => {
@@ -277,24 +281,27 @@ test("the public demo ignores inherited live sessions and usage settings", async
     T3_CAMPUS_LINKED: "1",
   }, join(RAIZ, entry));
   assert.ok(srv.porta, srv.stderr);
-  assert.match(srv.stdout, /demo mode \(made-up data\)/);
-  assert.doesNotMatch(srv.stdout, /Usage:|Output rates enabled/);
   const world = await (await fetch(`http://127.0.0.1:${srv.porta}/mundo`)).json();
   assert.equal(world.modo, "demo");
   assert.ok(world.salas.length > 0);
+  const { stdout } = await srv.stop();
+  assert.match(stdout, /demo mode \(made-up data\)/);
+  assert.doesNotMatch(stdout, /Usage:|Output rates enabled/);
 });
 
 test("primeira execução sem sessão: abre na demonstração, ensina a pedir sessão ao T3 e oferece --demo", async (t) => {
   const dir = pastaTemp(t, "campus-prim-");
   const srv = await subirCli(t, ["--port", "0"], { CAMPUS_ESTADO: dir });
   assert.ok(srv.porta, `não subiu: ${srv.stderr}`);
-  assert.match(srv.stdout, /starting in demo mode/);
-  assert.match(srv.stdout, /umask 077[\s\S]*set -C[\s\S]*--token-only > /);
+  assert.equal((await pedir(srv.porta, "/")).status, 200);
+  const { stdout } = await srv.stop();
+  assert.match(stdout, /starting in demo mode/);
+  assert.match(stdout, /umask 077[\s\S]*set -C[\s\S]*--token-only > /);
   assert.match(COMANDO_SESSAO_T3, /--ttl 1h /);
-  assert.ok(srv.stdout.includes(COMANDO_SESSAO_T3), "mostra o comando exato de emissão de sessão do T3");
-  assert.match(srv.stdout, /chmod 600/);
-  assert.match(srv.stdout, /T3_CAMPUS_TOKEN_FILE/);
-  assert.match(srv.stdout, /--demo/);
+  assert.ok(stdout.includes(COMANDO_SESSAO_T3), "mostra o comando exato de emissão de sessão do T3");
+  assert.match(stdout, /chmod 600/);
+  assert.match(stdout, /T3_CAMPUS_TOKEN_FILE/);
+  assert.match(stdout, /--demo/);
 });
 
 test("t3-campus new-pack <pasta>: cria pacote mínimo válido pronto para editar e recusa pasta cheia", async (t) => {
