@@ -127,7 +127,7 @@ export function createSignAtlas(theme) {
     }
     ctx = page.ctx;
     quads = page.quads;
-    const rect = { x: shelf.next, y: shelf.y, w, h };
+    const rect = { x: shelf.next, y: shelf.y, w, h, page };
     shelf.next += w + gap;
     return rect;
   }
@@ -371,9 +371,17 @@ export function createSignAtlas(theme) {
     placePanel(rect, { x, y, z, width, height, rotY, rotX, doubleSided });
   }
 
-  /** Live Provider Server Rack Panel with painted graphical usage gauge! */
-  function addRackDisplay({ label, signal = "", fraction = null, status = "idle", x, y, z, width, height, rotY = 0 }) {
+  // Percentage and signal changes reuse the same panel, UVs and collision mesh.
+  const racks = new Map();
+  function addRackDisplay({ id, label, signal = "", fraction = null, status = "idle", x, y, z, width, height, rotY = 0 }) {
     const rect = alloc(256, 160);
+    if (id) racks.set(id, { rect, label, status, signal, fraction });
+    paintRack(rect, label, status, signal, fraction);
+    placePanel(rect, { x, y, z, width, height, rotY });
+  }
+
+  function paintRack(rect, label, status, signal, fraction) {
+    ctx = rect.page.ctx;
     if (ctx) {
       const { x: rx, y: ry, w, h } = rect;
       const active = status === "active";
@@ -412,7 +420,23 @@ export function createSignAtlas(theme) {
         ctx.fillRect(rx + 14 + i * 38, ry + 128, 28, 12);
       }
     }
-    placePanel(rect, { x, y, z, width, height, rotY });
+  }
+
+  function updateRacks(route, providers = []) {
+    const dirty = new Set();
+    for (const place of route) {
+      const panel = racks.get(place.id);
+      if (!panel) continue;
+      const fallback = providers.find((p) => p.id === place.id);
+      const fraction = place.mainBalance?.fraction ?? fallback?.fraction ?? null;
+      const signal = place.signal || fallback?.signal || (place.status === "active" ? "RUNNING" : "STANDBY");
+      if (panel.fraction === fraction && panel.signal === signal && panel.status === place.status) continue;
+      Object.assign(panel, { signal, fraction, status: place.status });
+      paintRack(panel.rect, panel.label, place.status, signal, fraction);
+      dirty.add(panel.rect.page);
+    }
+    for (const page of dirty) if (page.texture) page.texture.needsUpdate = true;
+    return dirty.size;
   }
 
   /** Glowing workstation monitor screen with crisp code lines & status bar. */
@@ -462,7 +486,8 @@ export function createSignAtlas(theme) {
     placePanel(rect, { x, y, z, width, height, rotY });
   }
 
-  function buildPage({ canvas, quads }) {
+  function buildPage(page) {
+    const { canvas, quads } = page;
     const positions = new Float32Array(quads.length * 12);
     const uv = new Float32Array(quads.length * 8);
     const indices = new Uint16Array(quads.length * 6);
@@ -477,6 +502,7 @@ export function createSignAtlas(theme) {
     geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
     geometry.setIndex(new THREE.BufferAttribute(indices, 1));
     const texture = canvas ? new THREE.CanvasTexture(canvas) : null;
+    page.texture = texture;
     if (texture) {
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.anisotropy = 4;
@@ -493,7 +519,7 @@ export function createSignAtlas(theme) {
     return signs;
   }
 
-  return { addCampusMap, addSign, addRackDisplay, addMonitorScreen, buildMesh };
+  return { addCampusMap, addSign, addRackDisplay, updateRacks, addMonitorScreen, buildMesh };
 }
 
 /**

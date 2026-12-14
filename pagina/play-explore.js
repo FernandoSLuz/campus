@@ -330,6 +330,15 @@ export function createExploreWorld({ theme, destinations, campus = null }) {
   // Grand entrance awning canopy + Crisp Illuminated Building Facade Sign at eye-friendly height!
   metal(0, 3.68, bFrontZ + 0.66, 9.2, 0.22, 1.8, p.roof);
   lit(0, 3.57, bFrontZ + 1.52, 8.8, 0.07, 0.07, orbital ? p.accent : p.warm);
+  // Folded roof planes make the entrance read as a real building from the
+  // courtyard. The two shallow slopes frame the planted atrium and leave the
+  // doorway open, with one shared material batch for mobile rendering.
+  for (const side of [-1, 1]) {
+    metal(side * 5.42, 6.02, bFrontZ - .05, 5.88, .18, 1.72,
+      orbital ? p.metal : p.wood, [0, 0, side * .075]);
+    lit(side * 5.42, 5.91, bFrontZ + .81, 5.42, .045, .045,
+      orbital ? p.accent : 0xffd18a, [0, 0, side * .075]);
+  }
   metal(0, 4.44, bFrontZ + .432, 6.67, 1.29, .145, p.metalDark);
   for (const side of [-1, 1]) {
     metal(side * 3.44, 4.43, bFrontZ + .393, .17, 1.37, .29, orbital ? 0x213455 : 0x34584f);
@@ -478,7 +487,7 @@ export function createExploreWorld({ theme, destinations, campus = null }) {
     // Live Provider Name + Usage Gauge Screen mounted directly onto the right cabinet front!
     rackDetail(arch, place, x, .043, z);
     const provInfo = (currentEnv.providers ?? []).find((pr) => pr.id === place.id);
-    signs.addRackDisplay({
+    signs.addRackDisplay({ id: place.id,
       label: place.label,
       signal: place.signal || provInfo?.signal || (active ? "RUNNING" : "STANDBY"),
       fraction: place.mainBalance?.fraction ?? provInfo?.fraction ?? null,
@@ -595,6 +604,7 @@ export function createExploreWorld({ theme, destinations, campus = null }) {
 
   return {
     root,
+    updateRacks: signs.updateRacks,
     surfaces,
     solids,
     cameraWalls,

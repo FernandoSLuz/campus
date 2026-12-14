@@ -1,3 +1,4 @@
+import * as THREE from "three";
 import { createArchBuilder, createSignAtlas, createSkyDome } from "./play-world-art.js";
 import { boulevard, gallery, lowerWalk, stepsBetween } from "./play-boulevard.js";
 import { ringedWorld } from "./orbital-horizon.js";
@@ -67,6 +68,74 @@ export function createPlatformWorld({ theme, dimension, destinations, campus = n
   const maxStopY = interiorStops.reduce((m, s) => Math.max(m, s.y), 0.45);
   const bRoofY = maxStopY + 3.45;
   const backZ = deep ? -4.35 : -2.15;
+
+  // The outside elevation is a single movable batch. Its columns share the
+  // same bays as the desks. The entrance stays clear of the playable lane.
+  const facade = createArchBuilder(theme);
+  const trim = orbital ? 0x436485 : 0x25534e;
+  const reveal = orbital ? 0x142944 : 0x173d41;
+  const timber = orbital ? 0x6d91ac : 0xb67545;
+  const sill = orbital ? 0x83b9d5 : 0xedc79a;
+  const front = deep ? 2.15 : 1.63;
+  const bays = Math.max(1, interiorStops.length);
+  const bay = bWidth / bays;
+  const fascia = (x, y, z, w, h, d, color, roll = 0) =>
+    facade.box(x, y, front + z, w, h, d, color, { rot: roll ? [0, 0, roll] : null });
+  if (interiorStops.length) {
+    const band = bRoofY / 2;
+    for (let i = 0; i < bays; i++) {
+      const x = bLeft + (i + .5) * bay;
+      const entry = i === 0;
+      fascia(x, bRoofY / 2, -.34, bay - .014, bRoofY, .25, reveal);
+      for (let level = 0; level < 2; level++) {
+        const y = band * (level + .5);
+        const door = entry && level === 0;
+        const base = level * band;
+        const span = bay - .56;
+        const pane = span / 4;
+        for (let k = 0; k < 4; k++) {
+          const cx = x + (k - 1.5) * pane;
+          const teal = orbital ? [0x204f80, 0x2c6a95] : [0x396967, 0x527e77];
+          const glow = orbital ? 0x5ca5e1 : 0xefaf62;
+          fascia(cx, y, -.14, pane - .05, band - .44, .05,
+            !door && (i + k + level * 3) % 7 === 0 ? glow : teal[(k + i + level) % 2]);
+          fascia(cx, y + band * .22, -.102, pane - .05, .055, .02, sill);
+        }
+        fascia(x, base + .13, .02, bay - .03, .26, .31, trim);
+        if (door) {
+          fascia(x, 1.36, .06, 2.26, 2.64, .26, reveal);
+          for (const side of [-1, 1]) {
+            fascia(x + side * .501, 1.33, .212, .94, 2.31, .045, orbital ? 0x224065 : 0x264f51);
+            fascia(x + side * .122, 1.28, .265, .046, .67, .052, sill);
+            fascia(x + side * 1.21, 1.43, .2, .127, 2.79, .3, timber);
+          }
+          fascia(x, 2.79, .30, bay + .18, .172, 1.33, trim);
+          fascia(x, 2.685, .87, bay - .14, .038, .055, 0xffda93);
+          fascia(x, .065, .32, 3.16, .13, .75, sill);
+        } else {
+          for (let j = 0; j < 4; j++) fascia(x + bay / 2 - .44 - j * .165, y, .03, .065, band - .22, .28, timber);
+          if (level && !orbital) {
+            fascia(x - .37, base + .36, .26, 2.52, .4, .56, 0xb2764c);
+            for (let j = 0; j < 5; j++) facade.foliage(x - 1.42 + .52 * j, base + .42, front + .28, .22 + .045 * (j % 3), j % 3);
+          }
+        }
+      }
+      fascia(x - bay / 2 + .12, bRoofY / 2, .09, .22, bRoofY, .4, timber);
+      for (const sign of [-1, 1]) {
+        fascia(x + sign * bay / 4, bRoofY + .17, 0, bay * .514, .2, 1.26, trim, -sign * .19);
+        fascia(x + sign * bay / 4, bRoofY + .105, .65, bay * .511, .08, .06, sill, -sign * .19);
+      }
+    }
+  }
+  const cutaway = facade.finish();
+  cutaway.name = "platform-entry-cutaway";
+  function updateCutaway({ x = 0 } = {}) {
+    // Lift the elevation clear of the camera over the last steps to the door.
+    const progress = THREE.MathUtils.smoothstep(x, bLeft - 1.38, bLeft + .15);
+    cutaway.visible = progress < 1;
+    cutaway.position.y = progress * (bRoofY + 4);
+    return progress >= .96 && x <= bRight + 1;
+  }
 
   boulevard(arch, spanX, bRight + .4);
   if (interiorStops.length) {
@@ -188,7 +257,7 @@ export function createPlatformWorld({ theme, dimension, destinations, campus = n
       }
       rackDetail(arch, place, px, y, pz, true);
       const provInfo = (currentEnv.providers ?? []).find((pr) => pr.id === place.id);
-      signs.addRackDisplay({
+      signs.addRackDisplay({ id: place.id,
         label: place.label,
         signal: place.signal || provInfo?.signal || (place.status === "active" ? "RUNNING" : "STANDBY"),
         fraction: place.mainBalance?.fraction ?? provInfo?.fraction ?? null,
@@ -310,7 +379,15 @@ export function createPlatformWorld({ theme, dimension, destinations, campus = n
 
     // Multi-story cutaway facade of the neighboring Environment building
     box(nbX, nbH / 2, nbZ, nbW, nbH, 2.2, env.offline ? p.offline : (idx % 2 ? p.wallAlt : p.wall));
-    metal(nbX, nbH + 0.2, nbZ, nbW + 0.5, 0.4, 2.5, p.roof);
+    // A shallow folded roof and skylight ridge give each environment a
+    // recognizable silhouette from the avenue while keeping the cutaway open.
+    for (const side of [-1, 1]) {
+      metal(nbX + side * nbW * .24, nbH + .2, nbZ, nbW * .53, .4, 2.5,
+        p.roof, [0, 0, side * .065]);
+      lit(nbX + side * nbW * .22, nbH + .43, nbZ + .18, nbW * .34, .035, .05,
+        accentHex, [0, 0, side * .065]);
+    }
+    metal(nbX, nbH + .43, nbZ, .22, .12, 2.1, p.metalDark);
     lit(nbX, nbH + 0.02, nbZ + 1.24, nbW + 0.2, 0.08, 0.08, accentHex);
     for (let f = 0; f < nbFloors; f++) {
       const fy = 1.25 + f * 2.45;
@@ -353,9 +430,11 @@ export function createPlatformWorld({ theme, dimension, destinations, campus = n
   const extras = [liftCar, signs.buildMesh(), createSkyDome(theme)];
   if (orbital) extras.push(ringedWorld(deep ? 8 : 6, deep ? 11 : 8, -28, deep ? 5.2 : 3.2, [1.15, -0.34, -0.2]));
   const root = finish(extras);
+  root.add(cutaway);
 
-  return {
+  const world = {
     root,
+    updateRacks: signs.updateRacks,
     surfaces,
     solids,
     elevators,
@@ -363,6 +442,14 @@ export function createPlatformWorld({ theme, dimension, destinations, campus = n
     portals,
     spawn: { ...anchors[0] },
     anchors,
+    cutaway,
+    inside: false,
+    updateCutaway(player) {
+      const state = updateCutaway(player);
+      world.inside = state;
+      return state;
+    },
     fallY: -4.5,
   };
+  return world;
 }

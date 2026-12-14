@@ -170,6 +170,14 @@ try {
   });
   await ready("platform");
   assert.equal((await metrics()).side, true);
+  // The plaza is allowed to settle after navigation. Once the camera and
+  // avatar are still, the renderer must stop scheduling frames instead of
+  // consuming a continuous mobile/desktop render loop.
+  await wait(`${game}.player.grounded && ${game}.nearby === "transit"`);
+  await read(() => new Promise((done) => setTimeout(done, 420)));
+  const platformIdle = (await metrics()).draws;
+  await read(() => new Promise((done) => setTimeout(done, 380)));
+  assert.equal((await metrics()).draws, platformIdle, "platform plaza stops drawing while idle");
   const markerSelector = ".stop-marker:not([hidden])";
   await wait(`document.querySelector(${JSON.stringify(markerSelector)})`);
   const chosen = await read((markerSelector) => document.querySelector(markerSelector).dataset.target, markerSelector);

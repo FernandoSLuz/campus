@@ -104,6 +104,22 @@ test("platform worlds keep anchors on platforms and jumps feasible both ways", (
   }
 });
 
+test("platform entrance reveals the atrium with a stable inside state", () => {
+  const world = createPlatformWorld({ theme: "studio", dimension: "3d", destinations: destinations(6) });
+  assert.equal(world.inside, false);
+  assert.equal(world.cutaway.name, "platform-entry-cutaway");
+  const before = world.cutaway.position.y;
+  const entryX = world.anchors[1].x - 2.45;
+  assert.equal(world.updateCutaway({ x: entryX }), false);
+  assert.ok(world.cutaway.position.y > before);
+  assert.equal(world.updateCutaway({ x: world.anchors[1].x }), true);
+  assert.equal(world.inside, true);
+  assert.equal(world.cutaway.visible, false);
+  assert.equal(world.cutaway.children.length, 1);
+  assert.equal(world.updateCutaway(world.spawn), false);
+  assert.equal(world.cutaway.visible, true);
+});
+
 test("every checkpoint is reachable in both directions at walking speed", () => {
   for (const dimension of dimensions) {
     const world = createPlatformWorld({ theme: "studio", dimension, destinations: destinations(10) });
@@ -257,4 +273,17 @@ test("additional signage never overwrites a previously assigned atlas rectangle"
     }
   });
   assert.equal(count, 130);
+});
+
+test("a rack reuses its atlas page as reported balances change or disappear", () => {
+  const atlas = createSignAtlas("studio");
+  const rack = { id: "rack/main", label: "Main", status: "active", signal: "RUNNING", fraction: .42 };
+  atlas.addRackDisplay({ ...rack, x: 0, y: 1, z: 2, width: 2, height: 1 });
+  const refresh = (fraction) => atlas.updateRacks([{ ...rack, mainBalance: { fraction } }]);
+  assert.equal(refresh(.42), 0);
+  assert.equal(refresh(0), 1, "zero is a reported balance");
+  assert.equal(refresh(0), 0);
+  assert.equal(refresh(null), 1, "unknown must clear an older value");
+  assert.equal(atlas.updateRacks([rack], [{ id: rack.id, fraction: .72 }]), 1);
+  assert.equal(refresh(.72), 0);
 });

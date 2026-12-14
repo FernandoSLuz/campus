@@ -11,6 +11,7 @@ const GEO = Object.freeze({
   box: new THREE.BoxGeometry(1, 1, 1),
   cone: new THREE.ConeGeometry(1, 1, 5),
   torus: new THREE.TorusGeometry(1, .24, 5, 12),
+  sphere: new THREE.SphereGeometry(1, 12, 8),
 });
 
 const MAT = new Map();
@@ -22,6 +23,9 @@ function material(name, color, options = {}) {
   return MAT.get(key);
 }
 
+// Keep the primary character surfaces rounded. The silhouette and authored
+// accessories provide the stylisation, while soft normals prevent the toy-
+// plastic look on faces, jackets and helmets.
 const BATCH_MATERIAL = new THREE.MeshLambertMaterial({ vertexColors: true });
 
 function addRigidBatch(parent, entries, name) {
@@ -167,7 +171,7 @@ export function createAvatar({ theme = "studio" } = {}) {
 
   rigid(batches, GEO.capsule, m.skin, [.12, .12, .12], [0, 1.55, 0], body, "neck");
   if (mode === "studio") {
-    rigid(batches, GEO.ico, m.skin, [.29, .30, .285], [0, 1.69, 0], body, "recognizable face");
+    rigid(batches, GEO.sphere, m.skin, [.275, .29, .27], [0, 1.69, 0], body, "recognizable face");
     rigid(batches, GEO.ico, m.hair, [.333, .223, .322], [0, 1.838, -.034], body, "hair silhouette", [-.12, 0, 0]);
     rigid(batches, GEO.ico, m.hair, [.271, .174, .184], [.013, 1.744, -.145], body, "tapered nape");
     rigid(batches, GEO.ico, m.hairLight, [.22, .066, .152], [.037, 1.984, -.102], body, "parting", [.22, .39, .052]);
@@ -198,8 +202,8 @@ export function createAvatar({ theme = "studio" } = {}) {
     // The astronaut has a visor rim, compact life-support pack and cyan
     // shoulder marks.  The pack is deliberately shallow so the back remains
     // readable without hiding the walking silhouette.
-    rigid(batches, GEO.ico, m.shirt, [.375, .35, .367], [0, 1.714, 0], body, "white helmet shell");
-    rigid(batches, GEO.ico, m.visor, [.343, .228, .196], [0, 1.728, .221], body, "blue visor");
+    rigid(batches, GEO.sphere, m.shirt, [.36, .34, .35], [0, 1.714, 0], body, "white helmet shell");
+    rigid(batches, GEO.sphere, m.visor, [.329, .218, .19], [0, 1.728, .221], body, "blue visor");
     rigid(batches, GEO.box, m.visorLight, [.18, .025, .018], [-.10, 1.80, .405], body, "visor glint", [0, 0, -.18]);
     rigid(batches, GEO.ico, m.accent, [.075, .132, .13], [-.35, 1.72, 0], body, "left helmet radio");
     rigid(batches, GEO.ico, m.accent, [.075, .132, .13], [.35, 1.72, 0], body, "right helmet radio");

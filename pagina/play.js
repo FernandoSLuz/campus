@@ -66,7 +66,7 @@ export function createGame(canvas, host, { theme, mode, build }) {
   const flat = new THREE.OrthographicCamera(-8, 8, 5, -5, .05, 180);
   let width = 0, height = 0, frame = 0, lastTime = 0, elapsed = 0, draws = 0;
   let layout, route = [], directory, floor, geometryKey, routeKey, model, player, nearby, checkpoint = 0;
-  let pitch = 0, respawns = 0, currentEnvironment, lastStop, smoothCamY = 1.4;
+  let pitch = 0, respawns = 0, currentEnvironment, lastStop, smoothCamY = 1.4, cameraSettling = false;
   const abort = new AbortController(), { signal } = abort;
   const hud = createHUD(canvas, { platform, wake, go });
   const input = controls(canvas, hud, {
@@ -152,7 +152,7 @@ export function createGame(canvas, host, { theme, mode, build }) {
     player.grounded = true;
     if (spawn && first) player.yaw = 0;
     pitch = 0;
-    smoothCamY = player.y * .84 + 1.18;
+    smoothCamY = player.y * .84 + 1.18 + (platform ? 1.12 * (1 - THREE.MathUtils.smoothstep(player.x, .2, 3.4)) : 0);
     avatar.root.rotation.y = platform ? Math.PI / 2 : Math.PI - player.yaw;
     input.reset();
     lastTime = 0;
@@ -197,12 +197,13 @@ export function createGame(canvas, host, { theme, mode, build }) {
       currentFloor: floor,
       currentFloorLabel: directory.floors.get(floor)?.label ?? directory.environments?.get(currentEnvironment) ?? null,
     } : null;
-    // Rebuild 3D signage & buildings when structure, active environment/floor or visible sign labels change.
+    // Rack gauges are repainted in place. Include IDs even for same-named
+    // destinations so replacements never inherit another provider's panel.
     const shape = JSON.stringify([
       side,
       currentEnvironment,
       floor,
-      route.map((p) => [p.kind, p.label, p.status, p.signal, p.mainBalance?.fraction]),
+      route.map((p) => [p.id, p.kind, p.label, p.status]),
       (campus?.environments ?? []).map((e) => [e.id, e.label, e.offline, e.alarm, e.floorCount, e.threadCount,
         e.id === currentEnvironment ? e.floors.map((f) => [f.id, f.label]) : null]),
     ]);
@@ -219,6 +220,9 @@ export function createGame(canvas, host, { theme, mode, build }) {
       layout = nextLayout;
       scene.add(layout.root);
       geometryKey = shape;
+    } else {
+      const env = campus?.environments.find((e) => e.id === currentEnvironment);
+      layout.updateRacks(route, env?.providers);
     }
     runningVents = route.flatMap((p, i) => {
       if (p.kind !== "provider" || !p.output?.total) return [];
@@ -323,6 +327,7 @@ export function createGame(canvas, host, { theme, mode, build }) {
       const inside = player.x >= lift.minX && player.x <= lift.maxX && player.z >= lift.minZ && player.z <= lift.maxZ;
       if (inside && (player.liftTarget != null || player.grounded)) layout.liftCar.position.y = clamp(player.y, lift.minY, lift.maxY);
     }
+    layout.updateCutaway?.(player);
     const speed = Math.hypot(player.vx, player.vz);
     if (speed > .1) avatar.root.rotation.y = Math.atan2(player.vx, player.vz);
     else if (!platform) avatar.root.rotation.y = Math.PI - player.yaw;
@@ -338,12 +343,18 @@ export function createGame(canvas, host, { theme, mode, build }) {
     avatar.root.visible = !first;
     if (platform) {
       const aspect = width / height;
-      const lead = clamp(aspect * 1.42, .74, 2.4);
+      const plaza = 1 - THREE.MathUtils.smoothstep(x, .2, 3.4);
+      const lead = clamp(aspect * 1.42, .74, 2.4) + plaza * Math.min(1.18, aspect * .65);
+      if (side) {
+        const zoom = 1 - plaza * .245;
+        if (camera.zoom !== zoom) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
+      }
       const center = x + lead;
-      const targetY = y * .84 + 1.18;
+      const targetY = y * .84 + 1.18 + plaza * 1.12;
       const gap = targetY - smoothCamY;
       smoothCamY = Math.abs(gap) < .01 ? targetY : smoothCamY + gap * (1 - Math.exp(-dt * 11));
-      const pullback = clamp(.91 / aspect, 1, 1.1);
+      cameraSettling = Math.abs(smoothCamY - targetY) >= .01;
+      const pullback = clamp(.91 / aspect, 1, 1.1) + plaza * .25;
       camera.position.set(center, smoothCamY + (side ? 1.2 : 4.45 * pullback), z + (side ? 15.2 : 9.45 * pullback));
       camera.lookAt(center, smoothCamY + .43, z - (side ? 0 : .8));
     } else if (first) {
@@ -355,12 +366,12 @@ export function createGame(canvas, host, { theme, mode, build }) {
       // Lift the eyeline in the courtyard so the full entrance, nameplate
       // and roof stay together. Follow the same arc back into the atrium.
       const outside = THREE.MathUtils.smoothstep(z, 5, 11);
-      point.set(x, y + 1.26 + outside * .2, z);
+      point.set(x, y + 1.26 + outside * .93, z);
       function boom(angle) {
         direction.set(-Math.sin(yaw) * Math.cos(angle), Math.sin(angle), Math.cos(yaw) * Math.cos(angle));
-        return cameraDistance(point, direction, 5.2 + outside * .58, layout.obstacles);
+        return cameraDistance(point, direction, 5.2 + outside * 1.55, layout.obstacles);
       }
-      const angle = .3 - outside * .129 - pitch;
+      const angle = .3 - outside * .16 - pitch;
       let d = boom(angle);
       if (d < 3.6 && angle < .72) d = boom(.72);
       avatar.root.visible = d > 2.1;
@@ -377,7 +388,7 @@ export function createGame(canvas, host, { theme, mode, build }) {
       elapsed += dt;
       const walking = move(dt);
       const camera = cameraForPlayer(dt);
-      const moving = walking || (platform && Math.abs(smoothCamY - (player.y * .84 + 1.18)) >= .01);
+      const moving = walking || cameraSettling;
       // A large prompt can cover the player's feet on a short display.
       // Shift the projection, leaving collision probes and jump physics alone.
       const offset = first ? 0 : clamp(hud.actionInset - height * .32, 0, height * .22);
@@ -387,13 +398,14 @@ export function createGame(canvas, host, { theme, mode, build }) {
       camera.updateMatrixWorld();
       const animated = steam.fullFrame(ambient === "vivo" && !host.relogioManual, camera, now);
       const ratio = budget(width, height, nativeRatio, light, moving, lastTime && now - lastTime);
-      if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
+      if (ratio !== renderer.getPixelRatio()) renderer.setDrawingBufferSize(width, height, ratio);
       renderer.render(scene, camera);
       draws++;
       const points = [];
       layout.anchors.forEach((a, i) => {
         // Do not project indoor labels through the entrance facade.
         if (!platform && player.z > 6.15 && a.labelZ < 5.4) return;
+        if (platform && !layout.inside && i > 1 && player.x < 2.3) return;
         if (first && nearby && i !== checkpoint && distance(a, player) > 4) return;
         point.set(a.labelX, a.labelY, a.labelZ).project(camera);
         if (point.z < -1 || point.z > 1 || Math.abs(point.x) > 1) return;
