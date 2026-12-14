@@ -116,6 +116,15 @@ function placeRack(c, item, width, height, blocked, targets) {
   const above = c.y - a - 7, below = c.bottom + 7;
   const columns = [limitar(left, 7, width - l - 7)];
   const rows = [Math.max(7, above), below];
+  // Carry the old offset with the physical row, subject to the same full
+  // collision checks as every new placement. A plain screen-space lerp
+  // could cross a neighbour, obscure the row, or detach its click target.
+  const last = c.previous;
+  const retain = last && last.l === l && last.a === a;
+  if (retain) {
+    columns.push(left + last.dx);
+    rows.push((last.under ? below : above) + last.dy);
+  }
   for (const b of [...blocked, ...targets]) {
     if (b.x > c.x + l || b.x + b.l < c.x - l || b.y > below + a + 116 || b.y + b.a < above - 116) continue;
     columns.push(b.x - l - 7, b.x + b.l + 7);
@@ -133,12 +142,15 @@ function placeRack(c, item, width, height, blocked, targets) {
     for (const start of columns) {
       const x = Math.round(start);
       if (x < 5 || x + l > width - 5 || Math.abs(x - left) > l / 2 + 30) continue;
-      const score = dy + Math.abs(left - x) * .48 + (under ? 68 : 0);
+      const travel = retain ? Math.abs(x - left - last.dx) + Math.abs(y - (under ? below : above) - last.dy) : 0;
+      const score = dy + Math.abs(left - x) * .48 + (under ? 68 : 0) +
+        (retain && last.under !== under ? 88 : 0) + Math.min(68, travel * .74);
       if (score >= cost) continue;
       const box = { x, y: under ? y - 6 : y, l, a: a + 6 };
       if (blocked.some((b) => junta(b, box)) || targets.some((b) => junta(b, box))) continue;
       const tip = limitar(Math.round(c.x - x), 12, l - 12);
-      best = { box, x, y, ponta: tip, baseX: Math.round(c.x), ancora: under ? c.bottom : c.y };
+      best = { box, x, y, ponta: tip, baseX: Math.round(c.x), ancora: under ? c.bottom : c.y,
+        under, anchorY: c.y, dx: x - left, dy: y - (under ? below : above) };
       cost = score;
     }
   }
@@ -152,7 +164,9 @@ function placeRack(c, item, width, height, blocked, targets) {
 function dispor(candidatos, l, a, bloqueios, acessos = []) {
   const visiveis = [];
   candidatos.sort((a, b) => b.prioridade - a.prioridade ||
-    (a.tipo === "rack" && b.tipo === "rack" ? a.y - b.y : a.distancia - b.distancia));
+    (a.tipo === "rack" && b.tipo === "rack"
+      ? (a.previous?.order ?? Infinity) - (b.previous?.order ?? Infinity) || a.y - b.y
+      : a.distancia - (a.previous ? .07 : 0) - b.distancia + (b.previous ? .07 : 0)));
   for (const c of candidatos) {
     for (let item of c.opcoes) {
       if (c.bottom != null) {
@@ -189,6 +203,11 @@ function dispor(candidatos, l, a, bloqueios, acessos = []) {
       }
       if (item.quadro && c.y < item.a + 13 && (c.y > item.a * .57 || !item.detalhe))
         lugares = [{ dx: 0, dy: item.a + 13 - c.y }, ...lugares];
+      // A sign that moved sideways to miss a neighbour keeps that position
+      // while it fits. An offset from a different label size is never reused.
+      const prior = c.previous;
+      if (prior && prior.l === item.l && prior.a === item.a && prior.below === item.below &&
+          (prior.dx || prior.dy) && lugares.length > 1) lugares = [prior, ...lugares];
       let achou = false;
       for (const { dx, dy } of lugares) {
         const x = cx + dx, y = Math.round((item.below ? c.ancora + 9 : c.y - item.a - 7) + dy);
@@ -206,7 +225,7 @@ function dispor(candidatos, l, a, bloqueios, acessos = []) {
           c.x > x - 7 && c.x < x + b.l + 7) continue;
         if (b.y < 5 || b.y + b.a > a - 3 || bloqueios.some((r) => junta(b, r))) continue;
         bloqueios.push(b);
-        visiveis.push({ ...c, ...item, x, y, baseX: Math.round(c.x), ponta: limitar(Math.round(c.x - x), 10, item.l - 10) });
+        visiveis.push({ ...c, ...item, dx, dy, x, y, anchorY: c.y, baseX: Math.round(c.x), ponta: limitar(Math.round(c.x - x), 10, item.l - 10) });
         achou = true;
         break;
       }
@@ -454,6 +473,16 @@ export function criarSinalizacao(canvas, pedirQuadro) {
     return px;
   }
   const itens = new Map();
+  const levels = new Map(), lastPlaces = new Map();
+  let layoutKey;
+  // A pinch ends with tiny reversals around its final scale. Enter and
+  // leave a level on different sides of the threshold to prevent flashing.
+  function atScale(key, scale, threshold) {
+    const last = levels.get(key);
+    const active = scale >= threshold * (last == null ? 1 : last ? .968 : 1.032);
+    levels.set(key, active);
+    return active;
+  }
   let abreviados, fonteDosNomes, ambienteDoResumo, resumoDoAmbiente, reports;
   const externalRequests = new Set();
   let alvos = [], objects = [], anterior, ultimaCamera, ultimaVista, mundoLido, trabalho, ativos, roomById;
@@ -492,6 +521,12 @@ export function criarSinalizacao(canvas, pedirQuadro) {
       telaAnterior = l + "/" + a;
       calibrar();
     }
+    const context = [l, a, escala, c.mostrado, v.projeto, v.vista, v.rack?.provedor, v.rack?.marcar].join("|");
+    if (context !== layoutKey) {
+      levels.clear();
+      lastPlaces.clear();
+      layoutKey = context;
+    }
     const px = eixos.px;
     const candidatos = [], acessos = [], protectedAreas = [];
     objects = [];
@@ -524,6 +559,7 @@ export function criarSinalizacao(canvas, pedirQuadro) {
       // O mesmo alvo e a mesma letra no enquadre inicial e durante o
       // giro. Sem o arranjo, restam as placas físicas nas posições brutas.
       const relativo = v.zoom / (c.zoomDaPlaca || v.zoom);
+      const distantMap = atScale("buildings", relativo, .72);
       const projetar = !v.semArranjo;
       const denso = estreito && c.predios.size > 3;
       if (denso && fonteDosNomes !== dados) {
@@ -550,7 +586,7 @@ export function criarSinalizacao(canvas, pedirQuadro) {
         const minimo = 13 + contagem.reduce((n, [, total]) => n + 24 + largura(String(total)), 0);
         const nome = p.nome;
         const opcoes = [];
-        const compacto = denso && p.id !== v.foco?.id && !p.local && relativo >= .72;
+        const compacto = denso && p.id !== v.foco?.id && !p.local && distantMap;
         if (contagem.length && minimo < l - 14 && !compacto) {
           const completa = etiqueta(nome, { detalhe, minimo, teto: Math.max(minimo, estreito ? 181 : 308) });
           opcoes.push({ ...completa, a: completa.a + Math.ceil(20 * escala), contagem });
@@ -599,7 +635,7 @@ export function criarSinalizacao(canvas, pedirQuadro) {
         const detail = placa.userData.rotulo;
         const title = unir(destination, detail);
         const opcoes = [];
-        if (!estreito || c.pontes.size < 3 || relativo < .72) {
+        if (!estreito || c.pontes.size < 3 || !distantMap) {
           opcoes.push(etiqueta(destination, { detalhe: detail, teto: estreito ? 206 : 328 }));
           opcoes.push(etiqueta(destination, { teto: estreito ? 160 : 216 }));
         }
@@ -621,12 +657,12 @@ export function criarSinalizacao(canvas, pedirQuadro) {
         propor("ponte", ponte.id, [meio[0], altura + 3.55, meio[1]], 12, opcoes, null, Math.round(anchor.y), title);
       }
     } else if (v.dados && v.planta) {
-      const detalhe = px >= 39;
-      const compacto = px < 13;
+      const detalhe = atScale("detail", px, 39);
+      const compacto = !atScale("status", px, 13);
       // At overview scale, keep attention on requests and active work. Let
       // room names appear as their floor space grows, also at large text sizes.
-      const sparse = v.dados.salas.length <= 2 && px >= 8;
-      const allNames = sparse || px >= (estreito || v.dados.salas.length > 9 ? 32 : 23) * Math.min(1.45, escala);
+      const sparse = v.dados.salas.length <= 2 && atScale("sparse", px, 8);
+      const allNames = sparse || atScale("names", px, (estreito || v.dados.salas.length > 9 ? 32 : 23) * Math.min(1.45, escala));
       // Keep a real path to the floor and the monitor underneath every
       // overview sign. A card for one room must never open its neighbour.
       const reserve = (pos, radius) => {
@@ -687,10 +723,10 @@ export function criarSinalizacao(canvas, pedirQuadro) {
         objects.push({ tipo: "pedido", id: q.sala, title, from, to, radius: Math.max(9, .73 * px) });
         const estado = "precisa-de-voce";
         const options = [];
-        if (px >= 26) options.push(etiqueta(label, {
+        if (atScale("request-details", px, 26)) options.push(etiqueta(label, {
           estado, detalhe: unir(roomById.get(q.sala)?.nome ?? q.title, q.floor), teto: estreito ? 196 : 252,
         }));
-        if (px >= 17) options.push(etiqueta(label, { estado, teto: 150 }));
+        if (atScale("requests", px, 17)) options.push(etiqueta(label, { estado, teto: 150 }));
         options.push({ estado, l: 28, a: 28 });
         // A short queue sits on the open side of the desk at overview zoom.
         // Detail cards point to each head as the feet move out of view.
@@ -712,7 +748,7 @@ export function criarSinalizacao(canvas, pedirQuadro) {
         const bottom = project(cx, -fundo, cz);
         objects.push({ tipo: "archive", id: v.projeto, title, corners, depth: bottom.y - mid.y });
         const options = [];
-        if (px >= 10) options.push({ ...etiqueta(history ? "History" : T.archiveShort(v.arquivo.total), { teto: 192 }), lateral: true });
+        if (atScale("archive", px, 10)) options.push({ ...etiqueta(history ? "History" : T.archiveShort(v.arquivo.total), { teto: 192 }), lateral: true });
         options.push({ l: 30, a: 30 });
         propor("archive", v.projeto, [cx, .5, cz], 95, options, null, Math.round(mid.y), title);
       }
@@ -722,7 +758,7 @@ export function criarSinalizacao(canvas, pedirQuadro) {
       const alvo = Number.isInteger(rackPrincipal) && v.planta.VAGAS[rackPrincipal]?.centro;
       if (alvo) ponto.set(alvo[0], 1.28, alvo[1]).project(cam);
       const isolar = alvo && Math.abs(ponto.x) < .52 && Math.abs(ponto.y) < .52 && estreito && v.zoom < 5;
-      const resumir = !isolar && px < 31 && dados.provedores.length > 1;
+      const resumir = !isolar && !atScale("racks", px, 31) && dados.provedores.length > 1;
       if (resumir) {
         // A ala é deste ambiente, mesmo quando a lista compara todas as
         // máquinas. Não somar percentuais nem chamar uma falta de leitura de 0.
@@ -815,11 +851,20 @@ export function criarSinalizacao(canvas, pedirQuadro) {
       }
     }
     const fim = eixos.controles ? [{ x: 0, y: a - eixos.controles.a, ...eixos.controles }] : [];
+    for (const label of candidatos) {
+      const previous = lastPlaces.get(label.chave);
+      if (previous && Math.abs(label.x - previous.x) + Math.abs(label.y - previous.y) < 34) label.previous = previous;
+    }
+    lastPlaces.clear();
     alvos = c.mostrado ? disporCampus(candidatos, l, a, fim) : dispor(candidatos, l, a, fim.concat(protectedAreas), acessos);
     const presentes = new Set();
     const hastes = [];
     for (const item of alvos) {
       presentes.add(item.chave);
+      if (item.dx != null) {
+        const { dx, dy, l, a, under, below, baseX, anchorY } = item;
+        lastPlaces.set(item.chave, { dx, dy, l, a, under, below, x: baseX, y: anchorY, order: presentes.size });
+      }
       let el = itens.get(item.chave);
       if (!el) {
         el = no("div", "sinal");

@@ -194,6 +194,39 @@ function exerciseZoom() {
   return { steps, errors, roundTrip, cancelled: mid === interrupted, immediate };
 }
 
+// Real pinch and wheel gestures settle on either side of the threshold.
+// Check semantic detail, DOM identity and the painted positions together.
+function zoomReversals() {
+  const c = campus.cena;
+  c.girar();
+  c.verServidores(5);
+  c.desenharJa();
+  const sample = (px) => {
+    c.zoomJa(c.medidas().porModulo / px);
+    c.desenharJa();
+    return [...document.querySelectorAll('.sinal[data-tipo="rack"],.sinal[data-tipo="centros"]')].map((el) => {
+      const { left, top, width, height } = el.getBoundingClientRect();
+      return { el, left, top, width, height, type: el.dataset.tipo, limits: el.querySelectorAll(".sinal-saldo").length };
+    });
+  };
+  const changes = [];
+  for (const threshold of [39, 31]) for (const direction of [1, -1]) {
+    sample(threshold + direction * 4);
+    const baseline = sample(threshold + direction * .34);
+    for (let i = 0; i < 6; i++) {
+      const next = sample(threshold + direction * (i % 2 ? .31 : -.31));
+      if (!next.length || next.length !== baseline.length || next.some((item) => {
+        const old = baseline.find((b) => b.el === item.el);
+        return !old || item.limits !== old.limits || item.type !== old.type ||
+          Math.hypot(old.left - item.left, old.top - item.top) > 24;
+      })) changes.push([threshold, direction, i]);
+    }
+  }
+  const summary = sample(24), detail = sample(50);
+  return { changes, summary: summary.some((m) => m.type === "centros"),
+    detail: detail.filter((m) => m.limits).length };
+}
+
 async function camera(pack) {
   const nav = await abrirNavegador({ forma: "real", caminho: "/?motion=off", largura: 1440, altura: 900, pack });
   const run = runIn(nav);
@@ -211,6 +244,8 @@ async function camera(pack) {
       assert.equal(labels.Cursor.length, 2, where);
       assert.equal(labels.Codex.length, 1, where);
     }
+    const stability = await run(zoomReversals);
+    assert.deepEqual(stability, { changes: [], summary: true, detail: 4 }, JSON.stringify({ pack, stability }));
     const result = await run(exerciseZoom);
     const { steps, errors, roundTrip, cancelled, immediate } = result;
     const where = JSON.stringify(result);
@@ -225,12 +260,16 @@ async function camera(pack) {
       c.definirMovimento("eventos");
       const width = canvas.width, sizes = new Set(), zooms = new Set([c.medidas().zoom]);
       document.querySelector("#camera-mais").click();
-      const start = performance.now();
+      // Wait for the actual native-size repaint. A slow software renderer
+      // can consume the entire old fixed delay before that frame arrives.
+      const start = performance.now(), target = c.medidas().zoom * .8;
+      let settled = 0;
       do {
         await new Promise(requestAnimationFrame);
         sizes.add(canvas.width);
         zooms.add(c.medidas().zoom);
-      } while (performance.now() - start < 700);
+        settled = canvas.width === width && c.medidas().zoom === target ? settled + 1 : 0;
+      } while (settled < 3 && performance.now() - start < 4000);
       const count = c.medidas().quadros;
       await new Promise((resolve) => setTimeout(resolve, 220));
       return { zooms: [...zooms], width, end: canvas.width, quiet: count === c.medidas().quadros, sizes: [...sizes] };

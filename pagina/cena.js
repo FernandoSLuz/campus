@@ -221,7 +221,7 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
     if (!v.pendente && document.visibilityState !== "hidden") {
       v.pendente = requestAnimationFrame((t) => {
         try {
-          desenhar(t);
+          desenhar(t, true);
         } catch (erro) {
           desarmar();
           if (aoErro) aoErro(erro);
@@ -271,7 +271,10 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
     input = false;
     const gap = now - lastMotion;
     lastMotion = now;
-    if (gap > 160 && !sequence) {
+    // On software WebGL, a single full-size redraw can exceed the idle
+    // delay. Recognise the next input as part of that same slow gesture.
+    const repeated = perfil.software && gap <= 650;
+    if (gap > 160 && !sequence && !repeated && !moving) {
       missed = 0;
       return;
     }
@@ -279,11 +282,14 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
     // resolution through this gesture to avoid reallocating on every frame.
     // Animated moves are a sequence from their very first frame. Avoid painting
     // a full-size software frame and then reallocating twice mid-gesture.
-    if (sequence && perfil.software) missed = 2;
+    if ((sequence || repeated) && perfil.software) missed = 2;
     else if (missed < 2) missed = gap > 22 && gap <= 160 ? missed + 1 : 0;
     moving = true;
     clearTimeout(settle);
     settle = setTimeout(() => {
+      // A pending input can already own the next RAF. Never clear it or
+      // allocate a native-size buffer in the middle of that drag.
+      if (v.pendente && (input || v.deslize || v.giro)) return;
       const reduced = renderizador.getPixelRatio() !== densidade(v.leve);
       stopMotion();
       if (reduced) pedirQuadro();
@@ -2703,7 +2709,7 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
 
   // --- O quadro ---------------------------------------------------------------------------------
 
-  function desenhar(agora) {
+  function desenhar(agora, scheduled = false) {
     v.pendente = 0;
     v.agora = agora;
     motionFrame(agora);
@@ -2728,7 +2734,16 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
       else continua = true;
     }
     if (v.deslize) {
-      const t = Math.min(1, (agora - v.deslize.inicio) / v.deslize.duracao);
+      // A busy first frame can arrive after the entire wheel animation,
+      // or carry a timestamp from before the click. Always present a first
+      // intermediate pose. Explicit sampling keeps its exact timeline.
+      const slide = v.deslize;
+      if (scheduled && slide.zoomInput && !slide.presented) {
+        const elapsed = THREE.MathUtils.clamp(agora - slide.inicio, 6, slide.duracao * .42);
+        slide.inicio = agora - elapsed;
+      }
+      slide.presented = true;
+      const t = Math.min(1, (agora - slide.inicio) / slide.duracao);
       const { fracao, zoom } = interpolarCamera(v.deslize.deZoom, v.deslize.paraZoom, t, v.deslize.zoomInput);
       v.alvo.lerpVectors(v.deslize.deAlvo, v.deslize.paraAlvo, fracao);
       v.zoom = zoom;
