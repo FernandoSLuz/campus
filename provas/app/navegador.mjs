@@ -46,21 +46,28 @@ export async function abrirNavegador({ forma = "real", agora = Date.UTC(2026, 0,
   }
   const perfil = mkdtempSync(join(tmpdir(), "campus-nav-"));
   const filho = spawn(NAVEGADOR, [...BANDEIRAS_SEM_PLACA, `--window-size=${largura},${altura}`, `--user-data-dir=${perfil}`, "--remote-debugging-port=0", ...bandeiras, escondida ? "about:blank" : url], { stdio: "ignore", detached: true });
-  const encerrar = async () => {
-    if (filho.exitCode === null && filho.signalCode === null) {
-      const saiu = new Promise((ok) => filho.once("exit", ok));
-      // O grupo inteiro (o Chromium e os processos filhos dele): sobrando um filho, ele recria o perfil.
-      try {
-        process.kill(-filho.pid, "SIGKILL");
-      } catch {
-        filho.kill("SIGKILL");
+  // Chromium owns a separate process group. An interrupted capture must
+  // also close that group and remove only this fixture's temporary profile.
+  let closing;
+  const encerrar = () => closing ??= (async () => {
+    try {
+      if (filho.pid && filho.exitCode === null && filho.signalCode === null) {
+        const exited = new Promise((done) => filho.once("exit", done));
+        try { process.kill(-filho.pid, "SIGKILL"); }
+        catch { filho.kill("SIGKILL"); }
+        await exited;
       }
-      await saiu;
+      await fechar();
+    } finally {
+      process.off("SIGINT", interrupt);
+      process.off("SIGTERM", terminate);
+      rmSync(perfil, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     }
-    await fechar();
-    // Os processos filhos do Chromium ainda podem escrever no perfil logo depois: tenta de novo.
-    rmSync(perfil, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-  };
+  })();
+  const interrupt = () => encerrar().finally(() => process.exit(130));
+  const terminate = () => encerrar().finally(() => process.exit(143));
+  process.once("SIGINT", interrupt);
+  process.once("SIGTERM", terminate);
   try {
     for (let i = 0; i < 150 && !existsSync(join(perfil, "DevToolsActivePort")); i++) await espera(100);
     const [portaCdp, caminhoCdp] = readFileSync(join(perfil, "DevToolsActivePort"), "utf8").split("\n");

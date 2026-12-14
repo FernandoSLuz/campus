@@ -78,30 +78,41 @@ test("o servidor escuta só em 127.0.0.1, só responde leitura e recusa Host de 
   }
 });
 
-test("sem ninguém olhando não há leitura; olhando, só avisa quando o mundo muda", async (t) => {
-  const { vivo, fonte } = await subir(t, { intervaloMs: 20 });
-  await espera(90);
-  assert.equal(vivo.leituras, 0, "ninguém olhando: nenhuma leitura");
+test("the viewer polls once per interval, reports only changes and stops on departure", async (t) => {
+  // Step the polling clock explicitly. A busy test runner can otherwise
+  // deliver a 120 ms assertion before the second 20 ms poll is scheduled.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const tick = async (ms) => {
+    t.mock.timers.tick(ms);
+    await new Promise((done) => setImmediate(done));
+  };
+  const { fonte, adaptadores } = adaptadoresDemo({ forma: "pequena", agora: AGORA });
+  const vivo = criarMundoVivo({ fonte, adaptadores, livro: criarLivro(), modo: "demo", intervaloMs: 20 });
+  await tick(90);
+  assert.equal(vivo.leituras, 0);
 
-  const avisos = [];
-  const sair = vivo.ouvir((n) => avisos.push(n));
+  const notices = [];
+  const leave = vivo.ouvir((n) => notices.push(n));
   await vivo.atualizar();
-  await espera(120);
-  assert.ok(vivo.leituras >= 3, "com alguém olhando, lê a cada volta");
-  assert.equal(avisos.length, 1, "o mundo não mudou depois da primeira leitura: um aviso só");
+  await tick(19);
+  assert.equal(vivo.leituras, 1, "the timer did not fire early");
+  await tick(1);
+  assert.equal(vivo.leituras, 2);
+  await tick(20);
+  assert.equal(vivo.leituras, 3);
+  assert.equal(notices.length, 1, "identical data produced no duplicate notice");
 
-  // Uma sala troca de modelo: sai um aviso, com a troca marcada.
-  const alvo = fonte.pedacos.threads.find((x) => x.parentesco !== "subagente" && !x.encerrada && x.modelo !== "claude-opus-5-5");
-  const antes = alvo.modelo;
-  alvo.modelo = "claude-opus-5-5";
-  await espera(80);
-  assert.equal(avisos.length, 2);
-  assert.deepEqual(avisos[1].mudancas.find((m) => m.id === alvo.id).troca, { de: antes, para: "claude-opus-5-5" });
+  const target = fonte.pedacos.threads.find((x) => x.parentesco !== "subagente" && !x.encerrada && x.modelo !== "claude-opus-5-5");
+  const before = target.modelo;
+  target.modelo = "claude-opus-5-5";
+  await tick(20);
+  assert.equal(vivo.leituras, 4);
+  assert.equal(notices.length, 2);
+  assert.deepEqual(notices[1].mudancas.find((m) => m.id === target.id).troca, { de: before, para: "claude-opus-5-5" });
 
-  sair();
-  const paradas = vivo.leituras;
-  await espera(90);
-  assert.equal(vivo.leituras, paradas, "quem saiu levou as leituras junto");
+  leave();
+  await tick(90);
+  assert.equal(vivo.leituras, 4, "polling stopped with the last viewer");
 });
 
 test("o fluxo de eventos entrega o mundo inteiro a quem chega e depois só as mudanças", async (t) => {
