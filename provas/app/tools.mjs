@@ -11,6 +11,7 @@ import { fixtures, SECRET } from "./tool-fixtures.mjs";
 
 const stores = fixtures();
 const allowed = TOOLS.map((tool) => tool.id).filter((id) => id !== "t3");
+const allViews = process.argv.includes("--all-views");
 const tools = createTools({ initial: "codex", allowed, ...stores });
 const server = criarServidor({ porta: 0, tools });
 let nav;
@@ -23,6 +24,71 @@ const shot = async (name) => {
 };
 const click = (selector) => read(`document.querySelector(${JSON.stringify(selector)}).click()`);
 const ready = (id) => wait(`window.campus?.estado?.mundo?.modo === "${id}" && window.campus.cena && !document.getElementById('opening').offsetHeight`);
+// Keep the usual browser run short. The release pass crosses every local
+// reader with both styles in every mode. Each pair visits both viewport sizes
+// and both cameras, rotating their assignment to each style across readers.
+function* viewCases() {
+  if (!allViews) {
+    yield* [
+      ["antigravity", "explore"], ["cursor", "flight"], ["pi", "isometric"],
+      ["copilot", "isometric", "studio"], ["opencode", "platform"], ["hermes", "explore", "studio"],
+      ["orca", "flight", "studio"], ["emdash", "isometric", "studio"], ["paseo", "explore"], ["dsh", "platform"],
+    ];
+    return;
+  }
+  const views = {
+    isometric: ["", ""], explore: ["camera=third", "camera=first"],
+    flight: ["camera=chase", "camera=cockpit"], platform: ["dimension=2d", "dimension=3d"],
+  };
+  for (const [i, id] of allowed.entries()) {
+    for (const [j, mode] of Object.keys(views).entries()) {
+      for (const [k, pack] of ["studio", "orbital"].entries()) {
+        yield [id, mode, pack, views[mode][(i + k) % 2], (Math.floor(i / 2) + j + k) % 2 === 0];
+      }
+    }
+  }
+}
+async function verifyView(mode, pack, variant) {
+  await wait("campus.cena.medidas().draws > 0 || campus.cena.medidas().quadros > 0");
+  const view = await read(`(() => {
+    const metrics = campus.cena.medidas();
+    const world = campus.estado.mundo;
+    return {
+      style: document.documentElement.dataset.pacote,
+      first: metrics.first, cockpit: metrics.cockpit, side: metrics.side,
+      rooms: world.salas.filter(s => !s.arquivada).map(s => "room/" + s.id).sort(),
+      providers: world.provedores.map(p => "provider/" + p.id).sort(),
+    };
+  })()`);
+  assert.equal(view.style, pack === "studio" ? "escritorio-facetado" : "estacao-orbital");
+  if (mode === "explore") assert.equal(view.first, variant === "camera=first");
+  if (mode === "platform") assert.equal(view.side, variant === "dimension=2d");
+  if (mode === "flight") assert.equal(view.cockpit, variant === "camera=cockpit");
+  assert.ok(view.rooms.length);
+  await click("#find");
+  await wait("document.querySelector('#travel[open] [data-stop]')");
+  const stops = await read(`(() => {
+    const el = id => document.getElementById(id);
+    const list = kind => {
+      const select = el("travel-kind");
+      select.value = kind;
+      select.dispatchEvent(new Event("change"));
+      for (let i = 0; !el("travel-more").hidden && i < 10; i++) el("travel-more").click();
+      return [...el("travel-results").children].map(b => b.dataset.stop).sort();
+    };
+    return { rooms: list("thread"), providers: list("provider") };
+  })()`);
+  assert.deepEqual(stops.rooms, view.rooms);
+  // The provider filter includes one additional "Data centers" destination.
+  assert.deepEqual(stops.providers, view.providers.length ? [...view.providers, "usage"] : []);
+  await read("document.getElementById('travel').close()");
+  if (view.providers.length) {
+    await click("#abrir-uso");
+    await wait("document.querySelector('#uso[open] .session-rows .uso-sala')");
+    assert.equal(await read("document.querySelectorAll('#uso [role=meter]').length"), 0);
+    await read("document.getElementById('uso').close()");
+  }
+}
 async function viewport(width, height, scale = 1) {
   await nav.enviar("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 900 });
   await read(`new Promise(resolve => {document.documentElement.style.fontSize = "${scale * 100}%";requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true)))})`);
@@ -121,12 +187,17 @@ try {
   await wait("document.querySelectorAll('#archive-list [data-chat]').length === 59");
   assert.equal(await read("document.querySelectorAll('#archive-list .session-command').length"), 9);
   await read("document.getElementById('archive').close()");
-  for (const [id, mode, pack = "orbital"] of [
-    ["antigravity", "explore"], ["cursor", "flight"], ["pi", "isometric"],
-    ["copilot", "isometric", "studio"], ["opencode", "platform"], ["hermes", "explore", "studio"],
-    ["orca", "flight", "studio"], ["emdash", "isometric", "studio"], ["paseo", "explore"], ["dsh", "platform"],
-  ]) {
-    await nav.enviar("Page.navigate", { url: base + `/?mode=${mode}&tool=${id}&pack=${pack}&motion=off` });
+  let checked = 0;
+  for (const [id, mode, pack = "orbital", variant, phone] of viewCases()) {
+    const query = `?mode=${mode}&tool=${id}&pack=${pack}&motion=off` + (variant ? "&" + variant : "");
+    if (allViews) {
+      console.log(id, mode, pack, variant, phone ? "phone" : "desktop");
+      await nav.enviar("Emulation.setDeviceMetricsOverride", {
+        width: phone ? 390 : 1366, height: phone ? 844 : 820, deviceScaleFactor: 1, mobile: phone,
+      });
+    }
+    await nav.enviar("Page.navigate", { url: base + "/" + query });
+    await wait(`location.search === ${JSON.stringify(query)}`);
     await ready(id);
     await wait(`document.querySelector("#gameplay").value === "${mode}" && !document.getElementById("aviso").textContent`);
     assert.equal(await read("campus.estado.mundo.salas.every(s=>s.id.startsWith('" + id + "-'))"), true);
@@ -143,11 +214,18 @@ try {
     assert.equal(await read("document.querySelector('#abrir-uso').textContent.includes('0 running')"), false);
     assert.equal(await read("document.querySelector('#guide-source').textContent.includes('local metadata')"), true);
     if (mode !== "isometric") assert.equal(await read("!document.querySelector('#guia-passos').hidden && document.querySelector('#guia-passos').childElementCount > 2"), true);
-    await shot("local-" + id);
+    if (allViews) await verifyView(mode, pack, variant);
+    else await shot("local-" + id);
     await click("[data-abrir-tela]");
     await wait("document.querySelector('dialog.tl[open] .session-facts')");
     assert.equal(await read("document.querySelector('.session-facts dd').textContent"), TOOLS.find((t) => t.id === id).name);
+    assert.ok(await read("document.querySelector('.tl-tela').scrollWidth <= document.querySelector('.tl-tela').clientWidth + 1"));
     await read("document.querySelector('dialog.tl').close()");
+    checked++;
+  }
+  if (allViews) {
+    assert.equal(checked, allowed.length * 4 * 2);
+    console.log("Verified", checked, "tool, view and style combinations.");
   }
   for (const [width, height, scale] of [[390, 844, 1], [320, 568, 1], [360, 720, 2], [740, 360, 1]]) {
     await viewport(width, height, scale);
