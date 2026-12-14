@@ -101,9 +101,9 @@ try {
   ` });
   assert.ok(hook.result?.identifier, hook.error?.message);
   await nav.enviar("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 3 });
-  for (const mode of ["flight", "platform", "explore", "isometric"]) {
+  for (const mode of ["flight", "cockpit", "platform", "explore", "isometric"]) {
     await size(390, 844);
-    const query = "?pack=orbital&mode=" + mode + "&dimension=3d&motion=off";
+    const query = "?pack=orbital&mode=" + (mode === "cockpit" ? "flight&camera=cockpit" : mode) + "&dimension=3d&motion=off";
     await nav.enviar("Page.navigate", { url: new URL("/" + query, nav.url).href });
     await nav.esperarPor(`location.search === ${JSON.stringify(query)} && ${draws} > 0`);
     await read(() => { campus.estado.fluxo.close(); window.scrollTo(0, 0); });
@@ -148,7 +148,11 @@ try {
       assert.ok(layout.count >= 5, "missing touch controls");
       assert.ok(layout.pixels <= layout.css * 1.02, "Light mode should cap the buffer at one pixel per CSS pixel");
       assert.deepEqual(layout.problems, [], `${mode} at ${width}, ${standard}px type · ${JSON.stringify(layout.problems)}`);
-      if (mode === "flight" && width === 390 && standard === 16) assert.ok(layout.labels >= 1, "no flight markers in portrait");
+      if (mode === "flight" || mode === "cockpit") {
+        assert.equal(await read(() => !!document.querySelector(".cockpit-active")), mode === "cockpit");
+        assert.ok(await read(() => !!document.querySelector(".flight-labels [data-selected=true]:not([hidden])")),
+          `${mode} lost its course at ${width} and ${standard}px`);
+      }
     }
     await nav.enviar("Page.setFontSizes", { fontSizes: { standard: 16 } });
     assert.deepEqual(await nav.avaliar("window.renderErrors"), []);

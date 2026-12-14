@@ -97,12 +97,97 @@ export function flightHUD(canvas, { go, travel, wake }) {
     if (button) go(button.dataset.body);
   });
 
+  // A moving contact owns one DOM button. Tracking it switches that same
+  // button to a compass readout, independent of screen edges or occlusion.
+  const waiting = new Map();
+  // Reuse the last projection of each contact to reject slots which are
+  // already on their way offscreen. A short-lived gap is not a tap target.
+  const drift = new Map();
+  let projectionTime;
+  function projectMotion(points, now, moving) {
+    const dt = now - projectionTime;
+    for (const p of points) {
+      const id = p.node.id;
+      const record = drift.get(id) ?? {};
+      const continuous = moving && dt > 1 && dt < 220 && record.time === projectionTime && record.time != null;
+      p.leadX = continuous ? (p.x - record.x) * 215 / dt : 0;
+      p.leadY = continuous ? (p.y - record.y) * 215 / dt : 0;
+      record.x = p.x;
+      record.y = p.y;
+      record.time = now;
+      drift.set(id, record);
+    }
+    projectionTime = now;
+  }
+  function marker(node, placement, x, targetInfo) {
+    const { side, slot, left, top, w } = placement;
+    let button = labels.get(node.id);
+    if (!button) {
+      button = document.createElement("button");
+      button.type = "button";
+      button.dataset.body = node.id;
+      button.append(document.createElement("small"), document.createElement("bdi"));
+      labels.set(node.id, button);
+      marks.append(button);
+    }
+    const changed = button.nodeData !== node;
+    if (changed) {
+      button.nodeData = node;
+      button.dataset.kind = node.kind;
+      button.dataset.status = node.status ?? "";
+      button.lastChild.textContent = node.label;
+      button.title = `Fly to ${node.label} · ${node.caption}`;
+    }
+    if (button.hidden) button.hidden = false;
+    const tracked = Boolean(targetInfo);
+    const type = node.offline ? "Offline" : categories[node.kind] ?? "Target";
+    const dense = Boolean(placement.dense);
+    if (button.dataset.dense !== String(dense)) button.dataset.dense = String(dense);
+    const summary = tracked ? `${dense ? "" : type.toUpperCase() + " · "}${targetInfo.range} m` : type;
+    if (button.firstChild.textContent !== summary) button.firstChild.textContent = summary;
+    if (changed || button.dataset.selected !== String(tracked)) {
+      button.dataset.selected = String(tracked);
+      button.setAttribute("aria-label", (tracked ? "Tracked · " : "") + button.title);
+    }
+    if (tracked && button.bearing !== targetInfo.degrees) {
+      button.bearing = targetInfo.degrees;
+      button.style.setProperty("--bearing", button.bearing + "deg");
+    }
+    if (button.dataset.side !== side) button.dataset.side = side;
+    const leader = placement.leader ?? 0;
+    if (leader !== button.leader) {
+      if (leader) button.style.setProperty("--leader", leader + "px");
+      else if (button.leader) button.style.removeProperty("--leader");
+      button.leader = leader;
+    }
+    if (side === "top" || side === "below") {
+      const tip = Math.round(Math.max(10, Math.min(w - 10, x - left)));
+      if (tip !== button.tip) {
+        button.style.setProperty("--tip", tip + "px");
+        button.tip = tip;
+      }
+    }
+    if (button.style.width !== w + "px") button.style.width = w + "px";
+    if (button.previousLeft !== left || button.previousTop !== top) {
+      button.style.transform = `translate3d(${left}px,${top}px,0)`;
+      button.previousLeft = left;
+      button.previousTop = top;
+    }
+    button.slotIndex = slot;
+  }
+
   return {
     stick, knob: stick.firstElementChild, action, change, home, jump, secondary,
     get actionInset() { return controls.actionInset; },
     ...prompt,
     update(next) {
       atlas = next;
+      for (const id of drift.keys()) if (!atlas.bodies.has(id)) drift.delete(id);
+      for (const [id, button] of labels) if (!atlas.bodies.has(id)) {
+        button.remove();
+        labels.delete(id);
+        waiting.delete(id);
+      }
       if (travel.active === "flight") {
         const options = chart();
         travel.update(options.places, options);
@@ -125,9 +210,13 @@ export function flightHUD(canvas, { go, travel, wake }) {
       refreshHint();
     },
     setView(wide) {
+      if (isWide !== Boolean(wide)) {
+        marks.replaceChildren();
+        labels.clear();
+        waiting.clear();
+        drift.clear();
+      }
       isWide = Boolean(wide);
-      marks.replaceChildren();
-      labels.clear();
       reticle.hidden = true;
       secondary.hidden = isWide;
       if (isWide) prompt.show(null);
@@ -136,8 +225,8 @@ export function flightHUD(canvas, { go, travel, wake }) {
       hud.classList.toggle("wide", isWide);
       refreshHint();
     },
-    hasLabel: (id) => labels.has(id),
-    draw(points, nearby, velocity, width, height, wide, ship, aimX = 0, aimY = 0, target = null) {
+    hasLabel: (id) => labels.get(id)?.hidden === false,
+    draw(points, nearby, velocity, width, height, wide, ship, aimX = 0, aimY = 0, target, targetInfo, moving, now, upcoming) {
       prompt.show(nearby);
       const speedText = `${String(Math.round(velocity)).padStart(2, "0")} m/s`;
       if (speed.textContent !== speedText) {
@@ -156,115 +245,166 @@ export function flightHUD(canvas, { go, travel, wake }) {
       }
 
       const lock = nearby && nearby.kind !== "planet" && points.find((p) => p.node.id === nearby.id);
+      const nextLock = upcoming && upcoming.kind !== "planet" && points.find((p) => p.node.id === upcoming.id);
       reticle.hidden = !lock;
       if (lock) {
         reticle.style.width = Math.round(Math.min(180, Math.max(44, 2 * lock.r + 32))) + "px";
         reticle.style.transform = `translate(${Math.round(lock.x)}px,${Math.round(lock.y)}px) translate(-50%,-50%)`;
       }
-      const placed = [], keep = new Set();
-      const compact = width < 560;
+      projectMotion(points, now, moving);
+      const placed = [], keep = new Set(), pending = new Set();
+      const compact = width < 560, cockpit = isCockpit && !wide;
+      const cap = wide ? 8 : compact ? 2 : cockpit ? 3 : 4;
       const rem = controls.rem;
-      const h = Math.max(44, Math.ceil(12 + 1.22 * (Math.max(12, .7 * rem) + .875 * rem)));
-      // Reserve a safe slot even when the target is behind a globe or outside
-      // the projection. A pinned badge never draws a pointer to empty space.
-      const list = target && !points.some((p) => p.node.id === target.id)
-        ? [{ node: target, x: -1, y: -1, r: 0 }, ...points] : points;
-      for (const { node, x, y, r } of list) {
-        if (keep.size >= (compact ? 3 : 6)) break;
-        const big = node.kind === "planet";
-        const min = 21 + Math.max(12, .7 * rem) * 6.75;
-        const limit = Math.min(width - 16, Math.max(min, Math.min(width * .39, rem * (big ? 12 : 9.25))));
-        const w = Math.round(Math.min(limit, Math.max(min, 31 + rem * .52 * node.label.length)));
-        const tracked = node.id === target?.id;
-        const outside = x < 5 || x > width - 5 || y < 5 || y > height - 5;
-        if (outside && !tracked) continue;
+      const h = Math.max(44, Math.ceil(13 + 1.23 * (Math.max(12, .7 * rem) + .89 * rem)));
+      // Reserve the top of the glass for the current course. Never lay
+      // contact names over the cockpit instruments or the dorsal reticle.
+      const panel = cockpit ? height * .681 : height - 9;
+      if (target && targetInfo) {
+        const fullWidth = Math.min(width - 24, Math.max(160, Math.round(rem * 11.77)));
+        const top = controls.underToolbar;
+        // At large type sizes the toolbar can wrap to two rows. Keep a
+        // usable course and range on one line in the remaining strip.
+        const short = Math.max(44, Math.ceil(13 + rem * 1.1));
+        const widths = [fullWidth, fullWidth, Math.min(fullWidth, Math.max(169, Math.floor(width * .43)))];
+        for (let i = 0; i < widths.length && !keep.has(target.id); i++) {
+          const dense = i > 0, w = widths[i], height = dense ? short : h;
+          for (const left of [12, width - w - 12, Math.round((width - w) * .5)]) {
+            if (top + height > panel || controls.occupied(left, top, w, height)) continue;
+            const pin = { side: "pin", slot: -1, left, top, w, dense };
+            marker(target, pin, 0, targetInfo);
+            placed.push(pin);
+            keep.add(target.id);
+            break;
+          }
+        }
+      }
+      for (const point of points) {
+        if (placed.length >= cap) break;
+        const { node, x, y, r } = point;
+        if (keep.has(node.id)) continue;
         const retained = labels.get(node.id);
-        const middle = Math.max(7, Math.min(width - w - 7, x - w / 2));
-        const outer = Math.min(width - w - 7, Math.max(7, x < width / 2 ? x - w + 13 : x - 13));
-        const clampedR = Math.min(r, height * 0.26);
-        const candidates = outside ? [] : [
-          ["top", middle, y - clampedR - h - 10],
-          ["right", x + clampedR + 10, y - h / 2],
-          ["left", x - clampedR - w - 10, y - h / 2],
-          ["top", (middle + outer) / 2, y - clampedR - h - 10],
-          ["top", outer, y - clampedR - h - 10],
-          ["out", outer, y - clampedR - h - 24],
-          ["below", middle, y + clampedR + 10],
+        const shown = retained?.hidden === false && retained.slotIndex >= 0;
+        const gap = shown || wide ? 7 : 16;
+        const planet = !wide && node.kind === "planet";
+        const ahead = !wide && moving && !shown && !planet && node.id !== nearby?.id;
+        if (planet) {
+          const dx = Math.max(0, -x, x - width), dy = Math.max(0, -y, y - panel);
+          if (Math.hypot(dx, dy) > Math.max(0, r - gap)) continue;
+        } else if (x < gap || x > width - gap || y < gap || y > panel - gap) continue;
+        if (!wide && r < (shown ? 4 : 7) && node.id !== nearby?.id) continue;
+        // During a fast turn, only promote a new contact if there will
+        // still be time to read it. A held label or course stays attached.
+        if (ahead && (Math.hypot(point.leadX / width, point.leadY / height) > .145 ||
+            point.approachingLimb || x + point.leadX < gap || x + point.leadX > width - gap ||
+            y + point.leadY < gap || y + point.leadY > panel - gap)) continue;
+        const min = 22 + Math.max(12, .7 * rem) * 6.78;
+        const limit = Math.min(width - 16, Math.max(min, Math.min(width * .39, rem * (node.kind === "planet" ? 12 : 9.25))));
+        const w = Math.round(Math.min(limit, Math.max(min, 31 + rem * .52 * node.label.length)));
+        const middle = Math.max(gap, Math.min(width - w - gap, x - w / 2));
+        const radius = Math.min(r, height * .26);
+        // Once an orbit fills the windscreen, let its tag slide onto the
+        // visible limb. Preserve its preferred side through the approach.
+        const edgeX = (v) => planet ? Math.max(gap, Math.min(width - gap - w, v)) : v;
+        const edgeY = (v) => planet ? Math.max(gap, Math.min(panel - gap - h, v)) : v;
+        // A distant planet can sweep from the throttle to the compass.
+        // Slide its label under those instruments along a shallow ramp
+        // instead of flipping it across the planet at each corner.
+        let above = y - radius - h - 10;
+        if (planet && panel > controls.underToolbar + 3 * h + 36) {
+          const course = placed[0]?.side === "pin" ? placed[0] : null;
+          let ceiling = controls.underToolbar;
+          if (course) {
+            const separation = Math.max(middle - course.left - course.w, course.left - middle - w);
+            const blend = Math.max(0, Math.min(1, 1 - (separation - 16) / Math.max(w, 115)));
+            ceiling += (h + 17) * blend * blend * (3 - 2 * blend);
+          }
+          above = Math.max(above, Math.min(ceiling, y - h - 8));
+        }
+        // A planet already beside the cockpit glass can travel down the
+        // same side of the aiming area, without flipping across the nose.
+        const glass = Math.min(104, width * .135);
+        const sideX = (v, right) => {
+          if (!cockpit || !planet) return edgeX(v);
+          const edge = width / 2 + (right ? glass + gap : -glass - w - gap);
+          return edgeX(right ? Math.max(v, edge) : Math.min(v, edge));
+        };
+        const candidates = [
+          ["top", middle, edgeY(above)],
+          ["below", middle, edgeY(y + radius + 10)],
+          ["right", sideX(x + radius + 10, true), edgeY(y - h / 2)],
+          ["left", sideX(x - radius - w - 10, false), edgeY(y - h / 2)],
         ];
-        // Prefer the same side while it fits. A one-pixel movement across a
-        // layout threshold should not send labels back and forth across a moon.
-        if (retained && !outside) {
-          const old = candidates.findIndex(([side]) => side === retained.dataset.side);
-          if (old > 0) candidates.unshift(...candidates.splice(old, 1));
-          if (Math.hypot(retained.previousLeft + w / 2 - x, retained.previousTop + h / 2 - y) < clampedR + h + w * .7) {
-            candidates.push(["pin", retained.previousLeft, retained.previousTop]);
-          }
-        }
-        if (tracked) {
-          for (let top = 8; top + h < height - 8; top += h + 8) {
-            for (const left of [8, width - w - 8, (width - w) / 2]) candidates.push(["pin", left, top]);
-          }
-        }
         let placement;
-        for (const [side, px, py] of candidates) {
+        const prior = retained?.slotIndex ?? -1;
+        for (let i = -1; i < candidates.length; i++) {
+          const slot = i === -1 ? prior : i;
+          if (slot < 0 || (i >= 0 && i === prior) || (shown && moving && !planet && i >= 0)) continue;
+          const [side, px, py] = candidates[slot];
           const left = Math.round(px), top = Math.round(py);
-          if (left < 6 || left + w > width - 6 || top < 7 || top + h > height - 10 ||
-            controls.occupied(left, top, w, h + (side === "out" ? 19 : 0))) continue;
-          const intersects = (p, radius) => {
-            const dx = Math.max(0, Math.abs(p.x - left - w / 2) - w / 2);
-            const dy = Math.max(0, Math.abs(p.y - top - h / 2) - h / 2);
-            return dx * dx + dy * dy < radius * radius;
+          if (left < gap || left + w > width - gap || top < gap || top + h > panel - gap ||
+            controls.occupied(left, top, w, h)) continue;
+          if (ahead) {
+            const nextX = left + point.leadX, nextY = top + point.leadY;
+            if (nextX < 5 || nextY < 5 || nextX + w > width - 5 || nextY + h > panel - 5 ||
+                controls.occupied(nextX, nextY, w, h)) continue;
+          }
+          const intersects = (p, radius, dx = 0, dy = 0) => {
+            const ax = Math.max(0, Math.abs(p.x - left - w / 2 + dx) - w / 2);
+            const ay = Math.max(0, Math.abs(p.y - top - h / 2 + dy) - h / 2);
+            return ax * ax + ay * ay < radius * radius;
           };
-          if (!wide && !isCockpit && ship?.r && intersects(ship, ship.r)) continue;
-          if (!wide && isCockpit && left < width * 0.5 + 95 && left + w > width * 0.5 - 95 &&
-            top < height * 0.48 + 75 && top + h > height * 0.48 - 75) continue;
-          if (lock && lock.node !== node && intersects(lock, lock.r + 18)) continue;
-          if (side !== "pin" && points.some((p) => p.node.id !== node.id && p.r > 9 && p.r < height * 0.28 && intersects(p, p.r * .92))) continue;
-          if (placed.some((p) => Math.abs(p.top - top) < h + 8 && left < p.left + p.w + 9 && p.left < left + w + 9)) continue;
-          placement = { side, left, top, w };
+          if (!wide && !cockpit && ship?.r && (intersects(ship, ship.r + gap) ||
+              ahead && intersects(ship, ship.r + gap, -point.leadX, -point.leadY))) continue;
+          if (cockpit && Math.abs(left + w / 2 - width / 2) < w / 2 + glass &&
+            top < height * .61 && top + h > height * .198) continue;
+          if (showAim && intersects({ x: width * (.5 + aimX * .14), y: height * (.44 + aimY * .14) }, 41)) continue;
+          if (lock && lock.node !== node && intersects(lock, Math.min(92, Math.max(24, lock.r + 18)))) continue;
+          if (ahead && nextLock && nextLock.node !== node) {
+            const guard = Math.min(92, Math.max(24, nextLock.r + 18));
+            if (intersects(nextLock, guard) || intersects(nextLock, guard,
+              nextLock.leadX - point.leadX, nextLock.leadY - point.leadY)) continue;
+          }
+          // A foreground satellite can cross a very large planet. Reserve
+          // its centre continuously rather than switching the whole disc
+          // on and off at a size threshold. Actual occlusion is tested in 3D.
+          if (!shown && points.some((p) => {
+            if (p.node.id === node.id || p.r <= (planet ? 24 : 9)) return false;
+            const guard = Math.min(p.r, height * .095);
+            return intersects(p, guard) || ahead &&
+              intersects(p, guard, p.leadX - point.leadX, p.leadY - point.leadY);
+          })) continue;
+          if (placed.some((p) => Math.abs(p.top - top) < h + gap && left < p.left + p.w + gap && p.left < left + w + gap)) continue;
+          placement = { side, slot, left, top, w };
+          if (cockpit && planet && (side === "right" || side === "left")) {
+            // A sideways offset around the aiming area can put a moon
+            // closer to the tag than the planet. Lead back to its limb.
+            const right = side === "right";
+            const span = Math.round((right ? left - x : x - left - w) - r - 4);
+            const lineX = right ? left - span : left + w, lineY = top + h / 2;
+            if (span > 8 && span < width * .24 && Math.abs(lineY - y) < h / 2 &&
+                !controls.occupied(lineX, lineY, span, 1) &&
+                !placed.some((p) => lineY > p.top && lineY < p.top + h &&
+                  lineX < p.left + p.w && lineX + span > p.left)) placement.leader = span;
+          }
           break;
         }
         if (!placement) continue;
-        placed.push(placement);
-        const { side, left, top } = placement;
-        let button = labels.get(node.id);
-        if (!button) {
-          button = document.createElement("button");
-          button.dataset.body = node.id;
-          button.append(document.createElement("small"), document.createElement("bdi"));
-          labels.set(node.id, button);
-          marks.append(button);
-        }
-        if (button.dataset.selected !== String(tracked)) button.dataset.selected = String(tracked);
-        if (button.nodeData !== node || button.outside !== outside) {
-          button.outside = outside;
-          button.nodeData = node;
-          button.dataset.kind = node.kind;
-          button.dataset.status = node.status ?? "";
-          button.firstChild.textContent = node.offline ? "Offline" : outside ? "Off view" : categories[node.kind];
-          button.lastChild.textContent = node.label;
-          button.title = `Fly to ${node.label} · ${node.caption}`;
-        }
-        if (button.dataset.side !== side) button.dataset.side = side;
-        if (side === "out" || side === "top" || side === "below") {
-          const tip = Math.round(Math.max(10, Math.min(w - 10, x - left)));
-          if (tip !== button.tip) {
-            button.style.setProperty("--tip", tip + "px");
-            button.tip = tip;
-          }
-        }
-        if (button.style.width !== w + "px") button.style.width = w + "px";
-        if (button.previousLeft !== left || button.previousTop !== top) {
-          button.style.transform = `translate(${left}px,${top}px)`;
-          button.previousLeft = left;
-          button.previousTop = top;
-        }
+        // A gap that exists for one animation frame is too short to read
+        // or tap. Only reveal a new contact once the slot has settled.
+        if (!shown && moving && !wide && !planet) {
+          // Reserve the candidate immediately. A lower-ranked contact cannot
+          // steal the last slot for a single frame as its timer expires.
+          placed.push(placement);
+          pending.add(node.id);
+          if (waiting.get(node.id)?.slot !== placement.slot) waiting.set(node.id, { slot: placement.slot, since: now });
+          if (now - waiting.get(node.id).since < 230) continue;
+        } else placed.push(placement);
+        marker(node, placement, x);
         keep.add(node.id);
       }
-      for (const [id, button] of labels) if (!keep.has(id)) {
-        button.remove();
-        labels.delete(id);
-      }
+      for (const id of waiting.keys()) if (!pending.has(id) || keep.has(id)) waiting.delete(id);
+      for (const [id, button] of labels) if (!keep.has(id) && !button.hidden) button.hidden = true;
     },
     dispose() {
       controls.dispose();

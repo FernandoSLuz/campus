@@ -113,7 +113,7 @@ const skySphereFragment = `
         float jitterZ = hash3(cell + 71.3) - 0.5;
         float dist = length(local - vec3(jitterX, jitterY, jitterZ) * 0.55);
         float twinkle = 0.82 + 0.18 * sin(time * (1.8 + rnd * 5.0) + rnd * 90.0);
-        float mag = smoothstep(0.38, 0.02, dist) * twinkle;
+        float mag = (1.0 - smoothstep(0.02, 0.38, dist)) * twinkle;
         vec3 starCol = mix(vec3(0.68, 0.86, 1.0), vec3(1.0, 0.84, 0.62), step(0.65, hash3(cell + 97.0)));
         col += starCol * mag * (layer == 0 ? 1.45 : 0.72);
       }
@@ -134,7 +134,7 @@ const skySphereFragment = `
     float rays = pow(abs(cos(atan(sunPlane.y, sunPlane.x) * 3.0 + 0.25)), 22.0) * exp(-ang * 14.0) * smoothstep(0.65, 0.99, sDot);
 
     col += sunTint * (corona * 0.78 + anamorphic * 1.15 + secondaryFlare * 0.22 + rays * 0.48);
-    col += vec3(1.0, 0.96, 0.90) * (1.85 * exp(-ang * 56.0) + smoothstep(0.022, 0.011, ang) * 1.6);
+    col += vec3(1.0, 0.96, 0.90) * (1.85 * exp(-ang * 56.0) + (1.0 - smoothstep(0.011, 0.022, ang)) * 1.6);
 
     gl_FragColor = vec4(col, 1.0);
   }
@@ -258,22 +258,29 @@ export function sky(renderer, scene, theme) {
 }
 
 // The globe and the outer atmosphere share one sphere.
-const globeVertex = `varying vec3 n, worldPos, sight;
+const globeVertex = `varying vec3 n, sight;
+  attribute vec3 water, rock, shelf;
+  attribute vec2 identity;
+  varying vec3 ocean, land, fringe;
+  varying float seed, frozen;
   void main(){
     n = normalize(mat3(modelMatrix) * normal);
-    vec4 wp = modelMatrix * vec4(position, 1.0);
-    worldPos = wp.xyz;
+    vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
+    ocean = water; land = rock; fringe = shelf;
+    seed = identity.x; frozen = identity.y;
     sight = isOrthographic ? vec3(0.0, 0.7784, 0.6272) : cameraPosition - wp.xyz;
     gl_Position = projectionMatrix * viewMatrix * wp;
   }`;
 
 const globeShader = `
-  varying vec3 n, worldPos, sight;
+  varying vec3 n, sight;
   uniform sampler2D field;
-  uniform float seed, frozen, warm, time;
-  uniform vec3 ocean, land, fringe, sunDir;
+  varying float seed, frozen;
+  varying vec3 ocean, land, fringe;
+  uniform float warm, time;
+  uniform vec3 sunDir;
 
-  // Seamless triplanar sample so planets look razor-sharp from EVERY 360-degree angle!
+  // Blend the three dominant projections across the entire sphere.
   vec4 triplanar(vec3 p, float scale, vec2 off) {
     vec3 w = pow(abs(p), vec3(4.0));
     w /= max(0.0001, w.x + w.y + w.z);
@@ -293,20 +300,29 @@ const globeShader = `
 
     vec2 off = vec2(seed, seed * 1.37);
     vec4 a = triplanar(p, 0.48, off);
-    vec4 b = triplanar(p + 0.14 * a.xyz, 1.32, off);
+    vec4 b = triplanar(p + 0.091 * a.rgg, 1.32, off);
     // Blend high-frequency terrain into view by distance to avoid a sudden
     // relief and cloud pop during an approach.
-    float detail = 1.0 - smoothstep(10., 34., length(sight));
-    vec4 c = mix(vec4(.5), triplanar(p + 0.08 * b.yzx, 3.85, off), .42 + .58 * detail);
+    float detail = 1.0 - smoothstep(10., 68., length(sight));
+    // Use a fixed height field. Changing the blend with range moved whole
+    // coastlines and city lights while the camera approached the planet.
+    vec4 c = triplanar(p + 0.051 * b.grg, 3.85, off);
 
     float h = a.r * 0.56 + b.g * 0.30 + c.b * 0.14;
-    float coast = smoothstep(0.492, 0.515, h);
+    float edge = clamp(fwidth(h) * .46, .0115, .049);
+    float coast = smoothstep(.5035 - edge, .5035 + edge, h);
     float ice = smoothstep(0.83, 1.04, abs(p.y) + 0.18 * b.y);
 
-    // Mountain relief normal perturbation via screen-space derivatives
-    float relief = h * coast;
-    vec2 slope = vec2(dFdx(relief), dFdy(relief));
-    float bumpLit = clamp(lit + dot(slope, vec2(-2.4, 2.1)) * coast, 0.0, 1.25);
+    // Differentiate the continuous terrain, never the hard coast mask.
+    // Resolve its gradient in the tangent plane so mountains keep their
+    // sunward side when the view rotates or approaches the surface.
+    vec3 dx = dFdx(p), dy = dFdy(p);
+    vec3 tx = cross(dy, p), ty = cross(p, dx);
+    float det = dot(dx, tx);
+    vec3 grad = (dFdx(h) * tx + dFdy(h) * ty) * sign(det) / max(abs(det), 1e-8);
+    vec3 ridge = normalize(p - grad * (.018 / (1. + .042 * length(grad))));
+    float relief = clamp(dot(ridge - p, sun), -.15, .15) * coast * (1. - ice);
+    float bumpLit = lit * (1. + relief * smoothstep(.04, .48, face) * (.18 + .82 * detail));
 
     vec3 shallow = mix(ocean, fringe, smoothstep(0.38, 0.51, h) * 0.72);
     vec3 terrain = mix(land * 0.48, land * 1.32, clamp(b.y * 0.55 + c.x * 0.45, 0.0, 1.0));
@@ -314,31 +330,37 @@ const globeShader = `
     vec3 base = mix(shallow, terrain, coast);
     base = mix(base, vec3(0.84, 0.91, 0.97), ice);
 
-    // Layered rotating volumetric clouds & crisp parallax cloud shadows right in-shader (saves 1 draw/planet!)
+    // Offset the cloud shadows toward the sun in the same surface pass.
     float cAng = time * 0.015;
     vec3 pCloud = vec3(p.x * cos(cAng) - p.z * sin(cAng), p.y, p.x * sin(cAng) + p.z * cos(cAng));
     vec4 cSwirl = triplanar(pCloud, 0.72, off + vec2(0.4, 0.1));
-    vec4 cWisp = triplanar(pCloud + 0.14 * cSwirl.yzx, 1.95, off + vec2(0.2, 0.5));
+    vec4 cWisp = triplanar(pCloud + .093 * cSwirl.grg, 1.95, off + vec2(0.2, 0.5));
     float cDensity = cSwirl.r * 0.58 + mix(.5, cWisp.g, .25 + detail * .75) * 0.42;
     float cover = smoothstep(0.49, 0.72, cDensity) * (1.0 - frozen * 0.82);
     float cShadow = triplanar(pCloud - sun * 0.025, 0.72, off + vec2(0.4, 0.1)).r;
     base *= 1.0 - 0.38 * smoothstep(0.50, 0.72, cShadow) * (1.0 - frozen * 0.8);
 
-    // Dazzling ocean specular sun glint
+    // Specular reflection from open water.
     vec3 halfVec = normalize(sun + eye);
     float spec = pow(max(0.0, dot(halfVec, p)), 64.0) * (1.0 - coast) * (1.0 - ice);
     vec3 col = base * (0.105 + 1.12 * bumpLit) + vec3(0.88, 0.95, 1.0) * spec * 1.2 * lit;
 
-    // Blend elevated volumetric clouds catching warm crimson-orange sunset light!
+    // A soft blue companion illuminates the shadowed hemisphere. Keep
+    // the relief visible on approach while the primary casts the rim.
+    float fill = smoothstep(-.18, .94, dot(p, normalize(vec3(-.81, .59, .46))));
+    vec3 fillColor = vec3(.18, .31, .53) * fill * (1. - lit);
+    col += base * fillColor;
+
+    // The thin twilight band warms the tops of clouds.
     float twilight = exp(-abs(day + 0.03) * 14.0);
     vec3 cloudCol = mix(vec3(0.04, 0.07, 0.14), vec3(0.96, 0.98, 1.0), lit) + vec3(0.85, 0.36, 0.14) * twilight * 0.65;
-    col = mix(col, cloudCol, cover * 0.84);
+    col = mix(col, cloudCol + fillColor * .64, cover * .84);
 
-    // Nocturnal city & orbital transit lights clustering along coastlines on the dark hemisphere!
+    // Night lights cluster along coasts.
     float cityMask = smoothstep(0.42, 0.72, b.r * 0.6 + c.x * 0.4) * coast * (1.0 - ice) * (1.0 - smoothstep(0.015, 0.085, abs(h - 0.53)));
     float citySpark = smoothstep(0.55, 0.84, triplanar(p, 11.5, off).a);
     float nightFactor = (1.0 - lit) * (1.0 - cover * 0.78);
-    col += vec3(1.0, 0.66, 0.24) * (0.06 * cityMask + 2.55 * cityMask * citySpark) * nightFactor;
+    col += vec3(1.0, 0.66, 0.24) * (.11 * cityMask + 2.72 * cityMask * citySpark) * nightFactor;
 
     // Faint auroral curtains are confined to polar latitudes at night.
     float pole = abs(p.y + .08 * sin(p.x * 7.0 + p.z * 3.0));
@@ -371,45 +393,54 @@ const biomes = [
   [0x281754, 0xc27fa2, 0xdf6dc4], // Crusader violet storm
 ];
 
-function globe(planet, theme, field, timeUniform) {
+// Position, palette and state vary per instance. Two draws cover the whole
+// chart, including the atmospheric shell of each world.
+export function createPlanets(planets, theme, field, timeUniform = { value: 0 }) {
+  const root = new THREE.Group();
+  if (!planets.length) return root;
   const warm = Number(theme === "studio");
-  const [ocean, land, fringe] = biomes[(planet.index + warm) % biomes.length].map((hex) =>
-    ({ value: new THREE.Color(hex).convertLinearToSRGB() }));
-
-  const geo = new THREE.SphereGeometry(planet.radius, 56, 36);
-  const earth = new THREE.Mesh(geo, new THREE.ShaderMaterial({
-    uniforms: {
-      field, time: timeUniform, sunDir: { value: SUN_DIR },
-      seed: { value: 0.784 + planet.index * 0.349 },
-      frozen: { value: Number(planet.offline) },
-      warm: { value: warm }, ocean, land, fringe,
-    },
-    vertexShader: globeVertex,
-    fragmentShader: globeShader,
-  }));
-  earth.position.set(planet.x, planet.y, planet.z);
-
-  // Layer 2: True Rayleigh/Mie Atmospheric Outer Halo Shell
-  const aura = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+  const geo = new THREE.SphereGeometry(1, 56, 36);
+  const identity = new THREE.InstancedBufferAttribute(new Float32Array(planets.length * 2), 2);
+  const water = new THREE.InstancedBufferAttribute(new Float32Array(planets.length * 3), 3);
+  const rock = new THREE.InstancedBufferAttribute(new Float32Array(planets.length * 3), 3);
+  const shelf = new THREE.InstancedBufferAttribute(new Float32Array(planets.length * 3), 3);
+  for (const [key, value] of Object.entries({ water, rock, shelf, identity })) geo.setAttribute(key, value);
+  const uniforms = { field, warm: { value: warm }, time: timeUniform, sunDir: { value: SUN_DIR } };
+  const earth = new THREE.InstancedMesh(geo, new THREE.ShaderMaterial({
+    uniforms, vertexShader: globeVertex, fragmentShader: globeShader,
+  }), planets.length);
+  const aura = new THREE.InstancedMesh(geo, new THREE.ShaderMaterial({
     side: THREE.BackSide, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
-    uniforms: { warm: { value: warm }, frozen: { value: Number(planet.offline) }, sunDir: { value: SUN_DIR } },
-    vertexShader: globeVertex,
-    fragmentShader: `varying vec3 n, sight; uniform float warm, frozen; uniform vec3 sunDir;
+    uniforms, vertexShader: globeVertex,
+    fragmentShader: `varying vec3 n, sight; uniform float warm; varying float frozen; uniform vec3 sunDir;
       void main(){
         vec3 p = normalize(n);
         float facing = dot(p, normalize(sight));
         float day = smoothstep(-0.52, 0.92, dot(p, normalize(sunDir)));
-        float rim = pow(clamp(-facing * 1.72, 0.0, 1.0), 7.5);
+        float rim = pow(clamp(-facing * 1.78, 0.0, 1.0), 5.2);
         vec3 tint = mix(vec3(0.22, 0.68, 1.0), vec3(1.0, 0.48, 0.16), warm);
         tint = mix(tint, vec3(0.45, 0.52, 0.65), frozen * 0.75);
         gl_FragColor = vec4(tint * (0.22 + 1.35 * day), rim * (0.35 + 0.65 * day));
       }`,
-  }));
-  aura.scale.setScalar(1.19);
+  }), planets.length);
+  const matrix = new THREE.Matrix4(), color = new THREE.Color();
+  planets.forEach((planet, i) => {
+    const { x, y, z, radius: r } = planet;
+    const index = planet.index ?? i;
+    identity.setXY(i, .784 + index * .349, Number(!!planet.offline));
+    const palette = biomes[(index + warm) % biomes.length];
+    for (const [j, channel] of [water, rock, shelf].entries()) {
+      color.setHex(palette[j]).convertLinearToSRGB().toArray(channel.array, i * 3);
+    }
+    earth.setMatrixAt(i, matrix.makeScale(r, r, r).setPosition(x, y, z));
+    const air = r * 1.19;
+    aura.setMatrixAt(i, matrix.makeScale(air, air, air).setPosition(x, y, z));
+  });
+  earth.name = "planet-surfaces";
+  aura.name = "planet-atmospheres";
   aura.renderOrder = 2;
-  earth.add(aura);
-
-  return earth;
+  root.add(earth, aura);
+  return root;
 }
 
 /** Glowing curved hyperspace jump-lanes connecting planets in the Star Map view. */
@@ -436,10 +467,4 @@ export function createJumpLanes(planets, theme) {
     group.add(new THREE.Line(geo, mat));
   }
   return group;
-}
-
-export function createPlanets(planets, theme, field, timeUniform = { value: 0 }) {
-  const root = new THREE.Group();
-  for (const planet of planets) root.add(globe(planet, theme, field, timeUniform));
-  return root;
 }

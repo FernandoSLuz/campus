@@ -114,6 +114,34 @@ try {
   await key("ArrowRight", "ArrowRight", 39, "rawKeyDown");
   await wait(`${game}.pilot.vx > 10`);
   const boosted = (await metrics()).pilot;
+  assert.ok(initial.systemCount > 1 && initial.orbitSize > initial.route.length);
+  await read(() => {
+    window.courseButton = document.querySelector(".flight-labels button[data-selected=true]");
+    window.crossingLog = [];
+    window.watchCrossing = () => {
+      const m = campus.cena.medidas();
+      const selected = document.querySelector(".flight-labels button[data-selected=true]");
+      const pos = selected?.getBoundingClientRect();
+      crossingLog.push({ same: courseButton === selected && !!pos?.width, builds: m.orbitBuilds,
+        x: pos?.left, y: pos?.top, id: m.systemId });
+      if (crossingLog.length < 240 && !window.finishedCrossing) requestAnimationFrame(watchCrossing);
+    };
+    watchCrossing();
+  });
+  await wait(`${game}.systemId !== ${JSON.stringify(initial.systemId)}`);
+  const crossed = await metrics();
+  assert.equal(crossed.orbitSize, initial.orbitSize);
+  assert.equal(crossed.orbitBuilds, initial.orbitBuilds, "changing docking range must not replace the scene");
+  assert.equal(crossed.selected, initial.selected);
+  const crossing = await read(() => {
+    window.finishedCrossing = true;
+    watchCrossing();
+    return crossingLog;
+  });
+  assert.ok(crossing.length >= 3 && new Set(crossing.map((s) => s.id)).size === 2);
+  assert.ok(crossing.every((frame) => frame.same && frame.builds === initial.orbitBuilds &&
+    frame.x === crossing[0].x && frame.y === crossing[0].y), "course stayed pinned across the boundary");
+  console.log(`System crossing kept ${crossed.orbitSize} orbital bodies and one compass button across ${crossing.length} frames.`);
   await key("Space", " ", 32, "rawKeyDown");
   await wait(`${game}.pilot.vx === 0 && ${game}.pilot.vz === 0`);
   const held = (await metrics()).pilot;
@@ -237,7 +265,7 @@ try {
   assert.equal(await read(() => document.documentElement.scrollWidth), 390);
   await click("#perspective", true);
   await wait(`${game}.overview && document.querySelectorAll(".flight-labels [data-kind=planet]").length >= 2`);
-  const label = await read(() => document.querySelectorAll(".flight-labels button")[1].dataset.body);
+  const label = await read(() => document.querySelectorAll(".flight-labels button:not([hidden])")[1].dataset.body);
   await click(".flight-labels button:nth-child(2)", true);
   await wait(`!${game}.overview && ${game}.nearby === ${JSON.stringify(label)}`);
   const stick = await point("#move-stick");
@@ -254,10 +282,83 @@ try {
   await read(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))));
   assert.deepEqual((await metrics()).pilot, stopped, "A second finger holds the brake while steering");
   await nav.enviar("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await crossingReplay();
   console.log("Flight passed metrics, keyboard movement/boost/brake, overview, star chart, directory travel, explicit action and mobile touch.");
 } catch (error) {
   console.error(await metrics().catch(() => null));
   throw error;
 } finally {
   await nav.fechar();
+}
+
+// Reproduce an archive fly-by followed by a cockpit return leg. Drive the
+// application at fixed time steps so short-lived labels fail deterministically
+// even on a host where the software GPU only produces a few frames a second.
+async function crossingReplay() {
+  await nav.enviar("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await nav.enviar("Emulation.setDeviceMetricsOverride", { width: 1360, height: 681, mobile: false, deviceScaleFactor: 1 });
+  const url = new URL("/?tool=demo&motion=off&mode=flight&pack=orbital&camera=chase", nav.url);
+  await nav.enviar("Page.navigate", { url: url.href });
+  await wait(`location.href === ${JSON.stringify(url.href)} && ${game}?.theme === "orbital" && ${game}.draws > 0`);
+  await read(async () => {
+    campus.estado.fluxo?.close();
+    const canvas = document.querySelector("#tela");
+    canvas.focus({ preventScroll: true });
+    const native = requestAnimationFrame.bind(window), cancel = cancelAnimationFrame.bind(window);
+    await new Promise((done) => native(() => native(done)));
+    const pending = new Map();
+    let token = 0, clock = performance.now();
+    window.requestAnimationFrame = (work) => { pending.set(--token, work); return token; };
+    window.cancelAnimationFrame = (id) => id < 0 ? pending.delete(id) : cancel(id);
+    window.nextFlightFrame = () => new Promise((done) => native(() => {
+      clock += 1000 / 24;
+      const tasks = [...pending.values()];
+      pending.clear();
+      for (const task of tasks) task(clock);
+      const { cockpit, selected, orbitSize, orbitBuilds, systemId } = campus.cena.medidas();
+      const labels = [...document.querySelectorAll(".flight-labels button:not([hidden])")].map((el) => {
+        const { left, right, top, bottom } = el.getBoundingClientRect();
+        return { id: el.dataset.body, left, right, top, bottom };
+      });
+      done({ cockpit, selected, orbitSize, orbitBuilds, systemId, labels });
+    }));
+    const drag = { pointerType: "touch", bubbles: true, cancelable: true, pointerId: 9, button: 0, clientY: 360 };
+    for (const type of ["pointerdown", "pointermove", "pointerup", "lostpointercapture"]) {
+      canvas.dispatchEvent(new PointerEvent(type, { ...drag, clientX: type === "pointermove" ? 671 : 420 }));
+    }
+  });
+  const seen = new Map(), systems = [];
+  let last;
+  for (let i = 0; i < 166; i++) {
+    if (i === 0 || i === 52) await key("ShiftLeft", "Shift", 16, i ? "keyUp" : "rawKeyDown");
+    if (i === 0 || i === 65) await key("KeyW", "w", 87, i ? "keyUp" : "rawKeyDown");
+    if (i === 68 || i === 69) await key("Space", " ", 32, i === 68 ? "rawKeyDown" : "keyUp");
+    if (i === 86) await key("KeyC", "c", 67);
+    if (i === 91 || i === 150) await key("KeyS", "s", 83, i === 91 ? "rawKeyDown" : "keyUp");
+    const frame = await read(() => window.nextFlightFrame());
+    if (frame.systemId !== systems.at(-1)) systems.push(frame.systemId);
+    assert.equal(frame.cockpit, i >= 86);
+    assert.equal(frame.orbitBuilds, 1);
+    if (last) assert.equal(frame.orbitSize, last.orbitSize);
+    assert.ok(frame.labels.some((label) => label.id === frame.selected), `lost course on frame ${i}`);
+    for (const [j, label] of frame.labels.entries()) {
+      const { id, left, right, top, bottom } = label;
+      assert.ok(left >= 0 && right <= 1360 && top >= 0 && bottom <= 681 && right > left && bottom > top);
+      for (const b of frame.labels.slice(j + 1)) {
+        assert.ok(right <= b.left || b.right <= left || bottom <= b.top || b.bottom <= top, `${id} overlaps ${b.id} on frame ${i}`);
+      }
+      const prior = last?.labels.find((p) => p.id === id);
+      if (prior && last.cockpit === frame.cockpit) {
+        assert.ok(Math.hypot(left - prior.left, top - prior.top) < 64, `${id} switched sides on frame ${i}`);
+      } else seen.set(id, i);
+    }
+    for (const { id } of last?.labels ?? []) {
+      if (!frame.labels.some((l) => l.id === id) && seen.get(id) && frame.cockpit === last.cockpit) {
+        assert.ok(i - seen.get(id) >= 4, `${id} flashed from frame ${seen.get(id)} to ${i}`);
+      }
+    }
+    last = frame;
+  }
+  assert.ok(seen.size >= 4 && systems.length === 3 && systems[0] === systems[2]);
+  console.log("Archive fly-by and cockpit return kept the course, orbit population and label positions stable for 166 frames.");
 }

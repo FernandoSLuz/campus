@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { buildAtlas, chartEntries, moonKey, planetKey, sector } from "../pagina/flight-data.js";
-import { advance, approach, dockable, flightBounds } from "../pagina/flight-pilot.js";
-import { createSector, updateSectorStatus } from "../pagina/flight-art.js";
+import { buildAtlas, chartEntries, moonKey, planetKey, sector, nearestPlanet, orbitalScene, inPlanetShadow, bearingTo } from "../pagina/flight-data.js";
+import { createPlanets } from "../pagina/flight-sky.js";
+import { advance, approach, chaseLift, dockable, flightBounds, SHIP_RADIUS, upcomingDock } from "../pagina/flight-pilot.js";
+import { createSector, createSignals, updateSectorStatus } from "../pagina/flight-art.js";
 
 const world = {
   ambientes: [
@@ -32,6 +33,16 @@ const host = {
   openRequest() {},
   openArchive() {},
 };
+
+test("reserving a future reticle on a fast approach cannot grant a docking action", () => {
+  const nodes = [{ kind: "moon", id: "moon", x: 0, y: 1, z: 0, radius: 1.4 }];
+  const pilot = { x: -6, y: 1, z: 0, vx: 14 };
+  assert.equal(upcomingDock(pilot, nodes), nodes[0]);
+  assert.equal(dockable(pilot, nodes), undefined);
+  assert.equal(upcomingDock({ ...pilot, vx: -14 }, nodes), undefined);
+  assert.equal(upcomingDock({ ...pilot, y: 9 }, nodes), undefined);
+  assert.equal(dockable({ ...pilot, x: -3.7, vx: 0 }, nodes), nodes[0]);
+});
 
 test("braking takes priority over a held boost, without drift or turning", () => {
   const pilot = { ...approach(null, []), vx: 19, vz: 5, bank: .7 };
@@ -179,7 +190,154 @@ test("sector status updates recolor provider beacons without replacing geometry"
   assert.ok(beacon, "provider beacon batch is present");
   const color = beacon.getColorAt(0, new THREE.Color());
   assert.ok(color.b > color.r, "active provider beacon is cool and visible");
-  const belt = root.children.find((child) => child.material?.uniforms?.activeLanes);
+  const belt = root.children.find((child) => child.name === "provider-rings");
   assert.ok(belt, "provider rings expose live status lanes");
-  assert.equal(belt.material.uniforms.activeLanes.value[0], 1);
+  assert.equal(belt.geometry.attributes.laneInfo.getY(0), 1);
+});
+
+test("the scene spans a whole approach while docking remains local", () => {
+  const atlas = buildAtlas(world, { ...host, aoVerUso() {} });
+  const { systems, bodies } = orbitalScene(atlas);
+  assert.equal(systems.size, 3);
+  const nodes = new Set(bodies.map((n) => n.id));
+  for (const id of ["moon/project", "moon/away-project", "provider/provider-home", "provider/provider-away"]) {
+    assert.ok(nodes.has(id), id);
+  }
+  const field = { value: null };
+  const sectorRoot = createSector(bodies, "studio", field);
+  const globes = createPlanets(atlas.planets, "studio", field);
+  const planet = globes.getObjectByName("planet-surfaces"), air = globes.getObjectByName("planet-atmospheres");
+  assert.ok(planet.isInstancedMesh && air.isInstancedMesh);
+  assert.equal(planet.count, 3);
+  assert.equal(planet.geometry.attributes.identity.getY(1), 1, "the offline world keeps its own appearance");
+  let calls = 0;
+  sectorRoot.traverse((object) => { if (object.isMesh) calls++; });
+  assert.ok(calls <= 5, "the second system costs no extra draws");
+  const belt = sectorRoot.getObjectByName("provider-rings");
+  assert.equal(belt.count, 2);
+  const transform = new THREE.Matrix4();
+  const masks = belt.geometry.attributes.laneInfo;
+  const awake = bodies.map((n) => ({ ...n, status: n.id === "provider/provider-away" ? "active" : "idle" }));
+  updateSectorStatus(sectorRoot, awake);
+  assert.equal(masks.getY(0), 0);
+  assert.equal(masks.getY(1), 1, "activity on the second world cannot light the first");
+  const signals = createSignals();
+  assert.equal(signals.update(awake, 0, true), true);
+  signals.mesh.getMatrixAt(0, transform);
+  assert.ok(transform.elements[12] > 36, "the moving glow uses the matching planet's orbit");
+  let last, changes = 0;
+  for (let x = 0; x <= 44; x += .25) {
+    const current = nearestPlanet(atlas.planets, { x, z: .35 });
+    if (last && last !== current) changes++;
+    last = current;
+    assert.ok(systems.get(current.id).every((n) => n.environment === current.environment));
+    for (const i of [0, 1]) {
+      belt.getMatrixAt(i, transform);
+      assert.equal(transform.elements[12], atlas.planets[i].x);
+      air.getMatrixAt(i, transform);
+      assert.equal(transform.elements[12], atlas.planets[i].x);
+    }
+  }
+  assert.equal(changes, 1);
+});
+
+
+
+test("labels cannot shine through distant planets and the compass stays relative to the ship", () => {
+  const eye = { x: 0, y: 0, z: 14, heading: 0 };
+  const near = { id: "world", x: 0, y: 0, z: 0, radius: 4 };
+  const other = { id: "far", x: 0, y: 0, z: -42, radius: 4 };
+  const bodies = [other, near];
+  assert.equal(inPlanetShadow(eye, other, bodies), true);
+  assert.equal(inPlanetShadow(eye, near, bodies), false);
+  assert.equal(inPlanetShadow(eye, { x: 0, y: 0, z: 7 }, bodies), false);
+  assert.equal(inPlanetShadow(eye, { x: 0, y: 19, z: -10 }, bodies), false);
+  assert.equal(inPlanetShadow(eye, { x: 0, y: 0, z: -10 }, bodies), true);
+  assert.deepEqual(bearingTo(eye, other), { degrees: 0, range: 56 });
+  assert.deepEqual(bearingTo(eye, { x: 10, y: 0, z: 14 }), { degrees: 90, range: 10 });
+  assert.equal(bearingTo({ ...eye, heading: Math.PI * 1.5 }, other).degrees, -90);
+  assert.equal(bearingTo({ ...eye, heading: Math.PI / 2 }, other).degrees, 90);
+});
+
+test("docking uses altitude as well as horizontal distance", () => {
+  const target = { kind: "provider", x: 2, y: -2.3, z: 0, radius: .78 };
+  assert.equal(dockable({ x: 2, y: 9.5, z: 0 }, [target]), undefined);
+  assert.equal(dockable({ x: 2, y: -1, z: 1 }, [target]), target);
+});
+
+test("turning away from a world at low altitude keeps the entire chase arm outside its surface", () => {
+  const node = { kind: "planet", x: 0, y: -1.6, z: 0, radius: 4.35 };
+  const moon = { kind: "moon", x: 0, y: 0, z: 0, radius: 1.18 };
+  const arm = new THREE.Vector3(), axis = new THREE.Vector3();
+  for (const n of [node, moon]) for (const y of [-6.5, -3.5, -.9, 0, 2.4, 9.5]) for (const back of [6.4, 8.55]) {
+    const pilot = { x: 0, y, z: n.radius + 2 };
+    const ray = new THREE.Line3(new THREE.Vector3(0, y, pilot.z), new THREE.Vector3());
+    const centre = new THREE.Vector3(0, n.y, 0), sample = new THREE.Vector3();
+    let last = 0;
+    for (let i = 0; i <= 1440; i++) {
+      const yaw = i * Math.PI / 720;
+      arm.set(Math.sin(yaw) * back, 2.38, Math.cos(yaw) * back);
+      const turn = chaseLift(pilot, arm, [n]);
+      assert.ok(Math.abs(turn - last) < .054, "no abrupt elevation change");
+      last = turn;
+      arm.applyAxisAngle(axis.set(-arm.z, 0, arm.x).normalize(), turn);
+      ray.end.copy(ray.start).add(arm);
+      ray.closestPointToPoint(centre, true, sample);
+      assert.ok(sample.distanceTo(centre) > n.radius + .22, `camera collision at bearing ${i / 4}`);
+    }
+    assert.equal(last, 0, "looking at a planet needs no camera adjustment");
+  }
+});
+
+test("boosted turns and chart arrivals clear the actual hardware, including the underside of an archive", () => {
+  const planet = { id: "base", kind: "planet", x: 0, y: -1.6, z: 0, radius: 4.35, moons: [], providers: [] };
+  // Measure the artwork separately. Include the mast beacon, exclude the
+  // flat orbit graphic which is a guide, not a solid.
+  const boxes = new Map();
+  for (const kind of ["room", "request", "archive", "provider"]) {
+    const art = createSector([planet, { kind, id: kind, x: 0, y: 0, z: 0, crew: 3, orbit: 5.65 }], "orbital");
+    const box = new THREE.Box3();
+    art.updateMatrixWorld();
+    art.traverse((o) => { if (o.isMesh && o.name !== "provider-rings") box.expandByObject(o); });
+    assert.ok(!box.isEmpty());
+    boxes.set(kind, box);
+  }
+
+  planet.moons = Array.from({ length: 7 }, (_, i) => ({
+    id: `moon-${i}`, kind: "moon", belt: { id: `belt-${i}`, kind: "archive" },
+    satellites: ["room", "request", "room"].map((kind, j) => ({ id: `sat-${i}-${j}`, kind, crew: 3 })),
+  }));
+  planet.providers = Array.from({ length: 5 }, (_, i) => ({ id: `station-${i}`, kind: "provider" }));
+  const nodes = sector(planet), bounds = flightBounds([planet]);
+  const offset = new THREE.Vector3();
+  function clear(pilot) {
+    for (const n of nodes) {
+      offset.set(pilot.x - n.x, pilot.y - n.y, pilot.z - n.z);
+      const d = boxes.get(n.kind)?.distanceToPoint(offset) ?? offset.length() - n.radius;
+      assert.ok(d >= SHIP_RADIUS - 1e-4, `${n.id} clearance ${d}`);
+    }
+  }
+  for (const target of nodes) clear(approach(target, nodes));
+  for (let i = 0; i < 90; i += 2) {
+    const angle = i * Math.PI / 90;
+    const pilot = { x: 22 * Math.sin(angle), y: i % 9 - 3, z: 22 * Math.cos(angle),
+      vx: 0, vy: 0, vz: 0, bank: 0, heading: angle };
+    for (let frame = 0; frame < 126; frame++) {
+      const { x, y, z } = pilot;
+      if (frame === 84) pilot.heading += 1.94;
+      pilot.pitch = Math.sin(.049 * frame + i) * .57;
+      advance(pilot, { x: Math.cos(frame * .047 + i) * .52, z: -1, run: true }, 1 / 24, nodes, bounds);
+      assert.ok(Math.hypot(pilot.x - x, pilot.y - y, pilot.z - z) < .86, "no teleport after a glancing impact");
+      clear(pilot);
+    }
+  }
+});
+
+test("a passing satellite does not flash an action as the pilot crosses a docking zone", () => {
+  const room = { id: "sat", kind: "room", x: 0, y: 0, z: 0, radius: .58 };
+  const moving = { x: 0, y: 2.72, z: 0, vx: 19, vy: 0, vz: 0 };
+  assert.equal(dockable(moving, [room]), undefined);
+  assert.equal(dockable(moving, [room], room.id), room, "an existing prompt stays until physically out of reach");
+  assert.equal(dockable({ ...moving, vx: 0 }, [room]), room, "braking enables the action right away");
+  assert.equal(dockable({ ...moving, x: 10 }, [room], room.id), undefined);
 });

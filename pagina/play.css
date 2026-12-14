@@ -177,16 +177,29 @@
   content: ""; position: absolute; inset: auto auto -5px var(--tip); width: 7px; height: 7px;
   background: var(--accent); transform: translateX(-50%) rotate(45deg);
 }
-.flight-labels button[data-side=pin]::after { display: none; }
+[data-gameplay=flight] .flight-labels button[hidden] { display: none; }
+[data-gameplay=flight] .flight-labels button[data-side=pin] {
+  justify-items: start; padding-left: 34px; text-align: left; border-radius: 6px;
+}
+.flight-labels button[data-side=pin]::after {
+  width: 15px; height: 18px; left: 10px; top: calc(50% - 9px);
+  transform: rotate(var(--bearing)); clip-path: polygon(50% 0%, 100% 100%, 50% 76%, 0 100%);
+}
+.flight-labels button[data-side=pin] small { font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+@media (prefers-reduced-motion: no-preference) {
+  .flight-labels button:not([hidden]) { animation: reveal-marker .135s ease-out; }
+}
 [data-gameplay=flight] .flight-labels button[data-selected=true] {
   border-color: var(--accent);
   box-shadow: 0 0 12px #56cfed33, inset 0 0 14px #6fc4fc16;
 }
-.flight-labels button[data-side=below]::after { inset: -4px auto auto var(--tip); }
-.flight-labels button[data-side=out]::before {
-  content: ""; position: absolute; top: 100%; left: var(--tip); width: 1px; height: 15px; background: var(--accent);
+.flight-labels button:is([data-side=right], [data-side=left])::before {
+  content: ""; position: absolute; top: 50%; width: var(--leader, 0); height: 1px;
+  background: var(--accent); opacity: .72; pointer-events: none;
 }
-.flight-labels button[data-side=out]::after { bottom: -19px; }
+.flight-labels button[data-side=right]::before { right: 100%; }
+.flight-labels button[data-side=left]::before { left: 100%; }
+.flight-labels button[data-side=below]::after { inset: -4px auto auto var(--tip); }
 .flight-labels button[data-side=right]::after { inset: 50% auto auto -4px; transform: translateY(-50%) rotate(45deg); }
 .flight-labels button[data-side=left]::after { inset: 50% -4px auto auto; transform: translateY(-50%) rotate(45deg); }
 .flight-labels button small { text-transform: uppercase; font-size: max(12px, .7rem); letter-spacing: .08em; color: var(--accent); }
@@ -226,6 +239,31 @@
   [data-gameplay=flight] #play-action:not([hidden]) { padding-inline: 4px; max-width: calc(100% - 182px); }
   [data-gameplay=flight] #return-stop::before { content: none; }
   .flight-speed { display: none; }
+}
+/* Keep flight controls clear of the instrument glass. The full control
+   guide remains available from Help and from the canvas description. */
+[data-gameplay=flight] .flight-labels [data-side=pin] small {
+  text-transform: none;
+  white-space: nowrap;
+}
+[data-gameplay=flight] .flight-labels button[data-dense=true] {
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 7px;
+}
+.flight-labels button[data-dense=true] bdi { grid-area: 1 / 1; }
+.flight-labels button[data-dense=true] small { grid-area: 1 / 2; }
+.cockpit-active:not(.wide) #play-hint { display: none; }
+[data-gameplay=flight] .cockpit-active:not(.wide) #play-action:not([hidden]) {
+  inset: auto 12px 31% auto;
+  max-width: calc(100% - 24px);
+  transform: none;
+}
+@container (min-width: 570px) {
+  [data-gameplay=flight] .cockpit-active:not(.wide) #play-action:not([hidden]) {
+    inset: 66px 12px auto auto;
+    max-width: min(38%, 26rem);
+    gap: 8px;
+  }
 }
 [data-gameplay=flight] .wide :is(#play-jump, #move-stick) { display: none; }
 [data-gameplay=flight] #play-action[hidden] { display: none; }

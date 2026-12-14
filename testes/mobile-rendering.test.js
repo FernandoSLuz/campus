@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Box3, Vector3 } from "three";
+import { SHIP_RADIUS } from "../pagina/flight-pilot.js";
 import { createShip } from "../pagina/flight-ship.js";
 import { HEIGHT, RADIUS } from "../pagina/play-physics.js";
 import { createAvatar } from "../pagina/play-avatar.js";
@@ -52,7 +53,7 @@ for (const theme of ["studio", "orbital"]) {
     for (const i of [0, 1]) assert.deepEqual(vertices[i].array, rest[i], "knees return to the rest pose without drift");
   });
 
-  test(`${theme} flight keeps one shared exhaust draw and no collapsed triangles`, () => {
+  test(`${theme} flight keeps the hull and glazing closed with one shared exhaust draw`, () => {
     const ship = createShip({ theme });
     const parts = [];
     const a = new Vector3(), b = new Vector3(), c = new Vector3();
@@ -61,13 +62,27 @@ for (const theme of ["studio", "orbital"]) {
       parts.push(part);
       const source = part.geometry.index ? part.geometry.toNonIndexed() : part.geometry;
       const positions = source.attributes.position;
+      const edges = new Map();
       for (let i = 0; i < positions.count; i += 3) {
         a.fromBufferAttribute(positions, i);
         b.fromBufferAttribute(positions, i + 1);
         c.fromBufferAttribute(positions, i + 2);
+        if (!part.material.transparent) {
+          for (const v of [a, b, c]) {
+            const sweptZ = v.z + Math.max(0, Math.abs(v.x) - .88) * .26;
+            assert.ok(Math.hypot(v.x, v.y, sweptZ) * .92 <= SHIP_RADIUS, "boost stays in the flight envelope");
+          }
+          const keys = [a, b, c].map((v) => v.toArray().join(","));
+          for (let edge = 0; edge < 3; edge++) {
+            const from = keys[edge], to = keys[(edge + 1) % 3];
+            const key = from < to ? `${from}/${to}` : `${to}/${from}`;
+            edges.set(key, (edges.get(key) ?? 0) + (from < to ? 1 : -1));
+          }
+        }
         const area = a.sub(c).cross(b.sub(c)).lengthSq();
         assert.ok(Number.isFinite(area) && area > 0);
       }
+      for (const [edge, winding] of edges) assert.equal(winding, 0, `open or inverted rim at ${edge}`);
     });
     assert.equal(parts.length, 3);
     const plumes = parts.filter((part) => part.material.transparent);

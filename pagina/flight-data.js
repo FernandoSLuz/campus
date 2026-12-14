@@ -49,8 +49,8 @@ export function buildAtlas(world, host) {
   return { bodies, planets, home };
 }
 
-// Only the local system needs detailed meshes. Keep chart entries complete
-// and bring a selected object into the last slot of its own orbit on demand.
+// A physical orbit has a fixed number of slots. The full chart stays
+// searchable, including a selected destination outside the first page.
 function visible(items, chosen, count) {
   const list = items.slice(0, count);
   if (chosen && !list.some((item) => item.id === chosen.id)) {
@@ -59,7 +59,7 @@ function visible(items, chosen, count) {
   }
   return list;
 }
-export function orbitHeight(x, z) { return -1.6 + .32 * x + .38 * z; }
+export function orbitHeight(x, z) { return -1.6 + .27 * x - .185 * z; }
 export function sector(planet, target) {
   if (!planet) return [];
   const nodes = [planet];
@@ -81,6 +81,48 @@ export function sector(planet, target) {
     nodes.push({ ...provider, x: planet.x + dx, z: planet.z + dz, y: orbitHeight(dx, dz), radius: .78, orbit: r });
   });
   return nodes;
+}
+
+// Never use the closest planet to decide which scenery exists. Build this
+// only on a new snapshot or explicit chart selection, never during steering.
+export function orbitalScene(atlas, target) {
+  const systems = new Map();
+  const bodies = [];
+  for (const planet of atlas.planets) {
+    const group = sector(planet, target);
+    systems.set(planet.id, group);
+    bodies.push(...group);
+  }
+  const key = JSON.stringify(bodies.map((n) =>
+    [n.id, n.kind, n.x, n.y, n.z, n.radius, Math.min(3, n.crew ?? 0)]));
+  return { systems, bodies, key, byId: new Map(bodies.map((n) => [n.id, n])) };
+}
+
+// Use a camera-to-object segment, including planets whose centres project
+// outside the viewport. A 2D disc alone lets far labels shine through the
+// curved horizon and can hide a station in front of its own planet.
+export function inPlanetShadow(eye, body, planets, inset = 0) {
+  const x = body.x - eye.x, y = body.y - eye.y, z = body.z - eye.z;
+  const length2 = x * x + y * y + z * z;
+  if (length2 < .0001) return false;
+  for (const p of planets) {
+    if (p.id === body.id) continue;
+    const a = p.x - eye.x, b = p.y - eye.y, c = p.z - eye.z;
+    const t = (a * x + b * y + c * z) / length2;
+    if (t <= 0 || t >= 1) continue;
+    const dx = a - t * x, dy = b - t * y, dz = c - t * z;
+    if (dx * dx + dy * dy + dz * dz < (p.radius + inset) ** 2) return true;
+  }
+  return false;
+}
+
+// Compass bearings are relative to the nose. A target directly ahead has
+// zero bearing even after yawing through a full revolution.
+export function bearingTo(pilot, target) {
+  const dx = target.x - pilot.x, dz = target.z - pilot.z;
+  const angle = Math.atan2(dx, -dz) + pilot.heading;
+  return { degrees: Math.round(Math.atan2(Math.sin(angle), Math.cos(angle)) * 180 / Math.PI),
+    range: Math.round(Math.hypot(dx, dz, target.y - pilot.y)) };
 }
 
 export function nearestPlanet(planets, point) {

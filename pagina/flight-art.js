@@ -11,51 +11,72 @@ export function disposeTree(root) {
   });
 }
 
-// One continuous inclined belt with a separate lane for each live relay.
-// The penumbra is the shadow of the actual planet projected onto that belt.
-function rings(center, stations, field, theme) {
-  const geometry = new THREE.RingGeometry(5.27, stations.at(-1).orbit + .35, 156).rotateX(-Math.PI / 2);
+// Every system gets its own inclined belt. One instance carries the
+// planet's position, outer radius and five independent status bits.
+function rings(groups, field, theme) {
+  const geometry = new THREE.RingGeometry(5.27, 7.92, 144).rotateX(-Math.PI / 2);
   const a = geometry.attributes.position;
-  for (let i = 0; i < a.count; i++) a.setY(i, orbitHeight(a.getX(i), a.getZ(i)) - center.y);
-  const states = new Float32Array(5);
-  stations.forEach((n, j) => { states[j] = Number(n.status === "active"); });
-  const belt = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
+  for (let i = 0; i < a.count; i++) a.setY(i, orbitHeight(a.getX(i), a.getZ(i)) - orbitHeight(0, 0));
+  const lanes = new THREE.InstancedBufferAttribute(new Float32Array(groups.length * 2), 2);
+  geometry.setAttribute("laneInfo", lanes);
+  const belt = new THREE.InstancedMesh(geometry, new THREE.ShaderMaterial({
     side: THREE.DoubleSide, transparent: true, depthWrite: false, forceSinglePass: true,
-    uniforms: { field, activeLanes: { value: states }, warm: { value: Number(theme === "studio") },
-      outer: { value: stations.at(-1).orbit + .35 } },
-    vertexShader: `varying vec3 pos;
-      void main(){pos=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    uniforms: { field, warm: { value: Number(theme === "studio") } },
+    vertexShader: `attribute vec2 laneInfo; varying vec2 limits; varying vec3 pos;
+      void main(){
+        limits=laneInfo; pos=position;
+        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+      }`,
     fragmentShader: `
       uniform sampler2D field;
-      uniform float activeLanes[5], warm, outer;
+      uniform float warm; varying vec2 limits;
       varying vec3 pos;
       void main(){
         float r=length(pos.xz), lane=(r-5.65)/.48;
         float d=abs(fract(lane+.5)-.5);
-        float activeRing=activeLanes[clamp(int(floor(lane+.5)),0,4)];
+        float outer=limits.x;
+        float activeRing=mod(floor(limits.y/exp2(clamp(floor(lane+.5),0.,4.))+.001),2.);
         vec3 sun=normalize(vec3(-.48,.25,-.84));
         float behindSun=step(0.0,-dot(pos,sun));
         float sunlight=mix(1.0,smoothstep(3.85,4.65,length(cross(pos,sun))),behindSun);
         vec4 stripes=texture2D(field,vec2(.39,r*.412));
         float dust=texture2D(field,pos.xz*.13).a;
-        float width=clamp(fwidth(lane),.04,.23);
-        float rim=1.-smoothstep(.0,width*1.45,d);
-        float gap=1.-smoothstep(.32,.43,d);
+        // As the spacing shrinks below a pixel, converge to the average
+        // coverage of the dust bands. An edge-on belt no longer sparkles.
+        float width=max(.04,fwidth(lane));
+        float fade=smoothstep(.19,.71,width);
+        float rim=mix(1.-smoothstep(0.,min(.26,width*1.32),d),.112,fade);
+        float gap=mix(1.-smoothstep(.32,.43,d),.75,fade);
         float threads=sin(r*79.)*(1.-smoothstep(.06,.18,width));
         float opacity=(.39+.55*stripes.z+.17*threads+.19*dust)*gap;
-        opacity+=.08+rim*.4;
+        opacity+=.052+rim*.28;
         opacity*=smoothstep(5.27,5.62,r)*(1.-smoothstep(outer-.32,outer,r));
         vec3 dustColor=mix(vec3(.52,.59,.62),vec3(1.,.75,.45),clamp(stripes.x+.26+warm*.18,0.,1.));
         vec3 color=dustColor*mix(vec3(.13,.25,.32),vec3(1.34,1.15,.94),sunlight)*(.46+stripes.y*.79+.31*dust);
         vec3 light=mix(vec3(1.,.65,.28),vec3(.15,.86,1.),activeRing);
-        color+=light*(.085*gap+.69*rim)*(.52+sunlight*.48);
+        color+=light*(.062*gap+.48*rim)*(.52+sunlight*.48);
         gl_FragColor=vec4(color,clamp(opacity,0.,.97));
       }`,
-  }));
-  belt.position.set(center.x, center.y, center.z);
+  }), groups.length);
+  const transform = new THREE.Matrix4();
+  groups.forEach(({ center, stations }, i) => {
+    belt.setMatrixAt(i, transform.makeTranslation(center.x, center.y, center.z));
+    lanes.setX(i, stations.at(-1).orbit + .35);
+  });
   belt.renderOrder = 2;
-  belt.userData.statusLanes = states;
-  belt.userData.stationIds = stations.map((station) => station.id);
+  belt.name = "provider-rings";
+  belt.userData.repaint = (byId) => {
+    let dirty = false;
+    groups.forEach(({ stations }, i) => {
+      let mask = 0;
+      for (const [j, station] of stations.entries()) {
+        if ((byId?.get(station.id) ?? station).status === "active") mask |= 1 << j;
+      }
+      if (lanes.getY(i) !== mask) { lanes.setY(i, mask); dirty = true; }
+    });
+    if (dirty) lanes.needsUpdate = true;
+  };
+  belt.userData.repaint();
   return belt;
 }
 
@@ -86,17 +107,30 @@ function moons(nodes, field) {
       void main() {
         vec3 p=normalize(n);
         float face=clamp(dot(p,normalize(sight)),0.,1.);
-        vec2 q=vec2(p.x,.6272*p.y-.7784*p.z)/(1.+.97*max(0.,dot(p,vec3(0.,.7784,.6272))))+phase;
-        vec4 r=texture2D(field,q*.88);
-        vec4 m=texture2D(field,q*1.52+.023*r.yx);
-        float cr=.15*crater(q*8.+.08*m.xy)+.064*crater(q*22.);
-        float roughness=m.b*.11+r.b*.145+.12*cr;
-        vec2 slope=vec2(dFdx(roughness),dFdy(roughness));
-        float elevation=dot(p,normalize(vec3(-.48,.25,-.84)))+dot(slope,vec2(-1.6,1.2));
-        float light=smoothstep(-.085,1.,elevation);
-        float stone=.23+r.r*.43+.37*m.g+.49*(m.z-.42)+cr;
-        vec3 base=mix(vec3(.44,.52,.67),vec3(.96,.89,.8),m.r);
-        vec3 color=stone*base*(.094+1.46*light)+vec3(.014,.022,.051);
+        // A single projection smeared craters into vertical stripes when
+        // viewed from the opposite hemisphere. Blend three local faces,
+        // keeping the surface fixed to the rock through every camera turn.
+        vec3 w=p*p;
+        w=w*w*w;
+        w/=max(dot(w,vec3(1.)),.0001);
+        vec2 a=p.yz+phase, b=p.xz+phase+.367, c=p.xy+phase+.713;
+        vec4 fieldColor=texture2D(field,a*.77)*w.x+
+          texture2D(field,b*.77)*w.y+texture2D(field,c*.77)*w.z;
+        float footprint=length(fwidth(p));
+        float detail=1.-smoothstep(.022,.088,footprint);
+        float cr=dot(w,vec3(crater(a*6.3),crater(b*6.3),crater(c*6.3)))*.185*detail;
+        float rock=fieldColor.g*.39+fieldColor.b*.16+cr*.39;
+        vec3 dx=dFdx(p),dy=dFdy(p);
+        vec3 tx=cross(dy,p),ty=cross(p,dx);
+        float det=dot(dx,tx);
+        vec3 grad=(dFdx(rock)*tx+dFdy(rock)*ty)*sign(det)/max(abs(det),1e-8);
+        vec3 relief=normalize(p-grad*(.043*detail/(1.+.08*length(grad))));
+        float elevation=dot(relief,normalize(vec3(-.48,.25,-.84)));
+        float light=smoothstep(-.13,.96,elevation);
+        float stone=.22+fieldColor.r*.41+fieldColor.g*.44+(.32*detail+.1)*(fieldColor.b-.45)+cr;
+        vec3 base=mix(vec3(.45,.52,.67),vec3(.99,.90,.79),fieldColor.r);
+        float bounce=.18+.07*max(0.,-p.y);
+        vec3 color=stone*base*(bounce+1.32*light)+vec3(.018,.02,.048);
         color+=vec3(.19,.28,.48)*pow(1.-face,4.)*(.42+light);
         gl_FragColor=vec4(color,1.);
       }`,
@@ -111,15 +145,19 @@ function moons(nodes, field) {
 
 // One opaque and one emissive batch for all the small orbital installations.
 export function createSector(nodes, theme, field) {
-  const { box, ball, pillar, ring, finish } = scenery(theme);
-  const root = new THREE.Group(), center = nodes[0];
+  const { box, ball, pillar, ring, band, finish } = scenery();
+  const root = new THREE.Group();
+  const groups = [];
+  for (const node of nodes) {
+    if (node.kind === "planet") groups.push({ center: node, stations: [] });
+    else if (node.kind === "provider") groups.at(-1).stations.push(node);
+  }
   const gold = 0xf2aa48, light = 0xb5c2d6, ink = 0x121c31, cyan = 0x55e5ff;
   const stations = nodes.filter((node) => node.kind === "provider");
   const projects = nodes.filter((node) => node.kind === "moon");
   if (projects.length) root.add(moons(projects, field));
-  const belt = stations.length ? rings(center, stations, field, theme) : null;
+  const belt = stations.length ? rings(groups.filter((g) => g.stations.length), field, theme) : null;
   if (belt) root.add(belt);
-  const bands = [], inks = [];
   const indicators = new Map();
   function signalColor(node) {
     if (node.kind === "provider") return node.status === "active" ? cyan : gold;
@@ -130,20 +168,9 @@ export function createSector(nodes, theme, field) {
     indicators.set(node.id, value);
     return value;
   }
-  function band(x, y, z, radius, thickness, color) {
-    const rgb = new THREE.Color(color);
-    function push(t, r) {
-      const dx = r * Math.cos(t), dz = r * Math.sin(t);
-      bands.push(x + dx, y, z + dz);
-      inks.push(rgb.r, rgb.g, rgb.b);
-    }
-    for (let i = 0; i < 120; i++) {
-      const a = i * Math.PI / 60, b = (i + 1) * Math.PI / 60;
-      push(a, radius); push(b, radius); push(b, radius + thickness);
-      push(b, radius + thickness); push(a, radius + thickness); push(a, radius);
-    }
+  for (const { center } of groups) {
+    if (center.moons?.length) band(center.x, 0, center.z, 11, .025, 0x334259);
   }
-  if (center?.moons.length) band(center.x, 0, center.z, 11, .025, 0x334259);
   for (const n of nodes) {
     const { kind, x, y, z } = n;
     if (kind === "planet") continue;
@@ -220,12 +247,6 @@ export function createSector(nodes, theme, field) {
     providerBeacons.frustumCulled = false;
     root.add(providerBeacons);
   }
-  if (bands.length) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(bands, 3));
-    g.setAttribute("color", new THREE.Float32BufferAttribute(inks, 3));
-    root.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
-  }
   root.add(finish());
   root.userData.updateStatus = (nextNodes = []) => {
     const byId = new Map(nextNodes.map((node) => [node.id, node]));
@@ -241,12 +262,7 @@ export function createSector(nodes, theme, field) {
         attribute.needsUpdate = true;
       }
     }
-    if (belt?.userData.statusLanes) {
-      belt.userData.stationIds.forEach((id, index) => {
-        belt.userData.statusLanes[index] = Number(byId.get(id)?.status === "active");
-      });
-      belt.material.uniforms.activeLanes.value = belt.userData.statusLanes;
-    }
+    belt?.userData.repaint(byId);
     if (providerBeacons) {
       const color = new THREE.Color();
       stations.forEach((station, index) => {
@@ -265,9 +281,9 @@ export function updateSectorStatus(root, nodes) {
 
 // The beacon stays lit while a provider works. A train of light moves
 // along its own ring only in Live mode, at a speed based on measured output.
-export function createSignals() {
+export function createSignals(capacity = 5) {
   const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6),
-    new THREE.MeshBasicMaterial({ color: 0xe0ffff }), 5 * 6);
+    new THREE.MeshBasicMaterial({ color: 0xe0ffff }), capacity * 6);
   const matrix = new THREE.Matrix4();
   mesh.frustumCulled = false;
   const phases = new Map();
@@ -276,10 +292,10 @@ export function createSignals() {
     const dt = previous == null ? 0 : Math.min(.25, (time - previous) * .001);
     previous = live ? time : null;
     mesh.count = 0;
-    const active = nodes.filter((node) => node.kind === "provider" && node.status === "active");
-    for (const id of phases.keys()) if (!active.some((n) => n.id === id)) phases.delete(id);
-    const planet = nodes[0];
-    for (const node of active) {
+    let planet;
+    for (const node of nodes) {
+      if (node.kind === "planet") planet = node;
+      if (node.kind !== "provider" || node.status !== "active" || !planet) continue;
       const rate = node.output?.rate ?? 0;
       const angle = (phases.get(node.id) ?? Math.atan2(node.z - planet.z, node.x - planet.x)) +
         (live ? dt * (.43 + 1.82 * rate / (rate + 48)) : 0);
@@ -296,5 +312,8 @@ export function createSignals() {
     if (mesh.visible) mesh.instanceMatrix.needsUpdate = true;
     return mesh.visible;
   }
-  return { mesh, update };
+  return { mesh, update, capacity, prune(nodes) {
+    const active = new Set(nodes.filter((n) => n.kind === "provider" && n.status === "active").map((n) => n.id));
+    for (const id of phases.keys()) if (!active.has(id)) phases.delete(id);
+  } };
 }

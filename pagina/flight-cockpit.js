@@ -98,17 +98,20 @@ export function createCockpit({ theme = "orbital" } = {}) {
         }`,
     }),
   );
-  glassMesh.position.set(0, 0.08, -0.90);
+  glassMesh.position.set(0, .064, -.73);
+  glassMesh.scale.setScalar(.82);
   glassMesh.renderOrder = 8;
   rig.add(glassMesh);
 
   // ── 2. SINGLE MERGED 3-PANEL LIVE MFD MESH (1 DRAW CALL FOR ALL 3 SCREENS!) ──
-  const mfdCanvas = makeCanvas(1024, 300);
+  const mfdCanvas = makeCanvas(1024, 200);
   const mfdCtx = mfdCanvas?.getContext("2d") ?? null;
   let mfdTex = null;
   if (mfdCanvas) {
     mfdTex = new THREE.CanvasTexture(mfdCanvas);
     mfdTex.colorSpace = THREE.SRGBColorSpace;
+    mfdTex.minFilter = THREE.LinearFilter;
+    mfdTex.generateMipmaps = false;
   }
   const mfdMat = new THREE.MeshBasicMaterial({ map: mfdTex, color: 0xffffff, toneMapped: false });
 
@@ -126,12 +129,11 @@ export function createCockpit({ theme = "orbital" } = {}) {
   }
 
   // Left (Orbital Radar), Center (Systems/Status), Right (Live Provider Usage Bars)
-  // Positioned cleanly IN FRONT of the console backing so ALL 3 live screens are 100% unclipped!
   const mfdMesh = new THREE.Mesh(
     mergeGeometries([
-      makeMfdQuad(0.0, 0.33, 0.34, 0.21, -0.44, -0.345, -0.84, 0.34),
-      makeMfdQuad(0.335, 0.665, 0.36, 0.19, 0, -0.35, -0.92, 0),
-      makeMfdQuad(0.67, 1.0, 0.34, 0.21, 0.44, -0.345, -0.84, -0.34),
+      makeMfdQuad(0.0, 0.33, 0.329, 0.181, -0.42, -0.309, -0.879, 0.34),
+      makeMfdQuad(0.335, 0.665, 0.37, 0.192, 0, -0.342, -0.917, 0),
+      makeMfdQuad(0.67, 1.0, 0.329, 0.181, 0.42, -0.309, -0.879, -0.34),
     ], false),
     mfdMat,
   );
@@ -145,6 +147,8 @@ export function createCockpit({ theme = "orbital" } = {}) {
   if (holoCanvas) {
     holoTex = new THREE.CanvasTexture(holoCanvas);
     holoTex.colorSpace = THREE.SRGBColorSpace;
+    holoTex.minFilter = THREE.LinearFilter;
+    holoTex.generateMipmaps = false;
   }
   const holoMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(0.84, 0.50),
@@ -156,7 +160,7 @@ export function createCockpit({ theme = "orbital" } = {}) {
   holoMesh.renderOrder = 9;
   rig.add(holoMesh);
 
-  let lastPaint = -1;
+  let lastPaint = -1, lastReadout;
   let swayX = 0, swayY = 0, swayRoll = 0, swayZ = 0;
 
   function trim(ctx, text, maxW) {
@@ -171,26 +175,26 @@ export function createCockpit({ theme = "orbital" } = {}) {
     if (!mfdCtx || !mfdTex) return;
     const ctx = mfdCtx;
     ctx.fillStyle = "#040b18";
-    ctx.fillRect(0, 0, 1024, 300);
+    ctx.fillRect(0, 0, 1024, 200);
 
-    for (const [x, w, title] of [[4, 330, "ORBITAL RADAR"], [346, 332, "FLIGHT TELEMETRY"], [690, 330, "PROVIDER SYSTEMS"]]) {
+    for (const [x, w, title] of [[4, 330, "ORBITAL RADAR"], [346, 332, "NAVIGATION"], [690, 330, "PROVIDERS   /   LEFT"]]) {
       ctx.fillStyle = "#071429";
-      ctx.fillRect(x, 4, w, 292);
+      ctx.fillRect(x, 4, w, 192);
       ctx.strokeStyle = accentCss;
       ctx.lineWidth = 2.5;
-      ctx.strokeRect(x + 1, 5, w - 2, 290);
+      ctx.strokeRect(x + 1, 5, w - 2, 190);
       ctx.fillStyle = warm ? "rgba(255,184,86,0.18)" : "rgba(76,235,255,0.16)";
-      ctx.fillRect(x + 2, 6, w - 4, 32);
-      ctx.font = "700 16px monospace";
+      ctx.fillRect(x + 2, 6, w - 4, 34);
+      ctx.font = "700 20px monospace";
       ctx.fillStyle = accentCss;
       ctx.fillText(title, x + 12, 28);
     }
 
     // 1. LEFT MFD — Full Live Orbital Tactical Radar Scope
-    const cx = 169, cy = 166, rMax = 104;
+    const cx = 169, cy = 117, rMax = 69;
     ctx.strokeStyle = "rgba(110, 210, 255, 0.25)";
     ctx.lineWidth = 1.5;
-    for (const r of [35, 70, rMax]) {
+    for (const r of [23, 46, rMax]) {
       ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
     }
     ctx.beginPath();
@@ -210,8 +214,8 @@ export function createCockpit({ theme = "orbital" } = {}) {
     for (const n of nodes) {
       const dx = n.x - (pilot?.x ?? 0);
       const dz = n.z - (pilot?.z ?? 0);
-      const rx = (dx * ch - dz * sh) * 4.2;
-      const ry = (dx * sh + dz * ch) * 4.2;
+      const rx = (dx * ch - dz * sh) * 3.2;
+      const ry = (dx * sh + dz * ch) * 3.2;
       const dist = Math.hypot(rx, ry);
       const scale = dist > rMax - 8 ? (rMax - 8) / dist : 1;
       const px = cx + rx * scale;
@@ -222,7 +226,7 @@ export function createCockpit({ theme = "orbital" } = {}) {
         : n.kind === "provider" ? (n.status === "active" ? "#4cebff" : "#f5c26b")
         : n.kind === "moon" ? "#c2a8ff" : "#80ffbf";
       ctx.beginPath();
-      ctx.arc(px, py, n.kind === "planet" ? 8 : locked ? 6 : 4, 0, Math.PI * 2);
+      ctx.arc(px, py, n.kind === "planet" ? 6 : locked ? 5 : 3.5, 0, Math.PI * 2);
       ctx.fill();
       if (locked) {
         ctx.strokeStyle = "#ffffff";
@@ -235,64 +239,52 @@ export function createCockpit({ theme = "orbital" } = {}) {
     ctx.moveTo(cx, cy - 8); ctx.lineTo(cx + 6, cy + 6); ctx.lineTo(cx - 6, cy + 6); ctx.closePath();
     ctx.fill();
 
-    // 2. CENTER MFD — Systems & Locked Target
-    ctx.font = "700 22px system-ui, sans-serif";
-    ctx.fillStyle = "#f4faff";
-    ctx.fillText(trim(ctx, planet?.label ?? "DEEP SPACE", 300), 360, 72);
-    ctx.font = "700 14px monospace";
-    ctx.fillStyle = planet?.offline ? "#9aa9c0" : "#56f2a6";
-    ctx.fillText(planet?.offline ? "SYSTEM OFFLINE" : "ONLINE · READ-ONLY LINK", 360, 96);
-
-    ctx.fillStyle = "#b5d6f5";
-    ctx.fillText(`VEL ${String(Math.round(speed)).padStart(2, "0")} M/S`, 360, 134);
-    ctx.fillStyle = boost ? warnCss : accentCss;
-    ctx.fillText(boost ? "AFTERBURNER" : "CRUISE", 536, 134);
-
-    ctx.fillStyle = "#10243f";
-    ctx.fillRect(360, 144, 300, 16);
-    ctx.fillStyle = boost ? warnCss : accentCss;
-    ctx.fillRect(362, 146, Math.max(12, Math.min(296, Math.round((speed / 19) * 296))), 12);
-
-    ctx.strokeStyle = nearby ? warnCss : "rgba(120,190,255,0.32)";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(360, 178, 300, 96);
-    ctx.font = "700 14px monospace";
-    ctx.fillStyle = nearby ? warnCss : "#8bb2d6";
-    ctx.fillText(nearby ? "TARGET LOCK · ENTER DOCK" : "SCANNING SECTOR", 372, 202);
-    ctx.font = "700 18px system-ui, sans-serif";
+    // The glass has roughly 200 CSS pixels across at a typical desk.
+    // Keep the current environment and docking status in two large rows.
+    ctx.fillStyle = "#f6fbff";
+    ctx.font = "700 29px system-ui, sans-serif";
+    ctx.fillText(trim(ctx, planet?.label ?? "Deep space", 302), 361, 75);
+    ctx.font = "700 20px monospace";
+    ctx.fillStyle = planet?.offline ? warnCss : accentCss;
+    const mode = planet?.offline ? "OFFLINE" : boost ? "BOOST" : speed < .5 ? "HOLD" : "CRUISE";
+    ctx.fillText(`${mode}   /   ${Math.round(speed)} m/s`, 361, 104);
+    ctx.fillStyle = nearby ? "#482e16" : "#102c44";
+    ctx.fillRect(356, 115, 312, 70);
+    ctx.font = "700 18px monospace";
+    ctx.fillStyle = nearby ? "#ffcd75" : "#a2c8ee";
+    ctx.fillText(nearby ? "DOCK IN RANGE" : "FLIGHT PATH", 367, 138);
     ctx.fillStyle = "#ffffff";
-    ctx.fillText(trim(ctx, nearby ? nearby.label : "Approach any moon or station", 276), 372, 232);
-    ctx.font = "600 13px monospace";
-    ctx.fillStyle = accentCss;
-    ctx.fillText(trim(ctx, nearby ? (nearby.signal || nearby.caption || "") : "C: Chase · V: Map · Q/E: Roll", 276), 372, 258);
+    ctx.font = "650 25px system-ui, sans-serif";
+    ctx.fillText(trim(ctx, nearby?.label ?? "Free flight", 289), 367, 170);
 
-    // 3. RIGHT MFD — Full Live Provider Telemetry Bars
+    // The detail view owns the full list of limits. These four short rows
+    // use the same most constrained balance and never infer missing data.
     const provs = (planet?.providers ?? []).slice(0, 4);
     if (!provs.length) {
-      ctx.font = "700 15px monospace";
-      ctx.fillStyle = "#8aa7c7";
-      ctx.fillText("NO PROVIDERS IN SECTOR", 706, 102);
+      ctx.font = "650 23px system-ui, sans-serif";
+      ctx.fillStyle = "#aec9e2";
+      ctx.fillText("No providers in range", 706, 102);
     } else {
       provs.forEach((pr, idx) => {
-        const y = 62 + idx * 56;
-        ctx.font = "700 16px system-ui, sans-serif";
-        ctx.fillStyle = "#f2f8ff";
-        ctx.fillText(trim(ctx, pr.label, 195), 706, y + 14);
+        const y = 43 + idx * 37;
         const reading = pr.mainBalance;
-        const active = pr.status === "active";
-        ctx.font = "700 14px monospace";
-        ctx.fillStyle = active ? "#4cebff" : "#ffca73";
+        const value = reading?.left?.replace(/\s+left$/i, "") ?? (pr.status === "active" ? "RUN" : "—");
+        const tint = !reading ? "#abc8de" : reading.fraction <= .15 ? "#ff737e" :
+          reading.fraction <= .35 ? "#ffc358" : accentCss;
+        ctx.font = "700 22px monospace";
+        ctx.fillStyle = tint;
         ctx.textAlign = "right";
-        ctx.fillText(reading?.left ?? (active ? "RUN" : "—"), 1002, y + 14);
+        ctx.fillText(value, 1003, y + 22);
         ctx.textAlign = "left";
-        ctx.font = "600 13px system-ui, sans-serif";
-        ctx.fillStyle = "#b3cde6";
-        ctx.fillText(trim(ctx, reading ? [reading.from, reading.window].filter(Boolean).join(" · ") : "Limit unavailable", 296), 706, y + 32);
+        const available = 284 - ctx.measureText(value).width;
+        ctx.font = "650 23px system-ui, sans-serif";
+        ctx.fillStyle = "#f2f8ff";
+        ctx.fillText(trim(ctx, pr.label, available), 706, y + 22);
         if (!reading) return;
-        ctx.fillStyle = "#10233d";
-        ctx.fillRect(706, y + 38, 296, 6);
-        ctx.fillStyle = reading.fraction <= 0.15 ? "#ff5c6c" : reading.fraction <= 0.35 ? "#ffb732" : "#4cebff";
-        ctx.fillRect(706, y + 38, reading.fraction * 296, 6);
+        ctx.fillStyle = "#244363";
+        ctx.fillRect(706, y + 27, 296, 5);
+        ctx.fillStyle = tint;
+        ctx.fillRect(706, y + 27, reading.fraction * 296, 5);
       });
     }
 
@@ -367,14 +359,28 @@ export function createCockpit({ theme = "orbital" } = {}) {
     holoTex.needsUpdate = true;
   }
 
-  function update({ camera, pilot, planet, nearby, nodes, speed, boost, rollAngle, aimX = 0, aimY = 0, now = 0 }) {
+  function update({ camera, width, pilot, planet, nearby, nodes, speed, boost, rollAngle, aimX = 0, aimY = 0, now = 0 }) {
     root.position.copy(camera.position);
     root.quaternion.copy(camera.quaternion);
 
-    const targetX = -(pilot?.bank ?? 0) * 0.04;
+    // Anchor the cockpit to the display. Boost changes the external field
+    // of view without shrinking the console. A narrow phone uses the single
+    // centre instrument instead of cropping two side screens in half.
+    const size = Math.tan(camera.fov * Math.PI / 360) / Math.tan(29 * Math.PI / 180);
+    const single = camera.aspect < 1.16 || width < 720;
+    const stretch = camera.aspect / 1.52;
+    root.scale.set(size * stretch, size, 1);
+    const gauge = single ? Math.min(1, camera.aspect * 1.39,
+      Math.max(.45, (width - 194) * camera.aspect / (.37 * width))) : Math.min(1.35, stretch);
+    mfdMesh.scale.set(gauge / stretch, single ? gauge : 1, 1);
+    mfdMesh.position.y = single ? -.342 * (1 - gauge) : 0;
+    mfdMesh.geometry.setDrawRange(single ? 6 : 0, single ? 6 : 18);
+    const reticle = Math.min(1, 1.08 * camera.aspect);
+    holoMesh.scale.set(reticle / stretch, reticle, 1);
+    const targetX = -(pilot?.bank ?? 0) * 0.016;
     const targetY = -(pilot?.pitch ?? 0) * 0.028 + (boost ? Math.sin(now * 0.06) * 0.002 : 0);
-    const targetZ = boost ? 0.036 : 0;
-    const targetRoll = -(pilot?.bank ?? 0) * 0.07 + rollAngle * 0.16;
+    const targetZ = boost ? .009 : 0;
+    const targetRoll = -(pilot?.bank ?? 0) * .033 + Math.sin(rollAngle) * .024;
     swayX += (targetX - swayX) * 0.16;
     swayY += (targetY - swayY) * 0.16;
     swayZ += (targetZ - swayZ) * 0.14;
@@ -382,7 +388,10 @@ export function createCockpit({ theme = "orbital" } = {}) {
     rig.position.set(swayX, swayY, swayZ);
     rig.rotation.set(0, 0, swayRoll);
 
-    if (lastPaint < 0 || now - lastPaint > 95) {
+    const readout = [planet?.id, nearby?.id, Math.round(speed), boost, Math.round(pilot.heading * 57.296)].join("/");
+    if (lastPaint < 0 || now - lastPaint > 95 || (now === lastPaint && readout !== lastReadout) ||
+        (!speed && readout !== lastReadout)) {
+      lastReadout = readout;
       lastPaint = now;
       paintMFDs({ pilot, planet, nearby, nodes, speed, boost });
       paintHolo({ pilot, speed, boost, aimX, aimY, nearby });
