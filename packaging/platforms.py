@@ -31,6 +31,8 @@ def kb(root):
 
 
 def windows(chain, app, work, out, version, arches):
+    # Cache the NSIS verifier so the next step can run offline.
+    chain.archive("7zip")
     nsis = chain.debs("nsis", "nsis-common")
     icon = work / "Campus.ico"
     subprocess.run(

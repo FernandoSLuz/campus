@@ -38,7 +38,7 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends binutils build-essential cpio curl desktop-file-utils gzip imagemagick libarchive-tools librsvg2-bin llvm p7zip-full
+          sudo apt-get install -y --no-install-recommends binutils build-essential cpio curl desktop-file-utils gzip imagemagick libarchive-tools librsvg2-bin llvm
       - run: npm ci --ignore-scripts
       - run: npm run check
       - name: Exercise the local window, every view and the disconnected HTML file

@@ -84,6 +84,16 @@ class Chain:
             self.installed.add(key)
         return self.root / "usr"
 
+    def sevenzip(self):
+        with tarfile.open(self.archive("7zip")) as archive:
+            binary = archive.getmember("7zz")
+            if not binary.isfile():
+                raise ValueError("Expected a regular 7zz executable")
+            archive.extract(binary, self.root, filter="data")
+        path = self.root / "7zz"
+        path.chmod(0o755)
+        return path
+
     def nfpm(self):
         with tarfile.open(self.archive("nfpm")) as archive:
             archive.extract("nfpm", self.root, filter="data")

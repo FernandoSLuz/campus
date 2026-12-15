@@ -7,7 +7,7 @@ A source checkout can run Campus directly on the user's computer. The **release 
 Use a clean checkout, Node.js 24, npm and Python 3.12 or later. An Ubuntu 24.04 builder needs these tools in addition to the runtime.
 
 ```sh
-sudo apt-get install binutils build-essential cpio curl desktop-file-utils gzip imagemagick libarchive-tools librsvg2-bin llvm p7zip-full
+sudo apt-get install binutils build-essential cpio curl desktop-file-utils gzip imagemagick libarchive-tools librsvg2-bin llvm
 npm ci --ignore-scripts
 npm run check
 npm run test:browser
@@ -26,7 +26,7 @@ python3 packaging/check-kits.py
 (cd dist/release && sha256sum --check SHA256SUMS)
 ```
 
-The first build downloads the pinned Node.js archives, nFPM, NSIS, xar, its libraries and bomutils. The builder verifies every archive against `packaging/toolchain.json` before use. The cache is in `dist/toolchain`. Use `--cache /path/to/cache` to reuse a verified cache and `--offline` to refuse downloads. Build tools and staging trees are temporary. Only the explicit `package.json` file list, the Three.js subset, licenses, runtime and platform launchers are packaged. Never copy a user's workspace, home directory or environment file into staging.
+The first build downloads the pinned Node.js archives, nFPM, NSIS, 7-Zip, xar, its libraries and bomutils. The Windows verification step uses the pinned 7-Zip executable because older versions can skip the NSIS uninstaller during extraction. The builder verifies every archive against `packaging/toolchain.json` before use. The cache is in `dist/toolchain`. Use `--cache /path/to/cache` to reuse a verified cache and `--offline` to refuse downloads. Build tools and staging trees are temporary. Only the explicit `package.json` file list, the Three.js subset, licenses, runtime and platform launchers are packaged. Never copy a user's workspace, home directory or environment file into staging.
 
 For a single target, use `npm run package -- --target windows`, then `npm run verify:package -- dist/windows --target windows --offline`. Other target names are `linux`, `macos` and `web`. Pick a new empty `--out` directory when changing versions. The full output contains a standalone HTML file, a static web ZIP, two Windows installers, a universal macOS package, and DEB, RPM, Arch and portable Linux packages for x64 and ARM64. The three integration kits complete the set of 16 downloads. Keep `SHA256SUMS` with them.
 

@@ -128,16 +128,22 @@ def check_linux(path, arch, out, expected, runtime, arm_root):
         )
 
 
-def check_windows(path, out, expected, runtime):
+def check_windows(path, out, expected, runtime, extractor):
     subprocess.run(
-        [shutil.which("7zz") or "7z", "x", "-y", "-o" + str(out), path],
+        [extractor, "x", "-y", "-o" + str(out), path],
         check=True,
         stdout=subprocess.DEVNULL,
     )
     plugins = out / "$PLUGINSDIR"
     assert sha256(plugins / "upgrade.cjs") == sha256(Path(__file__).with_name("windows") / "upgrade.cjs")
     payload = plugins / "payload"
-    assert {f.name for f in payload.iterdir()} == {"app", "runtime", "Campus.exe", "Uninstall.exe"}
+    names = {f.name for f in payload.iterdir()}
+    required = {"app", "runtime", "Campus.exe", "Uninstall.exe"}
+    if names != required:
+        raise ValueError(
+            f"Unexpected Windows payload in {path.name}: "
+            f"missing {sorted(required - names)}, extra {sorted(names - required)}"
+        )
     compare(payload / "app", expected)
     compare(payload / "runtime", runtime)
     for name in ("Campus.exe", "Uninstall.exe"):
@@ -252,6 +258,7 @@ def verify(args):
         site = build_site(root)
         stage(root / "app", site)
         expected = contents(root / "app")
+        extractor = chain.sevenzip() if "windows" in targets else None
         runtimes = {}
         for name, (system, arch) in checks.items():
             path = folder / name
@@ -284,7 +291,7 @@ def verify(args):
                         args.arm_root,
                     )
                 elif system == "windows":
-                    check_windows(path, dest, expected, runtimes[system, arch])
+                    check_windows(path, dest, expected, runtimes[system, arch], extractor)
                 else:
                     check_mac(path, dest, expected, chain)
     print("Verified all", len(checks), "downloads")

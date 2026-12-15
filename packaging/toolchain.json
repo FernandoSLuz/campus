@@ -1,4 +1,8 @@
 {
+  "7zip": {
+    "sha256": "2b539cf067b2ad48e1baa5093dbaa8818b73542d1222a0ffde9dc5f2922ea62e",
+    "url": "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-linux-x64.tar.xz"
+  },
   "bomutils": {
     "sha256": "286e49560a3f84650b5a60ca0f22f775c0526aa4fb199db7a66f4d310378d4dd",
     "url": "https://codeload.github.com/hogliux/bomutils/tar.gz/c247002e2f49878bab32dd0fcf805810ae0992cb"
