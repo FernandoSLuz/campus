@@ -4,6 +4,7 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import assert from "node:assert/strict";
@@ -25,6 +26,16 @@ const run = (file, args, code = 0) => {
   if (result.error) throw result.error;
   assert.equal(result.status, code, "Unexpected exit " + result.status + " for " + file);
 };
+// Use the customer's silent command for a clean uninstall. NSIS copies
+// itself to TEMP, so the first process can exit before removal is complete.
+// The in-place _?= mode is only for tests that need the child's exit code.
+async function removeCleanInstall(directory) {
+  run(join(directory, "Uninstall.exe"), ["/S"]);
+  const deadline = performance.now() + 60_000;
+  while (existsSync(directory) && performance.now() < deadline) await delay(200);
+  assert.equal(existsSync(directory), false, "Uninstall left files in a clean program directory");
+}
+
 const setup = (code, executable = installer) => run(executable, ["/S", "/ISOLATED", "/D=" + folder], code);
 const ownFile = join(folder, "notes.txt");
 try {
@@ -47,10 +58,8 @@ try {
   setup(0);
   assert.equal(JSON.parse(readFileSync(join(folder, "app", "package.json"), "utf8")).version, next);
   run(join(folder, "Campus.exe"), ["--self-test"]);
-  run(join(folder, "Uninstall.exe"), ["/S", "_?=" + folder]);
-  mkdirSync(folder, {recursive:true});
-  assert.deepEqual(readdirSync(folder).filter(file => file !== "Uninstall.exe"), []);
-  rmSync(join(folder, "Uninstall.exe"), { force: true });
+  await removeCleanInstall(folder);
+  mkdirSync(folder);
   writeFileSync(ownFile, "Keep this");
   setup(3);
   assert.equal(readFileSync(ownFile, "utf8"), "Keep this");
@@ -165,19 +174,43 @@ if (registered === "--test-registration") {
     run(join(program, "Campus.exe"), ["--self-test"]);
   };
   const remove = async () => {
-    // The registered command copies NSIS to TEMP. Its first process can
-    // exit before the second process has removed the installed files.
-    run(join(program, "Uninstall.exe"), ["/S"]);
-    const deadline = performance.now() + 60_000;
-    while (existsSync(program) && performance.now() < deadline) await delay(200);
+    await removeCleanInstall(program);
     clean();
   };
   clean();
   registeredSetup(installer, next);
+  // A redirected Start Menu folder must leave both the application and
+  // its registration intact. Exercise the real uninstaller's failure code.
+  const savedMenu = mkdtempSync(join(dirname(shortcuts), "Campus check "));
+  const originalMenu = join(savedMenu, "original");
+  const registration = query();
+  renameSync(shortcuts, originalMenu);
+  try {
+    symlinkSync(originalMenu, shortcuts, "junction");
+    run(join(program, "Uninstall.exe"), ["/S", "_?=" + program], 5);
+    assert.deepEqual(startMenu(), ["Campus.lnk", "Uninstall Campus.lnk"]);
+    assert.equal(query(), registration);
+    assert.ok(existsSync(join(program, "runtime", "node.exe")));
+  } finally {
+    rmSync(shortcuts, { force: true });
+    renameSync(originalMenu, shortcuts);
+    rmSync(savedMenu, { recursive: true });
+  }
   await remove();
   // The isolated run above verifies this exact fixture's digest first.
-  registeredSetup(resolve(fixture), "0.1.0-rc.2");
-  registeredSetup(installer, next);
-  await remove();
+  const profile = mkdtempSync(join(tmpdir(), "Campus state "));
+  const checkState = phase => execFileSync(join(program, "runtime", "node.exe"),
+    [fileURLToPath(new URL("../check-state.mjs", import.meta.url)), profile, phase],
+    { stdio: "inherit", timeout: 30_000, windowsHide: true });
+  try {
+    registeredSetup(resolve(fixture), "0.1.0-rc.2");
+    checkState("seed");
+    registeredSetup(installer, next);
+    checkState("check");
+    await remove();
+    assert.ok(existsSync(join(profile, "campus", "livro.json")));
+  } finally {
+    rmSync(profile, { recursive: true, force: true });
+  }
   console.log("PASS registered install, upgrade, launcher, Start menu, HKCU and removal");
 }

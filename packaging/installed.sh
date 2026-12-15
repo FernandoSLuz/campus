@@ -4,6 +4,9 @@ set -euo pipefail
 shopt -s nullglob
 test "${GITHUB_ACTIONS:-}" = true
 test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+profile=$(mktemp -d)
+trap 'rm -rf -- "$profile"' EXIT
+phase=seed
 case "$RUNNER_OS" in
   macOS)
     app=/Applications/Campus.app
@@ -23,6 +26,8 @@ case "$RUNNER_OS" in
         test "$before" = "$(stat -f '%u:%g:%Lp' /Applications)"
       fi
       "$app/Contents/MacOS/Campus" --self-test
+      "$app/Contents/Resources/runtime/node" packaging/check-state.mjs "$profile" "$phase"
+      phase=check
       version=$("$app/Contents/Resources/runtime/node" -p "require('$app/Contents/Resources/app/package.json').version")
       test "$(basename "$pkg")" = "Campus-$version-macOS-universal.pkg"
     done
@@ -46,6 +51,8 @@ case "$RUNNER_OS" in
     for pkg in "${old[@]}" "${new[@]}"; do
       sudo -n apt-get install -y --no-install-recommends "./$pkg"
       campus --self-test
+      /opt/campus/runtime/node packaging/check-state.mjs "$profile" "$phase"
+      phase=check
       if [[ "$pkg" == dist/previous/* ]]; then printf "user note" | sudo -n tee /opt/campus/note.txt >/dev/null; fi
       test "$(cat /opt/campus/note.txt)" = "user note"
       version=$(/opt/campus/runtime/node -p "require('/opt/campus/app/package.json').version")
@@ -53,10 +60,17 @@ case "$RUNNER_OS" in
       test -z "$(dpkg -V campus)"
     done
     sudo -n apt-get remove -y campus
-    test ! -e /usr/bin/campus && test ! -e /opt/campus/app
+    test ! -e /usr/bin/campus && test ! -e /opt/campus/app || exit 1
     test "$(cat /opt/campus/note.txt)" = "user note"
     sudo -n rm /opt/campus/note.txt
+    sudo -n rmdir /opt/campus
+    # A fresh installation with no personal files should leave no program tree.
+    sudo -n apt-get install -y --no-install-recommends "./${new[0]}"
+    campus --self-test
+    sudo -n apt-get remove -y campus
+    test ! -e /opt/campus && test ! -e /usr/bin/campus || exit 1
     ;;
   *) exit 1 ;;
 esac
+test -s "$profile/campus/livro.json"
 echo "PASS native install, upgrade, relaunch and removal"
