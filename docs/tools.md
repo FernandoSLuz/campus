@@ -22,7 +22,7 @@ The first screen groups readers detected on the Campus host separately from read
 | T3 and two other tools | [Supply a read-only T3 session](../README.md#connect-to-t3), then `npm start -- --tools t3,codex,claude --no-demo` |
 | A saved copy of Orca’s worktree report | Set `CAMPUS_ORCA_FILE` to the local JSON file, then `npm start -- --tool orca` |
 
-The table uses the [source checkout](install.md#run-from-source). Linux system packages also provide a `campus` command in place of `npm start --`. In the extracted Linux portable folder, use `./campus`. The Windows and macOS installers open the desktop picker and do not install a shell command. Choose your tool there, or use the source checkout for command-line options.
+The table uses the [source checkout](install.md#run-from-source). Linux system packages also provide a `campus` command in place of `npm start --`. Inside the extracted portable Linux folder, use `./Campus`. The Windows and macOS installers open the desktop picker and do not install a shell command. Choose your tool there, or use the source checkout for command-line options.
 
 `--tool` on its own enables only that tool. `--tools` accepts a comma-separated list. If the list excludes T3, the first entry is the server default. The root URL still asks you to choose a tool. Use the printed `?tool=` link for direct access when launching with `--tool` or `--t3-project`. When T3 is enabled without a session, the server can start in demo mode. Selecting only T3, choosing it as the initial tool or specifying `--no-demo` with T3 requires either a valid read token or `--t3-project` with an installed T3 CLI.
 

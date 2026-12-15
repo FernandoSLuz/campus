@@ -139,8 +139,8 @@ export function toolPicker(onCover) {
     details.hidden = false;
     const name = byId("tool-name");
     name.replaceChildren(icon(tool), tool.name);
-    byId("tool-explainer").textContent = readFolder
-      ? "Choose a project folder known to the T3 CLI. Campus shows threads, their status and pending questions."
+    byId("tool-explainer").textContent = t3 && catalog.desktop
+      ? "Browse threads, their status and pending questions from one T3 project on this computer."
       : tool.reads + ".";
     byId("tool-access").textContent = demo ? "Fictional data · No connection required."
       : reviewed ? "Prompt review is on. Check each session before sending." + (catalog.desktop ? " Copy drafts before you reload." : "")
@@ -151,8 +151,8 @@ export function toolPicker(onCover) {
       : !chooser && catalog.desktop ? "Read-only · Campus couldn’t find a compatible command-line tool for sending."
       : chooser ? "Read-only · You can browse without enabling prompts."
       : "Read-only · Sending is off for this connection.";
-    byId("tool-setup").textContent = (!readFolder && (!["ready", "detected"].includes(available) || tool.id === "orca"))
-      ? tool.setup ?? "" : "";
+    const needsSetup = !["ready", "detected"].includes(available) || tool.id === "orca";
+    byId("tool-setup").textContent = needsSetup && !(t3 && !enabled) ? tool.setup ?? "" : "";
     project.hidden = !canReview;
     disable.hidden = !reviewed || !catalog.desktop;
     chooseProject.disabled = browseProject.disabled = disable.disabled = false;
@@ -172,6 +172,7 @@ export function toolPicker(onCover) {
       available === "missing" ? "No local data found. Save a session on this host, then check again." :
       available === "unreadable" ? "Check access to your saved sessions, then try again." :
       enabled ? "" : catalog.static ? "Open the Campus desktop app on the computer with your sessions and choose " + tool.name + "."
+      : catalog.desktop && t3 ? "Campus couldn’t find the T3 CLI. Install it or add it to your PATH, then restart Campus and choose a project folder."
       : catalog.desktop ? "Install the tool on this computer and restart Campus."
       : "To enable this tool, restart the server from the Campus source folder with this command." +
         (t3 ? " Replace the example path with your T3 project folder." : "");

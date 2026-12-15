@@ -118,7 +118,25 @@ try {
   await click(pi);
   assert.ok(await read("document.getElementById('project-disable').hidden"));
   assert.match(await read("document.getElementById('tool-access').textContent"), /Read-only/);
-  console.log("Desktop chooser, cancellation, project switch, reviewed prompt, access revocation and resolution checks passed");
+  const missing = await startDesktop({
+    env: { ...env, CAMPUS_T3_BIN: f.path("missing-t3") },
+    show: async () => {},
+  });
+  try {
+    await page.enviar("Page.navigate", { url: missing.url });
+    await wait(`location.origin === ${JSON.stringify(new URL(missing.url).origin)} && ${visible(".tool-card[data-tool=t3]")}`);
+    await click(".tool-card[data-tool=t3]");
+    assert.ok(await read(`${select("#tool-connect")}.hidden && ${select("#tool-command")}.hidden`));
+    const help = await read(`${select("#tool-detail")}.innerText`);
+    assert.match(help, /T3 CLI/);
+    assert.match(help, /restart Campus/);
+    assert.match(help, /one T3 project/);
+    assert.doesNotMatch(help, /read-only T3 session|provider limits/i);
+    await shot("t3-unavailable");
+  } finally {
+    await missing.close();
+  }
+  console.log("Desktop chooser, missing T3 CLI, cancellation, project switch, reviewed prompt, access revocation and resolution checks passed");
 } catch (err) {
   if (page) await shot("desktop-failure").catch(() => {});
   throw err;
