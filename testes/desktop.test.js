@@ -4,7 +4,7 @@ import { chmodSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { EventEmitter } from "node:events";
 import { projectReader } from "../adaptadores/t3/project.js";
-import { projectHost, desktopEnvironment } from "../desktop/host.mjs";
+import { projectHost, desktopEnvironment, windowsBrowserPaths } from "../desktop/host.mjs";
 import { startDesktop } from "../desktop/start.mjs";
 import { findProgram } from "../adaptadores/tools/delivery.js";
 import { fixtures, SESSION } from "../provas/app/tool-fixtures.mjs";
@@ -14,6 +14,19 @@ test("desktop launch strips ambient prompt settings and relative PATH entries", 
   assert.equal(env.CAMPUS_PROMPTS, undefined);
   assert.equal(env.CAMPUS_PROMPT_ROOT, undefined);
   assert.ok(!env.PATH.startsWith("."));
+});
+
+test("Windows desktop finds a native browser when ProgramFiles points to the x86 directory", () => {
+  const x86 = "C:\\Program Files (x86)", native = "C:\\Program Files";
+  const local = "D:\\User applications";
+  const roots = { "ProgramFiles(x86)": x86, ProgramFiles: x86, ProgramW6432: native, LOCALAPPDATA: local };
+  const paths = windowsBrowserPaths(roots);
+  assert.equal(paths.length, 6);
+  assert.equal(paths.find(file => file.startsWith(native + "\\")), native + "\\Microsoft\\Edge\\Application\\msedge.exe");
+  assert.ok(paths.includes(native + "\\Google\\Chrome\\Application\\chrome.exe"));
+  assert.ok(paths.includes(local + "\\Google\\Chrome\\Application\\chrome.exe"));
+  assert.deepEqual(windowsBrowserPaths({ ...roots, ProgramFiles: native }), paths);
+  assert.deepEqual(windowsBrowserPaths({ ProgramFiles: "relative", LOCALAPPDATA: "" }), []);
 });
 
 test("Windows shims resolve only a matching installed entry inside its npm package", (t) => {

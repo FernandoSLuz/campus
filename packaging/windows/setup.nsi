@@ -112,7 +112,7 @@ Section "Campus"
     SetErrorLevel 3
     Abort
   busy:
-    MessageBox MB_ICONSTOP "Close Campus, wait for the local server to stop and try again." /SD IDOK
+    MessageBox MB_ICONSTOP "Close Campus and other apps using the program folder. Wait for the local server to stop, check write access and try again." /SD IDOK
     SetErrorLevel 6
     Abort
   recover:

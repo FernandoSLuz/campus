@@ -4,7 +4,7 @@ import { execFile, spawn } from "node:child_process";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, isAbsolute, join } from "node:path";
+import { delimiter, isAbsolute, join, win32 } from "node:path";
 import { promisify } from "node:util";
 import { findProgram, validBridge } from "../adaptadores/tools/delivery.js";
 import { findTool, TOOLS } from "../nucleo/tools.js";
@@ -53,12 +53,20 @@ export async function chooseFolder(access, signal) {
   }
 }
 
+export function windowsBrowserPaths(env) {
+  // A 32-bit Windows launcher can pass the x86 folder in both ProgramFiles entries.
+  const roots = [env["ProgramFiles(x86)"], env.ProgramFiles, env.ProgramW6432, env.LOCALAPPDATA];
+  return [...new Set(roots)].filter(root => root && win32.isAbsolute(root)).flatMap(root => [
+    win32.join(root, "Microsoft", "Edge", "Application", "msedge.exe"),
+    win32.join(root, "Google", "Chrome", "Application", "chrome.exe"),
+  ]);
+}
+
 export async function showWindow(url) {
   const windows = process.platform === "win32";
   const mac = process.platform === "darwin";
   const options = windows
-    ? [process.env["ProgramFiles(x86)"], process.env.ProgramFiles, process.env.LOCALAPPDATA].filter(Boolean)
-      .flatMap((root) => [join(root, "Microsoft", "Edge", "Application", "msedge.exe"), join(root, "Google", "Chrome", "Application", "chrome.exe")])
+    ? windowsBrowserPaths(process.env)
     : mac ? ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"]
       : ["/usr/bin/chromium", "/usr/bin/google-chrome-stable", "/usr/bin/microsoft-edge-stable"];
   const preferred = options.find(existsSync);

@@ -61,7 +61,8 @@ function move(from, to) {
       fs.renameSync(from, to);
       return;
     } catch (error) {
-      if (attempt >= 8 || !["EPERM", "EBUSY", "EACCES"].includes(error.code)) throw error;
+      if (!["EPERM", "EBUSY", "EACCES"].includes(error.code)) throw error;
+      if (attempt >= 8) stop(6, "A program file is in use or inaccessible.");
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50 * (attempt + 1));
     }
   }

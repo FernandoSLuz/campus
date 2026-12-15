@@ -81,6 +81,28 @@ test("reject redirected installation roots and managed subfolders", (t) => {
   assert.equal(fs.readFileSync(join(other, "app/main.js"), "utf8"), "app/main.js");
 });
 
+test("a persistent lock in an application folder reports a busy update after restoring the old install", t => {
+  const { base, run, target } = sample(t);
+  run();
+  const before = fingerprint(target);
+  fs.writeFileSync(join(target, "notes.txt"), "Personal");
+  const rename = fs.renameSync;
+  let attempts = 0;
+  t.mock.method(Atomics, "wait", () => "timed-out");
+  t.mock.method(fs, "renameSync", (from, to) => {
+    if (from === join(target, "app")) {
+      attempts++;
+      throw Object.assign(Error("In use"), { code: "EBUSY" });
+    }
+    return rename(from, to);
+  });
+  assert.throws(() => run(), { exitCode: 6 });
+  assert.ok(attempts > 1);
+  assert.equal(fingerprint(target), before);
+  assert.equal(fs.readFileSync(join(target, "notes.txt"), "utf8"), "Personal");
+  assert.deepEqual(fs.readdirSync(base).sort(), ["Campus desktop", "incoming"]);
+});
+
 test("a temporary rename lock retries rollback before removing the uninstaller", (t) => {
   const { target, run } = sample(t);
   run();
