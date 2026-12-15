@@ -6,7 +6,13 @@ Browsing is read-only by default. [Write a follow-up](docs/prompts.md) from any 
 
 **Unofficial community project.** Campus was inspired by T3 Office. It runs independently of [T3 Code](https://t3.codes/) and has no affiliation with T3 or Ping Labs.
 
-[Try the demo](#try-the-demo) · [Choose a tool](#choose-a-tool) · [Connect T3](#connect-to-t3) · [Read the meters](#data-centers) · [Make a pack](docs/packs.md) · [Contribute](CONTRIBUTING.md)
+[Install Campus](docs/install.md) · [Try the demo](#try-the-demo) · [Choose a tool](#choose-a-tool) · [Connect T3](#connect-to-t3) · [Read the meters](#data-centers) · [Make a pack](docs/packs.md) · [Contribute](CONTRIBUTING.md)
+
+## Install or open Campus
+
+- [Choose a desktop package](docs/install.md) for Windows, macOS or Linux. Launch **Campus**, select a tool and choose a project folder to review follow-ups.
+- To explore without installing anything, open the release’s **Campus HTML file**. The entire demo works offline. The web ZIP is for static hosting. Both use fictional data.
+- To use the window from a checkout, install the dependencies below and run `npm run desktop`. For a local web view of your own tools, use [Choose a tool](#choose-a-tool).
 
 ## Try the demo
 
@@ -189,13 +195,13 @@ Choose **Style** to switch between Studio, Orbital and Starter. Choose **World**
 
 - Campus listens on `127.0.0.1`. It checks the requested host. An extra allowed host does not provide authentication. Anyone with access to the page can read the data it shows.
 - Standalone readers show project labels, short session identifiers, dates and reported model or activity metadata. Resume commands include the session ID. No message bodies, working paths or titles are sent by these readers. Restrict the host with `--tools`. Run `npm run demo` for an isolated sample.
-- The T3 adapter needs only `orchestration:read`. Incoming message bodies, tool output and titles are rendered as text. Avoid sharing any live views, logs, browser storage or exports.
+- The full T3 inventory uses `orchestration:read`. [Sending](docs/prompts.md) requires separate permission or a selected CLI project. Incoming message bodies, tool output and titles are rendered as text. Avoid sharing any live views, logs, browser storage or exports.
 - `--usage-cache` selects provider IDs, enabled and installed flags, status, authentication status, usage windows and reset credits from local JSON files. It excludes account details. The server rechecks the cache when a page connects, when Data centers opens and after a reported reset. Output sampling is a separate option.
 - The 3D renderer reuses geometry and updates moving regions. It sleeps when hidden, scrolled out of view, idle or covered by a dialog. On slower frames, Light mode can reduce the moving scene’s resolution while keeping text and controls sharp. Software-rendering tests check reference scenes against 100 draw calls, 100,000 triangles and a Live CPU target of 0.6 of one core. Actual frame rates depend on the browser, hardware and scene.
 
 ## Development
 
-Run `npm run check` to test the app and build the static demo. The [contribution guide](CONTRIBUTING.md) covers focused browser checks, review expectations and the steps for a first pull request. For sensitive reports, follow the [security policy](SECURITY.md).
+Run `npm run check` to test the app and build the static demo. The [packaging guide](docs/packaging.md) covers installers, release verification and draft releases. The [contribution guide](CONTRIBUTING.md) covers focused browser checks, review expectations and the steps for a first pull request. For sensitive reports, follow the [security policy](SECURITY.md).
 
 ## License and credits
 

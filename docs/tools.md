@@ -6,9 +6,11 @@ You can [draft a prompt and review its destination](prompts.md) from any session
 
 ## Get connected
 
+In the [desktop app](install.md), launch Campus and choose one tool. **Browse sessions** reads the local index. **Choose project folder…** opens your system picker to enable reviewed follow-ups in a trusted project. For T3 Code, select a folder inside a project known to the local T3 CLI. The following terminal steps are for a source checkout.
+
 1. Install Node.js 24 or 26 and run `npm ci --ignore-scripts` from the checkout.
 2. On the computer that stores the sessions, run a command from the table below.
-3. Open [Campus](http://127.0.0.1:4317/). A local installation starts on a source picker before opening a world or live stream. Select exactly one detected app and press **Connect**. The picker checks that source before leaving the startup screen. Use **Demo** only when the server reports that it is demo-only. The `?demo=1` query is never treated as proof of demo mode. Bookmark [the picker](http://127.0.0.1:4317/?view=tools) for later.
+3. Open [Campus](http://127.0.0.1:4317/). A local installation starts on a source picker before opening a world or live stream. Select exactly one detected app and choose **Connect** or **Browse sessions**. The picker checks that source before leaving the startup screen. Choose **Demo** to try fictional data if the host offers it. The `?demo=1` query is never treated as proof of demo mode. Bookmark [the picker](http://127.0.0.1:4317/?view=tools) for later.
 
 The first screen groups readers detected on the Campus host separately from readers that need setup. It starts with no selected radio option and keeps **Connect** disabled until an explicit choice. A failed check leaves the picker open and does not replace the current world. A host started with `--demo` reports `demoOnly` from `/tools.json`, so the built-in demo may open automatically. A bookmark with a single explicit tool ID opens that source directly, subject to the host allowlist.
 
@@ -20,7 +22,7 @@ The first screen groups readers detected on the Campus host separately from read
 | T3 and two other tools | [Supply a read-only T3 session](../README.md#connect-to-t3), then `npm start -- --tools t3,codex,claude --no-demo` |
 | A saved copy of Orca’s worktree report | Set `CAMPUS_ORCA_FILE` to the local JSON file, then `npm start -- --tool orca` |
 
-Use the `campus` command instead of `npm start --` when running an installed package. `--tool` on its own enables only that tool. `--tools` accepts a comma-separated list. If the list excludes T3, the first entry opens by default. When T3 is enabled without a session, the server can start in demo mode. Selecting only T3, choosing it as the initial tool or specifying `--no-demo` with T3 requires a valid token file.
+Use the `campus` command instead of `npm start --` when running an installed package. `--tool` on its own enables only that tool. `--tools` accepts a comma-separated list. If the list excludes T3, the first entry opens by default. When T3 is enabled without a session, the server can start in demo mode. Selecting only T3, choosing it as the initial tool or specifying `--no-demo` with T3 requires either a valid read token or `--t3-project` with an installed T3 CLI.
 
 **Detected** means a storage location or executable was found. **Connect** checks whether it can be read. **Set up** shows what to configure on the host. **Refresh** checks locations again after an installation or profile change. An empty store and a damaged or missing store have different messages.
 

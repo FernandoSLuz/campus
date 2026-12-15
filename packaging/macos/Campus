@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+resources=$(CDPATH='' cd -P "$(dirname "$0")/../Resources" && pwd)
+exec "$resources/runtime/node" "$resources/app/desktop/start.mjs" "$@"

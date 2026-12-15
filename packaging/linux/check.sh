@@ -1,0 +1,31 @@
+#!/bin/bash
+set -euo pipefail
+release="$(realpath "${1:?Pass the directory containing the downloads}")"
+stage="$(mktemp -d)"
+trap 'rm -rf "$stage"' EXIT
+case "$(uname -m)" in
+  x86_64) arch=x64 ;;
+  aarch64) arch=arm64 ;;
+  *) exit 1 ;;
+esac
+for ext in deb rpm pkg.tar.zst tar.gz; do
+  files=("$release"/Campus-*-Linux-"$arch.$ext")
+  test "${#files[@]}" = 1
+  file="${files[0]}"
+  folder="$stage/Check Campus $ext"
+  mkdir "$folder"
+  launcher="$folder/usr/bin/campus"
+  if [ "$ext" = deb ]; then
+    dpkg-deb --info "$file"
+    dpkg-deb --extract "$file" "$folder"
+  else
+    if [ "$ext" = rpm ]; then
+      rpm -qp --queryformat '%{NAME} %{VERSION} %{ARCH}\n' "$file" | grep '^campus '
+    fi
+    bsdtar --no-same-owner -xf "$file" -C "$folder"
+    if [ "$ext" = tar.gz ]; then launcher="$folder/Campus/Campus"; fi
+  fi
+  "$launcher" --self-test
+  "$launcher" --help > "$stage/help.txt"
+  grep -q Campus "$stage/help.txt"
+done

@@ -1,0 +1,58 @@
+{
+  "bomutils": {
+    "sha256": "286e49560a3f84650b5a60ca0f22f775c0526aa4fb199db7a66f4d310378d4dd",
+    "url": "https://codeload.github.com/hogliux/bomutils/tar.gz/c247002e2f49878bab32dd0fcf805810ae0992cb"
+  },
+  "libicu76": {
+    "sha256": "c1bf762996de9ecba9b9d871e4928a8090f023a3e9e7fa3240b3d90f892a01dc",
+    "url": "https://deb.debian.org/debian/pool/main/i/icu/libicu76_76.1-4_amd64.deb"
+  },
+  "libxar1": {
+    "sha256": "071d64d841d46e4e47be583b863d8360105806997b3dc7dab9538a6f69cfa900",
+    "url": "https://deb.debian.org/debian/pool/main/x/xar/libxar1_1.8.0.498-2_amd64.deb"
+  },
+  "libxml2": {
+    "sha256": "e0c6b63ce4602a036a526f60fe5e6c1586710688058d98fc1001b9b3147b7efd",
+    "url": "https://deb.debian.org/debian/pool/main/libx/libxml2/libxml2_2.12.7+dfsg+really2.9.14-2.1+deb13u3_amd64.deb"
+  },
+  "nfpm": {
+    "sha256": "494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15",
+    "url": "https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Linux_x86_64.tar.gz"
+  },
+  "node-darwin-arm64": {
+    "sha256": "b44dda7ea8b483f634fc68905757ce3f75f20a52467d748a12dfc364eb605960",
+    "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-darwin-arm64.tar.xz"
+  },
+  "node-darwin-x64": {
+    "sha256": "9f749d88dc6e897408052afabe47634f9543b3f79a1e019324cbc8adba4c4862",
+    "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-darwin-x64.tar.xz"
+  },
+  "node-linux-arm64": {
+    "sha256": "1d72b6c0f94bed300f455af7a57c373b1b899cf6768c51176b336a200db5de31",
+    "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-arm64.tar.xz"
+  },
+  "node-linux-x64": {
+    "sha256": "e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17",
+    "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.xz"
+  },
+  "node-win-arm64": {
+    "sha256": "e182bd1026a6811c5ef22d8380dcc0bbb78006f752ee911f830f9b418e0da22f",
+    "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-arm64.zip"
+  },
+  "node-win-x64": {
+    "sha256": "97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc",
+    "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip"
+  },
+  "nsis": {
+    "sha256": "e6eb6ffb70f0df09e95dedb2d2cf55ad3c2679f7c2ae357d0c00cc4c83178690",
+    "url": "https://deb.debian.org/debian/pool/main/n/nsis/nsis_3.11-1_amd64.deb"
+  },
+  "nsis-common": {
+    "sha256": "103a3284c1a5356efa0aba90fdfc391c3cde8e7df8726377cef0f98471584047",
+    "url": "https://deb.debian.org/debian/pool/main/n/nsis/nsis-common_3.11-1_all.deb"
+  },
+  "xar": {
+    "sha256": "b16ea25e5f5f76948b44ca702d0ffb311a58776cd752df3c28a548befa7f8f8a",
+    "url": "https://deb.debian.org/debian/pool/main/x/xar/xar_1.8.0.498-2_amd64.deb"
+  }
+}

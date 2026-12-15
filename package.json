@@ -156,6 +156,8 @@
     "docs/gameplay.md",
     "docs/tools.md",
     "docs/prompts.md",
+    "docs/install.md",
+    "docs/packaging.md",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
     "SECURITY.md",
@@ -169,6 +171,8 @@
     "desktop": "node desktop/start.mjs",
     "test:desktop": "node desktop/start.mjs --self-test",
     "test:window": "node provas/app/desktop.mjs",
+    "package": "python3 packaging/build.py",
+    "verify:package": "python3 packaging/verify.py",
     "check": "npm test && npm run site",
     "prova:mobile": "node provas/app/mobile.mjs",
     "prova:destinations": "node provas/app/destinations.mjs",
@@ -221,6 +225,8 @@
     "prova:quebrados": "node provas/app/pacote-quebrado.mjs",
     "prova:instalar": "node provas/instalar/provar.mjs",
     "site": "node scripts/montar-site.mjs",
+    "offline": "npm run site && python3 packaging/offline.py",
+    "test:offline": "node provas/app/offline.mjs",
     "prova:site": "node provas/site/provar.mjs"
   },
   "dependencies": {

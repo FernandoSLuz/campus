@@ -6,6 +6,10 @@ Campus is an independent project inspired by T3 Office. Product names and marks 
 
 [Three.js](https://github.com/mrdoob/three.js) 0.187.0 is distributed under the MIT license. The package includes its own LICENSE file. Each static demo also includes the installed Three.js license in `licenses.txt`.
 
+## Desktop runtime
+
+The desktop packages include the official [Node.js](https://nodejs.org/) 24.24.0 runtime. The full Node.js license and third-party notices are supplied in `runtime/LICENSE.txt` beside the executable. Windows Setup uses [NSIS](https://nsis.sourceforge.io/License). The standalone web demo includes neither the Node.js runtime nor a native installer.
+
 ## Provider and model icons
 
 The locally stored paths in [identidades.js](pacotes/base/identidades.js) include the following work.

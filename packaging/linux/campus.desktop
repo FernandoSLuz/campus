@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Campus
+Comment=Explore coding sessions and write follow-ups from a virtual desk
+Exec=campus --desktop
+TryExec=campus
+Icon=campus
+Terminal=false
+Categories=Development;ProjectManagement;
+Keywords=AI;agents;sessions;coding;

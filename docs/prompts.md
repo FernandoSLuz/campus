@@ -6,7 +6,7 @@ Open a desk’s **Screen** and choose **Write prompt**. In Flight, open the same
 
 ## Enable a local connection
 
-Use the desktop project's prompt shortcut or start Campus on the computer that runs your tool. In a source checkout, substitute `npm start --` for `campus`. Choose a trusted folder containing your project.
+Select **Choose project folder…** in the [desktop window](install.md) or start Campus on the computer that runs your tool. In a source checkout, substitute `npm start --` for `campus`. Choose a trusted folder containing your project.
 
 ```sh
 campus --tool t3 --t3-project . --prompts t3 --screen content

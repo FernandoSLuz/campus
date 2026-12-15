@@ -1,0 +1,15 @@
+#!/bin/sh
+# Works under /usr/bin, in an extracted package, and in the portable folder.
+set -eu
+here=$(dirname "$(readlink -f "$0")")
+if [ -x "$here/runtime/node" ]; then
+  root=$here
+else
+  root=$here/../../opt/campus
+fi
+case "${1-}" in
+  --desktop) shift ;;
+  --self-test|"") ;;
+  *) exec "$root/runtime/node" "$root/app/bin/campus.mjs" "$@" ;;
+esac
+exec "$root/runtime/node" "$root/app/desktop/start.mjs" "$@"
