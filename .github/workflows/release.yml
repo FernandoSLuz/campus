@@ -45,6 +45,7 @@ jobs:
         run: |
           export CHROMIUM="$(command -v google-chrome || command -v chromium)"
           test -x "$CHROMIUM"
+          "$CHROMIUM" --version
           npm run test:browser
           node website/check.mjs
           npm run test:tool-views

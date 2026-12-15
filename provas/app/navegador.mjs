@@ -5,7 +5,7 @@
 //   await nav.avaliar("1 + 1"); await nav.fechar();
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -19,6 +19,50 @@ import { lerPacote, pastaDoPacote } from "../../servidor/pacote.js";
 export const NAVEGADOR = process.env.CHROMIUM ?? "/usr/bin/chromium";
 export const BANDEIRAS_SEM_PLACA = ["--headless=new", "--no-first-run", "--disable-extensions", "--disable-gpu", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--hide-scrollbars", "--force-device-scale-factor=1"];
 const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+// Only classify startup failures. Raw Chrome logs can contain profile paths
+// and URLs, so never include them in the public job log.
+function browserFailure(log) {
+  if (/no usable sandbox|failed to move to new namespace|running as root without/i.test(log)) return ", sandbox unavailable";
+  if (/cannot open shared object file/i.test(log)) return ", missing library";
+  if (/processsingleton|profile appears to be in use/i.test(log)) return ", profile unavailable";
+  if (/no space left on device/i.test(log)) return ", disk full";
+  if (/resource temporarily unavailable|cannot allocate memory/i.test(log)) return ", insufficient resources";
+  if (/remote debugging is disallowed|devtools.*disabled by policy/i.test(log)) return ", remote debugging disabled";
+  return "";
+}
+
+export async function waitForDevTools(child, profile, timeout = 30_000) {
+  const path = join(profile, "DevToolsActivePort");
+  const deadline = performance.now() + timeout;
+  let error, log = "";
+  const failed = (cause) => { error = cause; };
+  const capture = (chunk) => { log = (log + chunk).slice(-8192); };
+  child.once("error", failed);
+  child.stderr.on("data", capture);
+  try {
+    for (;;) {
+      if (error) throw new Error(`Chrome could not start (${error.code ?? "unknown error"})`);
+      const reason = child.signalCode || (child.exitCode === null ? "" : `exit ${child.exitCode}`);
+      if (reason) throw new Error(`Chrome exited before DevTools was ready (${reason}${browserFailure(log)})`);
+      try {
+        const [port, socket = ""] = readFileSync(path, "utf8").split(/\r?\n/);
+        if (/^[1-9]\d{0,4}$/.test(port) && Number(port) <= 65535 &&
+            /^\/devtools\/browser\/[a-f\d-]{36}$/i.test(socket)) return [port, socket];
+      } catch (err) {
+        if (err.code !== "ENOENT") throw err;
+      }
+      if (performance.now() >= deadline) {
+        throw new Error(`Chrome did not expose a DevTools endpoint in ${timeout} ms${browserFailure(log)}`);
+      }
+      await espera(100);
+    }
+  } finally {
+    child.off("error", failed);
+    child.stderr.off("data", capture);
+    child.stderr.resume();
+  }
+}
 
 /**
  * @param forma pequena | real | cheia
@@ -45,7 +89,7 @@ export async function abrirNavegador({ forma = "real", agora = Date.UTC(2026, 0,
     url = `http://127.0.0.1:${porta}${comLeve}`;
   }
   const perfil = mkdtempSync(join(tmpdir(), "campus-nav-"));
-  const filho = spawn(NAVEGADOR, [...BANDEIRAS_SEM_PLACA, `--window-size=${largura},${altura}`, `--user-data-dir=${perfil}`, "--remote-debugging-port=0", ...bandeiras, escondida ? "about:blank" : url], { stdio: "ignore", detached: true });
+  const filho = spawn(NAVEGADOR, [...BANDEIRAS_SEM_PLACA, `--window-size=${largura},${altura}`, `--user-data-dir=${perfil}`, "--remote-debugging-port=0", ...bandeiras, escondida ? "about:blank" : url], { stdio: ["ignore", "ignore", "pipe"], detached: true });
   // Chromium owns a separate process group. An interrupted capture must
   // also close that group and remove only this fixture's temporary profile.
   let closing;
@@ -69,14 +113,14 @@ export async function abrirNavegador({ forma = "real", agora = Date.UTC(2026, 0,
   process.once("SIGINT", interrupt);
   process.once("SIGTERM", terminate);
   try {
-    for (let i = 0; i < 150 && !existsSync(join(perfil, "DevToolsActivePort")); i++) await espera(100);
-    const [portaCdp, caminhoCdp] = readFileSync(join(perfil, "DevToolsActivePort"), "utf8").split("\n");
+    const [portaCdp, caminhoCdp] = await waitForDevTools(filho, perfil);
     let alvo;
     for (let i = 0; i < 80 && !alvo && !escondida; i++) {
       alvo = (await (await fetch(`http://127.0.0.1:${portaCdp}/json`)).json()).find((t) => t.type === "page" && t.url.startsWith(url.split("?")[0]));
       if (!alvo) await espera(100);
     }
     // Escondida: fala com o navegador inteiro e abre a página numa aba de fundo, por uma sessão dela.
+    if (!escondida && !alvo) throw new Error("Chrome started without opening the requested test page");
     const ws = new WebSocket(escondida ? `ws://127.0.0.1:${portaCdp}${caminhoCdp}` : alvo.webSocketDebuggerUrl);
     await new Promise((ok, erro) => {
       ws.onopen = ok;

@@ -54,6 +54,7 @@ jobs:
         run: |
           browser="$(command -v google-chrome || command -v chromium)"
           test -x "$browser"
+          "$browser" --version
           CHROMIUM="$browser" npm run test:browser
           CHROMIUM="$browser" node website/check.mjs
       - name: Check for unexpected changes
