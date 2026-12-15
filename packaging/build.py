@@ -73,14 +73,17 @@ def build(args):
     with tempfile.TemporaryDirectory(dir=DIST, prefix="campus-") as tmp:
         temp = Path(tmp)
         site = build_site(temp)
+        # Test the allowlisted runtime, not the checkout, before generating
+        # any archive. Relative imports must also resolve inside the package.
+        app = temp / "app"
+        stage(app, site)
+        subprocess.run(["node", "desktop/start.mjs", "--self-test"], cwd=app, check=True, timeout=60)
         outputs = temp / "output"
         outputs.mkdir()
         if "web" in targets:
             web(outputs, site)
         if targets != ["web"]:
             chain = Chain(args.cache, temp, args.offline)
-            app = temp / "app"
-            stage(app, site)
             from platforms import linux, macos, windows
 
             for key, package in (

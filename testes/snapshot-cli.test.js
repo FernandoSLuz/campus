@@ -33,6 +33,7 @@ const json = async (url, path = "/mundo") => (await fetch(new URL(path, url))).j
 test("snapshot help describes only the isolated viewer and includes a valid first document", () => {
   for (const flag of ["-h", "--help"]) {
     const result = spawnSync(process.execPath, [bin, "snapshot", flag], { env, encoding: "utf8", timeout: 5000 });
+    assert.ifError(result.error);
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /free port/);
     assert.match(result.stdout, /stdin.*open/);
@@ -41,6 +42,7 @@ test("snapshot help describes only the isolated viewer and includes a valid firs
     const sample = result.stdout.split("\n").map(line => line.trim()).find(line => line.startsWith("{"));
     const check = spawnSync(process.execPath, [bin, "snapshot", "-", "--check"],
       { env, input: sample ?? "", encoding: "utf8", timeout: 5000 });
+    assert.ifError(check.error);
     assert.equal(check.status, 0, check.stderr);
     assert.match(check.stdout, /1 session\)/);
   }
