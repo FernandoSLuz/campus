@@ -4,7 +4,7 @@
 
 **Explore your coding sessions as a world.** Each room holds a conversation. Find the agent waiting for an answer, check which provider is running low, or open a desk to review a follow-up.
 
-**[Download the offline demo](https://github.com/FernandoSLuz/campus/releases/download/v0.1.0-rc.2/Campus-0.1.0-rc.2.html)** · **[Install on Windows, macOS or Linux](docs/install.md)** · **[Run from source](#try-the-demo)**
+**[Install Campus](docs/install.md)** · **[Compare supported tools](docs/support.md)** · **[Embed in your app](docs/embed.md)** · **[Run from source](docs/install.md#run-from-source)**
 
 | Isometric · See the whole campus | Explore · Walk or take a shortcut |
 | --- | --- |
@@ -16,7 +16,7 @@ These screenshots use fictional projects. All four views share the same session 
 
 ## Install or open Campus
 
-- **Try it offline.** Save the [single HTML file](https://github.com/FernandoSLuz/campus/releases/download/v0.1.0-rc.2/Campus-0.1.0-rc.2.html) and open it in your browser. It uses sample data and needs no login. The [web ZIP](https://github.com/FernandoSLuz/campus/releases/download/v0.1.0-rc.2/Campus-0.1.0-rc.2-Web.zip) contains the same demo for static hosting.
+- **Try it offline.** From the [release assets](https://github.com/FernandoSLuz/campus/releases), download the single HTML file and open it in your browser. It uses sample data and needs no login. The web ZIP contains the same demo for static hosting.
 - **Connect your own sessions.** Choose a [desktop download](docs/install.md), then select the tool that saved the conversation. A chat created inside T3 Code belongs to T3 Code, even when Codex runs it. Standalone sessions work without T3.
 - **Write from a desk.** Browsing starts read-only. On your computer, choose a trusted project folder and open **Screen → Write prompt → Review**. Check the destination before sending. A connected tool can spend credits or change files. [See which sessions support delivery](docs/prompts.md).
 
@@ -62,7 +62,7 @@ Open `/campus/index.html` on the host. Choose **Details**, open the request in F
 node bin/campus.mjs snapshot examples/snapshot/workspace.json
 ```
 
-Open the printed URL. For live updates, replace the file, stream JSON lines over stdin or call `startCampus` from `campus/api`. See the [Python host](examples/snapshot/host.py) and [Node host](examples/snapshot/host.mjs). This feature requires a checkout containing the API.
+Open the printed URL. For live updates, replace the file, stream JSON lines over stdin or call `startCampus` from `campus/api`. See the [Python host](examples/snapshot/host.py) and [Node host](examples/snapshot/host.mjs). You can also install the SDK tarball from the release assets.
 
 ## Choose a tool
 
@@ -73,7 +73,7 @@ npm start -- --tool codex
 npm start -- --tools claude,codex,copilot,antigravity
 ```
 
-Open [Choose a tool](http://127.0.0.1:4317/?view=tools), select an app and press **Connect**. To switch later, select **Campus** in the top bar. Each tab keeps its own tool, gameplay and style. **History** lists older sessions and separates them from sessions archived in the original tool. A session may include a command you can copy into your own terminal.
+Open [Choose a tool](http://127.0.0.1:4317/?view=tools), select an app and press **Browse sessions**. To switch later, select **Campus** in the top bar. Each tab keeps its own tool, gameplay and style. **History** lists older sessions and separates them from sessions archived in the original tool. A session may include a command you can copy into your own terminal.
 
 The [connection guide](docs/tools.md) covers T3 Code, Orca, Paseo, Emdash, Codex, Claude Code, GitHub Copilot CLI, Antigravity, Cursor, OpenCode, Pi, Hermes Agent and DeepSeek Harness. It explains which data each can provide and how to choose a custom profile.
 

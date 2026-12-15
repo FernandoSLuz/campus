@@ -109,7 +109,7 @@ Pass a new snapshot object for each change. This example expects a validated sna
 | `setView({ mode, pack })` | Accepts either or both settings and returns the new ready promise. Changing views replaces only the frame. Read `panel.ready` again after a user changes the view. |
 | `dispose()` | Releases the frame, scene and subscriptions. Safe to repeat. Call it when your pane closes, including during failed startup. |
 
-`mode` is `isometric` (default), `explore`, `platform` or `flight`. `pack` is `studio` (default) or `orbital`. Both are accepted on mount and on `setView`. The browser entry also exports `validateSnapshot`, `SnapshotError`, `SNAPSHOT_VERSION` and TypeScript declarations.
+`mode` is `isometric` (default), `explore`, `platform` or `flight`. `pack` is `studio` (default) or `orbital`. Both are accepted on mount and on `setView`. The browser entry also exports `validateSnapshot`, `SnapshotError` and `SNAPSHOT_VERSION`. TypeScript declarations for `campus/embed` and `campus/api` ship in the separate [SDK tarball](integration.md). The static viewer ZIP contains the runtime files.
 
 ## Data and deployment
 
