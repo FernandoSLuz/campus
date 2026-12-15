@@ -108,6 +108,7 @@ export const INGLES = {
     usado: (p) => `${p}% used`,
     livre: (p) => `${p}% left`,
     restante: "Quota left",
+    restanteCurto: "% left",
     atividade: (n) => `${n} running`,
     total: (n, t) => `${n} of ${t} ${t === 1 ? "provider reports" : "providers report"} limits`,
     parciais: (n, t) => `${n} of ${t} limits reached`,

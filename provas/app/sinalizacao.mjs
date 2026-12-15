@@ -165,7 +165,7 @@ for (const pack of ["escritorio-facetado", "estacao-orbital"]) {
           assert.equal(bar.length, 2, JSON.stringify({ width, height, a, r, bar }));
           assert.deepEqual(bar.map((v) => v.slice(0, 2)), [["Blue group · Weekly", "0% left"], ["Green group · Weekly", "18.8% left"]]);
           assert.ok(bar[0][2] === 0 && Math.abs(bar[1][2] - 18.8) < 1e-6);
-          if (width >= 1440 || bar.some((v) => v[3])) assert.deepEqual(bar.map((v) => v[3]), ["100% used", "81.2% used"]);
+          if (width >= 1440 || bar.some((v) => v[3])) assert.deepEqual(bar.map((v) => v[3]), ["100% used", "81.2% used"], JSON.stringify({ pack, width, height, a, bar }));
         }
       }
       await clicar("#voltar-campus");

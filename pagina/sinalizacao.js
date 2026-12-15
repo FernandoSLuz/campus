@@ -271,7 +271,7 @@ function disporCampus(candidatos, l, a, bloqueios) {
 // grupo. O grupo é a unidade da bateria, cada janela tem sua própria barra.
 // Mantemos as colunas na mesma ordem entre grupos, mesmo que o mais perto
 // de acabar seja semanal em um grupo e de sessão no outro.
-function quadroDoRack(fonte, p, agora, largura, escala, maximo) {
+function quadroDoRack(fonte, p, agora, largura, escala, maximo, labelWidth) {
   const simultaneos = fonte?.p.cota?.outras?.length;
   const grupos = (fonte?.grupos ?? []).filter((g) => g.atual);
   const linhas = [], ordem = ["sessao", "dia", "semana", "mes", "outra"];
@@ -315,23 +315,31 @@ function quadroDoRack(fonte, p, agora, largura, escala, maximo) {
   });
   // Período e percentual são indivisíveis. Reservar também a altura
   // da segunda linha quando a preferência tipográfica aumenta.
-  let larguraEmLinha = 0, larguraEmpilhada = 0;
+  let larguraEmLinha = 0, larguraEmpilhada = 0, wrappedRows = 0;
   for (const { medidas } of legiveis) {
     const n = medidas.length, margem = 22 + 13 * (n - 1);
     for (const m of medidas) {
-      const nome = largura(m.limite), valor = valorDe(m);
+      const nome = labelWidth(m.limite), valor = valorDe(m);
+      // A provider's model group and period can exceed an entire phone
+      // column. Reserve a second line for that label, never for its number.
+      if (n === 1 && nome + margem > maximo) {
+        m.wrapLabel = true;
+        wrappedRows++;
+      }
       larguraEmLinha = Math.max(larguraEmLinha, margem + (nome + 6 + valor) * n);
       larguraEmpilhada = Math.max(larguraEmpilhada, margem + Math.max(nome, valor) * n);
     }
   }
   const larguraComUso = legiveis.reduce((maior, { medidas }) => Math.max(maior, ...medidas.map((m) =>
-    38 + largura(m.limite) + largura(T.uso.usado(percentual(m.usado))) + largura(T.uso.livre(percentual(m.livre))))), 0);
+    38 + labelWidth(m.limite) + largura(T.uso.usado(percentual(m.usado))) + largura(T.uso.livre(percentual(m.livre))))), 0);
   const saldo = Math.ceil(30 * escala), complemento = Math.ceil(20 * escala);
   const altura = legiveis.reduce((n, l) => n + saldo + (l.nome ? complemento : 0), 0) + (rodape ? complemento : 0);
   const acrescimo = Math.ceil(16 * escala);
   const pares = visiveis.length > 1 && visiveis.every((g) => g.nome && g.medidas.length === 2
     && g.medidas.every((m, i) => m.limite === visiveis[0].medidas[i].limite)) ? visiveis : null;
-  return { linhas: legiveis, pares, rodape, larguraEmLinha, larguraEmpilhada, larguraComUso, altura, acrescimo };
+  const labelHeight = wrappedRows * acrescimo;
+  return { linhas: legiveis, pares, rodape, larguraEmLinha, larguraEmpilhada, larguraComUso,
+    altura: altura + labelHeight, labelHeight, acrescimo };
 }
 
 // Em telas baixas, usar o mesmo cabeçalho de períodos para todas as
@@ -353,7 +361,7 @@ function condensar(quadro, maximo, largura) {
       altura: rodape + linha + pares.length * (saldo + (estreita ? linha + 3 : 0)) };
   }
   const altura = linhas.reduce((n, g) => n + saldo + (g.nome ? linha + 3 : 0), rodape);
-  return { ...quadro, altura };
+  return { ...quadro, altura: altura + quadro.labelHeight };
 }
 
 function tabelaDeSaldos({ linhas, estreita }) {
@@ -379,6 +387,7 @@ function medidor(saldo, { mostrarUso = false, coluna = false } = {}) {
   carga.style.width = saldo.livre * 100 + "%";
   trilho.append(carga);
   linha.dataset.baixo = String(saldo.livre <= 0.2);
+  if (saldo.wrapLabel) linha.classList.add("wrap-label");
   if (!coluna) linha.append(no("span", "sinal-limite", balanceLabel(saldo)));
   if (mostrarUso) linha.append(no("span", "sinal-gasto", T.uso.usado(percentual(saldo.usado))));
   const valor = percentual(saldo.livre);
@@ -445,6 +454,10 @@ export function criarSinalizacao(canvas, pedirQuadro) {
   // Mesma fonte do CSS. Medir uma vez por frase evita trabalho extra
   // durante a órbita, mesmo que o mesmo título apareça em vários níveis.
   const medidas = new Map();
+  // A limit uses regular 13px type while a sign uses semibold 14px.
+  // Measuring both as headings can force a needless second row in landscape.
+  const limitMeter = document.createElement("canvas").getContext("2d");
+  const labelWidth = (text) => largura(text, limitMeter);
   let escala = 1, telaAnterior;
   // No celular o canvas pode conservar as duas dimensões ao aumentar
   // a letra do navegador. Só medir de novo quando 1em realmente muda.
@@ -462,14 +475,16 @@ export function criarSinalizacao(canvas, pedirQuadro) {
     const tamanho = parseFloat(fonte.fontSize);
     escala = tamanho / 14;
     medidor.font = `650 ${tamanho}px ${fonte.fontFamily}`;
+    limitMeter.font = `400 ${13 * escala}px ${fonte.fontFamily}`;
     medidas.clear();
   }
-  function largura(texto) {
+  function largura(texto, meter = medidor) {
     if (!texto) return 0;
-    if (medidas.has(texto)) return medidas.get(texto);
-    const px = Math.ceil(medidor.measureText(texto).width);
+    const key = meter === medidor ? texto : "\0" + texto;
+    if (medidas.has(key)) return medidas.get(key);
+    const px = Math.ceil(meter.measureText(texto).width);
     if (medidas.size >= 768) medidas.clear();
-    medidas.set(texto, px);
+    medidas.set(key, px);
     return px;
   }
   const itens = new Map();
@@ -700,9 +715,13 @@ export function criarSinalizacao(canvas, pedirQuadro) {
         const extra = detalhe && quantidade > 0 ? "+" + quantidade : null;
         const topo = actor.geo?.caixa.max.y ?? 2.6;
         const position = [actor.ator.x, topo + .16, actor.ator.z];
-        const speech = etiqueta(acao(s), { estado, extra, teto: 178, fixa: !emFoco });
+        const speech = etiqueta(acao(s), { estado, extra, teto: emFoco ? 222 : 178, fixa: !emFoco });
         speech.lateral = emFoco;
-        propor("fala", s.id, position, peso + 6, [speech, sinal], null,
+        const options = [speech];
+        // Keep the selected action readable before falling back to an icon.
+        if (emFoco && extra) options.push({ ...etiqueta(acao(s), { estado, teto: 178 }), lateral: true });
+        options.push(sinal);
+        propor("fala", s.id, position, peso + 6, options, null,
           emFoco ? Math.round(project(...position).y) : null, unir(acao(s), title));
       }
 
@@ -804,15 +823,22 @@ export function criarSinalizacao(canvas, pedirQuadro) {
           if (foco && fonte && !dados.sessionFloor) {
             const minimo = Math.ceil(326 * escala);
             const disponivel = Math.min(minimo, l - 14);
-            const quadro = quadroDoRack(alternative ?? fonte, alternative ? {} : p, mundoLido.agora, largura, escala, disponivel);
-            const painel = etiqueta(titulo, { detalhe: texto, extra: activity, minimo, teto: 360 });
+            const quadro = quadroDoRack(alternative ?? fonte, alternative ? {} : p, mundoLido.agora, largura, escala, disponivel, labelWidth);
+            // Reserve the measured width for both numbers on roomy maps.
+            // Never expand a phone card for an optional column or a long account name.
+            const both = quadro.linhas.every((g) => g.medidas.length === 1)
+              && quadro.larguraComUso <= Math.min(l * .46, Math.floor(432 * escala));
+            const painel = etiqueta(titulo, { detalhe: texto, extra: activity,
+              minimo: both ? Math.max(minimo, quadro.larguraComUso) : minimo, teto: both ? 432 : 360 });
             opcoes.push({ ...painel, quadro, ladoMinimo: largura(texto) + 22, a: painel.a + quadro.altura });
             if (!alternative && escala > 1 && quadro.linhas.length) {
               const menor = condensar(quadro, disponivel, largura);
-              const extra = menor.tabela ? T.uso.restante : null;
-              const curto = etiqueta(titulo, { extra, minimo, teto: 360 });
+              // The compact table already shows percentages. A short column
+              // heading leaves room for both groups above the camera bar.
+              let curto = etiqueta(titulo, { extra: menor.tabela ? T.uso.restante : null, minimo, teto: 360 });
+              if (menor.tabela && curto.quebra) curto = etiqueta(titulo, { extra: T.uso.restanteCurto, minimo, teto: 360 });
               const cabecalho = Math.ceil((curto.quebra ? 35 : 18) * escala) + 10;
-              opcoes.push({ ...curto, quadro: menor, denso: true, ladoMinimo: largura(titulo) + largura(extra) + 68, a: cabecalho + menor.altura });
+              opcoes.push({ ...curto, quadro: menor, denso: true, ladoMinimo: largura(titulo) + largura(curto.extra) + 68, a: cabecalho + menor.altura });
             }
           }
           const outras = balances.length - saldos.length;
@@ -933,7 +959,10 @@ export function criarSinalizacao(canvas, pedirQuadro) {
       const dx = Math.max(0, k.x - x, x - k.x - k.l);
       const dy = Math.max(0, k.y - y, y - k.y - k.a);
       if (!dx && !dy) return k;
-      if (!toque || dx > Math.max(0, (44 - k.l) / 2) || dy > Math.max(0, (44 - k.a) / 2)) continue;
+      // A wrapped speech bubble still needs the same finger tolerance at
+      // the edge. A direct hit on any sign always beats this margin.
+      const edge = k.tipo === "fala" ? 5 : 0;
+      if (!toque || dx > Math.max(edge, (44 - k.l) / 2) || dy > Math.max(edge, (44 - k.a) / 2)) continue;
       const d = dx * dx + dy * dy;
       if (d < melhor) { proximo = k; melhor = d; }
     }

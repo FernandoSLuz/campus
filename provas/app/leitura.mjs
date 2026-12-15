@@ -71,7 +71,7 @@ for (const pack of ["escritorio-facetado", "estacao-orbital"]) {
       campus.estado.fluxo.close();
       campus.cena.verTudo();
     });
-    const tamanhos = [[1440, 908], [1220, 800], [1100, 780], [812, 375], [768, 1024], [742, 360], [568, 320], [390, 844], [320, 660]];
+    const tamanhos = [[1440, 908], [1220, 800], [1100, 780], [812, 375], [768, 1024], [742, 360], [568, 320], [480, 320], [390, 844], [320, 660]];
     for (const [width, height] of tamanhos) {
       await nav.enviar("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: width <= 900 ? 2 : 1, mobile: width <= 900 });
       await quadro();
@@ -148,8 +148,10 @@ for (const pack of ["escritorio-facetado", "estacao-orbital"]) {
         });
         await quadro();
         const contexto = JSON.stringify({ pack, fonte, width, height });
+        assert.equal(await avaliar(() => innerWidth), width, contexto);
         const placa = await avaliar(() => {
           const e = document.querySelector('.sinal[data-tipo=rack][data-ativo=true]');
+          if (!e) return { missingRack: true, sceneHeight: document.getElementById('tela').clientHeight };
           const b = document.querySelector(".assinatura").getBoundingClientRect();
           const mapa = document.querySelector("#voltar-campus").getBoundingClientRect();
           return {

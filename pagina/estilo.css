@@ -53,6 +53,7 @@ kbd { font: var(--apoio) ui-monospace, monospace; border: 1px solid var(--linha)
 @container (width < 6em) {
   #abrir-andares:not([hidden]) { padding-inline: 4px; gap: 4px; }
   #abrir-andares svg { display: none; }
+  #abrir-andares [data-texto] { font-size: min(1em, 21cqi); }
 }
 /* A rolagem fica na lista para o cabeçalho não cobrir a opção em foco. */
 #pisos[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
@@ -306,10 +307,16 @@ body:has(.folha[open]) { overflow: hidden; }
   .assinatura::before { display: none; }
   .assinatura :is(h1, p) { grid-column: 1 / 3; }
 }
-@media (max-height: 510px) and (orientation: landscape) {
+@media (max-height: 510px) and (orientation: landscape) and (min-width: 480px) {
   .topo:has(#ajustes[popover]) { display: flex; gap: 5px; padding: 4px 8px; }
+  /* Keep the location readable when a wide system font crowds the toolbar.
+     The adjacent request label can wrap before it switches to an icon. */
+  .topo .onde { min-inline-size: 88px; }
+  .topo #abrir-guia { flex: none; }
   .topo #proximo kbd { display: none; }
   .topo > button { padding-inline: 6px; min-height: 40px; }
+}
+@media (max-height: 510px) and (orientation: landscape) {
   .andares { padding: 3px 8px; }
   .andares button { display: flex; gap: 8px; min-height: 40px; }
   .andares .pedidos { white-space: nowrap; }
@@ -329,7 +336,7 @@ body:has(.folha[open]) { overflow: hidden; }
   .topo #voltar-campus svg { display: block; }
   .topo :is(#voltar-campus, #abrir-ajustes) { width: 42px; padding-inline: 6px; flex: none; }
 }
-@media (max-width: 760px) and (max-width: 24em) and ((orientation: portrait) or (min-height: 511px)) {
+@media (max-width: 760px) and (max-width: 24em) and ((orientation: portrait) or (min-height: 511px) or (width < 480px)) {
   .topo:has(#ajustes[popover]) {
     grid-template-columns: minmax(0, 1fr) repeat(4, clamp(40px, 12.5vw, 64px));
     padding-inline: 7px; gap: 5px;
@@ -342,13 +349,14 @@ body:has(.folha[open]) { overflow: hidden; }
   /* A wrapped source badge would take a row away from the focused rack. */
   .topo:has(#ajustes[popover]) { gap: 4px; padding-inline: 4px; }
   .assinatura h1 { font-size: 1rem; }
-  .assinatura .selo { white-space: normal; letter-spacing: -.02em; }
+  .assinatura .selo { white-space: normal; font-size: min(var(--apoio), 6.4vw); line-height: 1.12; letter-spacing: -.02em; }
 }
-@media (max-height: 510px) and (orientation: landscape) and (max-width: 23em) {
-  .topo #proximo span, .assinatura:has(.selo:not([hidden])) h1 { display: none; }
+@media (max-height: 510px) and (orientation: landscape) and (min-width: 480px) and (max-width: max(23em, 540px)) {
+  .topo #proximo span { display: none; }
   .topo #proximo svg { display: block; }
   .topo #proximo { width: 42px; flex: none; }
   .topo .onde { line-height: 1.2; }
+  .assinatura .selo { white-space: normal; max-width: min(11em, 28vw); font-size: min(var(--apoio), 4vw); line-height: 1.12; }
   #onde { -webkit-line-clamp: 1; }
 }
 
@@ -419,7 +427,7 @@ body:has(.folha[open]) { overflow: hidden; }
     grid-template-rows: auto max(290px, 62svh);
   }
 }
-@media (min-width: 531px) and (max-width: 760px) and (max-height: 510px) and (orientation: landscape) {
+@media (max-width: 760px) and (max-height: 510px) and (orientation: landscape) {
   /* Usar o espaço depois do cabeçalho real. Ele muda de altura com
      o nome, a preferência tipográfica e o aviso da demonstração. */
   body:not(.sem-lista) { height: 100svh; min-height: 0; grid-template-rows: auto minmax(0, 1fr); }
@@ -482,7 +490,7 @@ body.sem-lista { height: 100%; height: 100dvh; min-height: 0; grid-template-rows
 
 /* Ao ampliar o texto numa tela baixa, a câmera ocupa a faixa dos
    andares. Assim a placa pode usar toda a altura útil do desenho. */
-@media (min-width: 531px) and (max-height: 16em) and (orientation: landscape) {
+@media (min-width: 531px) and (max-height: max(16em, 340px)) and (orientation: landscape) {
   .mundo:has(.andares:not([hidden])) { grid-template-columns: minmax(0, 1fr) auto; }
   .mundo:has(.andares:not([hidden])) .camera:not([hidden]) {
     position: relative; grid-area: 1 / 2; align-self: center; inset: auto; margin-inline: 4px;
@@ -558,12 +566,16 @@ body.sem-lista { height: 100%; height: 100dvh; min-height: 0; grid-template-rows
 .sinal-dupla { display: flex; gap: 13px; }
 .sinal-dupla .sinal-saldo { min-width: 0; flex: 1; }
 .sinal[data-empilhar] .sinal-saldo {
-  height: 2.875rem; flex-direction: column; align-items: start; justify-content: center; gap: 0;
+  height: calc(2.875rem + var(--label-extra, 0px)); flex-direction: column; align-items: start; justify-content: center; gap: 0;
 }
 .sinal[data-empilhar] .sinal-saldo .sinal-limite { flex: none; max-width: 100%; }
+.sinal-saldo.wrap-label { --label-extra: 1rem; }
+.sinal[data-empilhar] .wrap-label .sinal-limite {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere;
+}
 .sinal[data-empilhar] .sinal-saldo strong { margin: 0; }
 .sinal[data-denso] .sinal-saldo { height: calc(1rem + 9px); padding-bottom: 7px; }
-.sinal[data-denso][data-empilhar] .sinal-dupla .sinal-saldo { height: calc(2rem + 9px); }
+.sinal[data-denso][data-empilhar] .sinal-dupla .sinal-saldo { height: calc(2rem + 9px + var(--label-extra, 0px)); }
 .sinal-tabela {
   display: grid; grid-template-columns: minmax(0, 1fr) max-content max-content;
   column-gap: 12px; align-items: center; font-size: var(--apoio);
