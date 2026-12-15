@@ -261,3 +261,55 @@ test("a slow viewer receives the latest complete replacement without queuing an 
   }
   assert.ok(received < count, "An unread connection must coalesce obsolete full worlds");
 });
+
+test("an idle snapshot reports zero active sessions, without guessing across an outage", () => {
+  const input = {
+    version: 1,
+    environments: [{id:"e1", name:"First"}, {id:"e2", name:"Second"}],
+    projects: [{id:"p1", name:"Work", environmentId:"e1"}],
+    providers: [{id:"a", name:"A", environmentId:"e1"}, {id:"b", name:"B", environmentId:"e2"}],
+    sessions: [{id:"s", title:"Plan", providerId:"a", status:"completed"}],
+  };
+  const source = snapshotSource(input);
+  const world = source.source().vivo.mundo;
+  assert.equal(compararUso(world).totalEmCurso, 0);
+  assert.deepEqual(compararUso(world).linhas.map(l => l.trabalhando), [0, 0]);
+  assert.equal(compararUso({...world, disconnected: true}).totalEmCurso, null);
+  assert.equal(compararUso({...world, modo:"pi"}).totalEmCurso, null);
+  source.close();
+});
+
+test("an update during initial SSE acquisition is in the first committed world", async (t) => {
+  const { openViewer } = await import("../api/viewer.js");
+  const source = snapshotSource({ ...empty, name: "Initial" });
+  const { vivo } = source.source();
+  const read = vivo.atual;
+  vivo.atual = async () => {
+    const before = await read();
+    source.update({ ...empty, name: "Replacement" });
+    return before;
+  };
+  const app = await openViewer(source, {port: 0, mode: "flight", pack: "studio"});
+  t.after(app.close);
+  const response = await fetch(new URL("/eventos", app.url), { signal: AbortSignal.timeout(5000) });
+  const stream = response.body.getReader();
+  let body = "";
+  try {
+    while (!body.includes("data: ")) body += new TextDecoder().decode((await stream.read()).value);
+    const data = JSON.parse(body.split("data: ")[1].split("\n")[0]);
+    assert.equal(data.mundo.sourceName, "Replacement");
+  } finally {
+    await stream.cancel();
+  }
+});
+
+test("details identify the requester, activity type and epoch timestamps", async t => {
+  const app = await start(t, {version: 1, sessions: [
+    {id:"parent", title:"Publish", status:"running", activity:{type:"edit"}, updatedAt:0},
+    {id:"child", parentId:"parent", title:"Check spelling", status:"approval"},
+  ]});
+  const {session} = await get(app, "/tela/session:parent");
+  assert.equal(session.activity, "Editing files");
+  assert.equal(session.updated, 0);
+  assert.equal(session.requestFrom, "Check spelling");
+});

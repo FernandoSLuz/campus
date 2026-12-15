@@ -39,4 +39,4 @@ export const historyCount = (n) => `History · ${n}`;
 const dateTime = new Intl.DateTimeFormat("en", {
   month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
 });
-export const sessionStamp = (ms) => Number.isFinite(ms) && ms > 0 && ms < 8.64e15 ? dateTime.format(ms) : "";
+export const sessionStamp = (ms) => Number.isFinite(ms) && ms >= 0 && ms < 8.64e15 ? dateTime.format(ms) : "";

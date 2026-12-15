@@ -109,12 +109,12 @@ export function montarSecoes(doc, tela) {
 
   if (tela.session) {
     const s = tela.session;
-    const when = (stamp) => stamp ? new Date(stamp).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : null;
+    const when = (stamp) => stamp != null ? new Date(stamp).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : null;
     const facts = el(doc, "dl", { class: "session-facts" });
     for (const [term, value] of [["Tool", s.source ?? findTool(s.tool)?.name], ["Project", s.project],
       ["Model", s.model], ["Provider", s.provider], ["Last update", when(s.updated)], ["Created", when(s.created)],
       ["Steps", s.steps], ["Messages", s.messages], ["Tool calls", s.calls],
-      ["Request", s.request && T.pedido[s.request]], ["Activity", s.activity], ["Output (tokens/s)", s.tokensPerSecond]]) {
+      ["Request", s.request && T.pedido[s.request]], ["Requested by", s.requestFrom], ["Activity", s.activity], ["Output (tokens/s)", s.tokensPerSecond]]) {
       if (value != null) facts.append(el(doc, "dt", {}, term), el(doc, "dd", {}, String(value)));
     }
     const parts = [facts];

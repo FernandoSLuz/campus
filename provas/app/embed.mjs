@@ -83,6 +83,7 @@ try {
       () => sdk.mountCampus(document.body,{version:2}),
       () => leftPanel.setView({pack:"starter"}),
       () => leftPanel.setView({mode:"unknown"}),
+      () => leftPanel.focusSession("trees", {detail:true}),
     ]) {
       try { attempt(); bad.push(String(attempt)); } catch {}
     }
@@ -113,6 +114,7 @@ try {
     leftPanel.update(next);
     return leftPanel.focusSession("trees",{details:true});
   })()`);
+  await check("inside('dialog.tl').innerText.includes('Check irrigation')");
   await read("inside('button.tl-request').click()");
   assert.deepEqual(await read("opened"), ["design","water"]);
   await read(`window.edited = structuredClone(workspace); edited.sessions[0].title="<i>Updated</i>";
@@ -160,9 +162,16 @@ try {
     !inside('dialog[open]', RIGHT) && localStorage.getItem('campus.resolution')==="detail" &&
     inside("#resolution",RIGHT).value==="auto"`);
 
+  await read(`leftPanel.update({...workspace,name:"New host"})`);
+  await check(`inside("#secao-mesa").textContent.includes("New host")`);
+  await read("leftPanel.update(workspace)");
   for (const [mode,pack] of [["explore","studio"],["platform","orbital"],["flight","orbital"],["isometric","studio"]]) {
     const expected = {mode,pack,rendering:"webgl"};
+    await read('window.retiredGL=inside("#tela").getContext("webgl2");void 0');
     const ready = await read(`leftPanel.setView(${JSON.stringify({mode,pack})})`);
+    await check(`retiredGL.isContextLost() && inside("#guide-switch").hidden && inside("#guide-choose").hidden &&
+      !inside("#guia-teclas").textContent.includes("T3") &&
+      (inside("#guia-passos").hidden || !inside("#guia-passos").textContent.includes("T3"))`);
     assert.deepEqual(ready,expected);
     assert.deepEqual(await read(`[document.activeElement.tagName,inside("#resolution").value,
       inside("#gameplay").value,child().campus.estado.mundo.sourceName,
@@ -170,10 +179,14 @@ try {
       ["INPUT","economy",mode,"Field Notes","Birdwatch",true]);
   }
   const switched = await read(`(() => {
-    const select=inside("#gameplay"); select.value="flight"; select.dispatchEvent(new Event("change"));
+    const select=inside("#gameplay");
+    if (!select.getClientRects().length) inside("#abrir-ajustes").click();
+    select.focus(); select.value="flight"; select.dispatchEvent(new Event("change"));
     return leftPanel.ready;
   })()`);
   assert.deepEqual(switched,{mode:"flight",pack:"studio",rendering:"webgl"});
+  await check('document.activeElement===LEFT.querySelector("iframe") && ["gameplay","abrir-ajustes"].includes(child().document.activeElement.id)');
+  await read("host.focus()");
   await read(`inside("#estilo-pacote").value="estacao-orbital"; inside("#estilo-pacote").dispatchEvent(new Event("change"));`);
   assert.deepEqual(await read("leftPanel.ready"), {mode:"flight",pack:"orbital",rendering:"webgl"});
   await check(`[window.fetch,window.EventSource,document.title,location.href,history.length].every((x,i)=>x===original[i]) &&
@@ -190,10 +203,22 @@ try {
   console.log("PASS narrow sidebar with an 80-character host name");
   await read("LEFT.hidden=true");
   await wait("!child().campus.estado.fluxo");
-  await read('leftPanel.update(workspace)');
-  await check("!leftPanel.focusSession('trees',{details:true}) && !inside('dialog[open]')");
+  await read('child().document.dispatchEvent(new Event("visibilitychange")); leftPanel.update(workspace)');
+  await check("!child().campus.estado.fluxo && !leftPanel.focusSession('trees',{details:true}) && !inside('dialog[open]')");
   await read('leftPanel.update(simple); LEFT.hidden=false');
   await wait("child().campus.estado.mundo.sourceName==='Birdwatch' && child().campus.estado.fluxo");
+  await read(`window.oldDocument=child().document; LEFT.parentElement.append(LEFT); void 0`);
+  await wait(`child().document!==oldDocument && child().campus?.estado?.mundo?.sourceName==='Birdwatch'`);
+  await read("leftPanel.ready");
+  await check("leftPanel.focusSession('trees') && child(RIGHT).campus.estado.mundo.sourceName==='Birdwatch'");
+  await read(`window.loss=inside("#tela").getContext("webgl2").getExtension("WEBGL_lose_context");
+    try { leftPanel.update({version:2,sessions:[]}); } catch {}
+    loss.loseContext()`);
+  await wait("child().campus.estado.suspensa");
+  await check(`!leftPanel.focusSession("trees") && !inside("#aviso").textContent.includes("local Campus server")`);
+  await read("loss.restoreContext()");
+  await wait("!child().campus.estado.suspensa");
+  console.log("PASS pane reparenting, context release, stale feedback, hidden tabs and suspended focus");
   await read(`leftPanel.update(workspace); leftPanel.focusSession("design",{details:true});
     window.oldAction=inside(".tl-request"); window.leftScene=child().campus.estado;
     leftPanel.dispose(); leftPanel.dispose(); oldAction.click()`);

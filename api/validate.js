@@ -42,12 +42,18 @@ function copy(value, rule, path) {
     // Read in schema order so a future version always gets a version
     // diagnostic before we apply v1's other required fields.
     const result = {};
+    let present = 0;
     for (const [key, property] of Object.entries(rule.properties)) {
       const here = `${path}.${key}`;
-      if (Object.hasOwn(value, key)) result[key] = copy(field(value, key, here), property, here);
-      else if (rule.required.includes(key)) fail(here, "required");
+      const required = rule.required.includes(key);
+      if (Object.hasOwn(value, key)) {
+        present++;
+        const item = field(value, key, here);
+        // JavaScript optional properties can be explicitly undefined.
+        if (item !== undefined || required) result[key] = copy(item, property, here);
+      } else if (required) fail(here, "required");
     }
-    if (Reflect.ownKeys(value).length !== Object.keys(result).length) {
+    if (Reflect.ownKeys(value).length !== present) {
       fail(path, `unknown field. Allowed fields are ${Object.keys(rule.properties).join(", ")}`);
     }
     return result;

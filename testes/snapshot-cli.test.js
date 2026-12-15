@@ -154,3 +154,19 @@ test("a separate process sends live JSON lines, recovers after rejection and clo
   assert.deepEqual(await exit, [0, null]);
   await assert.rejects(fetch(ready.url));
 });
+
+test("Windows and whitespace-only separators never interrupt a pipe, including maximum-size rows", async () => {
+  const valid = JSON.stringify(workspace("Office"));
+  const full = Buffer.from(valid.padEnd(MAX_BYTES, " "));
+  const input = Readable.from([
+    Buffer.from(" \t\r\n\r"), Buffer.from("\n" + valid + "\r\n\t\n"), full,
+    Buffer.from("\r"), Buffer.from("\n" + valid + "\n\r\t "),
+  ]);
+  const titles = [];
+  for await (const frame of frames(input)) titles.push(parseBytes(frame).sessions[0].title);
+  assert.deepEqual(titles, ["Office", "Office", "Office"]);
+  const invalid = Readable.from([full, Buffer.from("\rX\n" + valid)]);
+  const sizes = [];
+  for await (const frame of frames(invalid)) sizes.push(frame.length);
+  assert.deepEqual(sizes, [MAX_BYTES + 1, valid.length]);
+});

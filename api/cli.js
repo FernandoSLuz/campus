@@ -68,20 +68,31 @@ export async function readSnapshotFile(path) {
 // Streaming hosts send one complete JSON value per line. Keep only one
 // bounded frame. Discard through the newline on overflow to resynchronize.
 export async function* frames(input, single = false) {
-  const buffer = Buffer.allocUnsafe(MAX_BYTES + 1);
+  // Leave space for a CRLF boundary and one byte of overflow. A CR at
+  // exactly the size limit must not mask a longer, truncated line.
+  const buffer = Buffer.allocUnsafe(MAX_BYTES + 2);
   let size = 0;
+  function line(terminated) {
+    const end = !single && terminated && buffer[size - 1] === 13 ? size - 1 : size;
+    if (!end) return null;
+    const bytes = buffer.subarray(0, Math.min(end, MAX_BYTES + 1));
+    if (!single && end <= MAX_BYTES && bytes.every((b) => b === 32 || b === 9 || b === 13)) return null;
+    return bytes;
+  }
   for await (const chunk of input) {
     for (let start = 0; start < chunk.length;) {
       const end = single ? -1 : chunk.indexOf(10, start);
       const stop = end === -1 ? chunk.length : end;
       size += chunk.copy(buffer, size, start, stop);
       if (end === -1) break;
-      if (size) yield buffer.subarray(0, size);
+      const row = line(true);
+      if (row) yield row;
       size = 0;
       start = stop + 1;
     }
   }
-  if (size) yield buffer.subarray(0, size);
+  const row = line(false);
+  if (row) yield row;
 }
 
 export async function snapshotCommand(argv, { log = console.log, input = process.stdin } = {}) {

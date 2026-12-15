@@ -232,7 +232,10 @@ export function criarServidor({ vivo: primaryWorld, porta = 4317, aceitar = [], 
           if (!fechado) enviar("local", { mundo: local, mudancas: [{ tipo: "tudo" }] });
         });
         if (fechado) return;
-        enviar("mundo", { mundo, mudancas: [{ tipo: "tudo" }] });
+        // A push host can commit while the initial read is resolving. Use
+        // its current value with no await before registering the listener.
+        const latest = source.replaceable ? vivo.mundo ?? mundo : mundo;
+        enviar("mundo", { mundo: latest, mudancas: [{ tipo: "tudo" }] });
         if (vivo.emFalha) falhou();
       } catch {
         if (!fechado) falhou();

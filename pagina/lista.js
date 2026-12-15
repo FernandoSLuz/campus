@@ -166,7 +166,7 @@ export function desenharLista(raiz, mundo, { atual = null, registro = null } = {
   // A troca de modelo de um subagente pode mudar as opções mesmo quando o
   // título da sala, o contador e os modelos anunciados continuam iguais.
   const submodelos = mundo.salas.flatMap((s) => s.arquivada ? [] : (s.estagiarios ?? []).map((t) => [t.provedor, t.modelo]));
-  const assinatura = JSON.stringify([t, submodelos, mundo.provedores.map((p) => [p.origem, p.ambiente, p.modelos, p.omitidos, p.cota])]);
+  const assinatura = JSON.stringify([t, mundo.sourceName, submodelos, mundo.provedores.map((p) => [p.origem, p.ambiente, p.modelos, p.omitidos, p.cota])]);
   if (assinaturas.get(raiz) === assinatura) {
     marcarAtual(raiz, atual);
     return t;

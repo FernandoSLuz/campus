@@ -138,3 +138,11 @@ test("bounded JSON, strict UTF-8, render budget and history budget", () => {
   sessions[128].status = "idle";
   invalid({ version: 1, sessions }, "$.sessions");
 });
+
+test("omit undefined optional fields but never discard unknown keys or required values", () => {
+  const row = { id:"s", title:"Work" };
+  const input = { version:1, name:undefined, sessions:[{...row, model:undefined, activity:undefined}] };
+  assert.deepEqual(validateSnapshot(input), {version:1, sessions:[row]});
+  assert.throws(() => validateSnapshot({...input, extra:undefined}), /unknown field/);
+  assert.throws(() => validateSnapshot({...input, sessions:[{id:undefined, title:"Work"}]}));
+});

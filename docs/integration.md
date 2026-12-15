@@ -54,7 +54,7 @@ Use a child process with argument arrays and pipes. For a checkout, the executab
 
 1. Write one compact UTF-8 JSON document and a newline to stdin. Flush before reading stdout.
 2. Read the single ready line from stdout. Its shape is `{"event":"ready","version":1,"url":"http://127.0.0.1:4317/?tool=snapshot&mode=isometric&pack=studio"}`. The port varies. Open the returned URL on the **same computer** in a top-level browser tab. Keep the process running.
-3. Write one complete replacement per line. Drain stderr for diagnostics. An invalid first document stops startup. A later bad line is skipped and marks the last view stale until the next valid line. Blank lines are ignored.
+3. Write one complete replacement per line. Drain stderr for diagnostics. An invalid first document stops startup. A later bad line is skipped and marks the last view stale until the next valid line. Both LF and CRLF work. Empty lines and lines containing only spaces, tabs or carriage returns are ignored within the size limit.
 4. Close stdin when the user closes your integration. Wait for the child to exit.
 
 The pipe keeps workspace metadata out of command arguments and requires no shared folder. A slow tab may skip intermediate replacements and resume from the latest complete workspace. A one-shot shell pipe closes the viewer at end of input. Use a file for a persistent static view.
@@ -85,7 +85,7 @@ await view.close();
 
 ## Workspace format v1
 
-Only `version` and `sessions` are required. The optional `name` labels the host. Use short, non-sensitive display strings. IDs are stable across updates and unique within their collection. Start with an ASCII letter or digit, followed by letters, digits, `.`, `_`, `:` or `-`. IDs have at most 96 characters. Times are **Unix milliseconds**, never seconds. Omit optional fields instead of sending `null`.
+Only `version` and `sessions` are required. The optional `name` labels the host. Use short, non-sensitive display strings. IDs are stable across updates and unique within their collection. Start with an ASCII letter or digit, followed by letters, digits, `.`, `_`, `:` or `-`. IDs have at most 96 characters. Times are **Unix milliseconds**, never seconds. Omit absent optional fields in JSON. In JavaScript, an explicit `undefined` on an optional property has the same effect. `null` is invalid.
 
 | Collection | Required per item | Optional |
 | --- | --- | --- |

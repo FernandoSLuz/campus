@@ -30,6 +30,8 @@ export function createHUD(canvas, { platform, wake, go }) {
   const movement = "Move with WASD, the arrow keys or the thumbstick. Hold Shift or push the stick to the edge to run.";
   document.querySelector(".como-girar").textContent = help;
   canvas.setAttribute("aria-label", `${movement} ${help} Enter interacts. R returns to transit. Tab leaves the scene.`);
+  guide.dataset.gameplay = "true";
+  guide.hidden = false;
   guide.replaceChildren();
   for (const [title, copy] of [
     ["Move", movement],

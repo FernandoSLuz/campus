@@ -37,14 +37,15 @@ export type Session = {
   title: string;
   projectId?: string;
   providerId?: string;
-  parentId?: string;
   model?: string;
   /** Unix milliseconds. */
   updatedAt?: number;
 } & (
-  | { status: "running"; activity?: Activity; tokensPerSecond?: number }
-  | { status?: "idle" | "paused" | "completed" | "error" | "question" | "approval" | "archived";
-      activity?: never; tokensPerSecond?: never }
+  | { status: "running"; parentId?: never; activity?: Activity; tokensPerSecond?: number }
+  | { status: "running"; parentId: string; activity?: never; tokensPerSecond?: number }
+  | { status: "archived"; parentId?: never; activity?: never; tokensPerSecond?: never }
+  | { status?: "idle" | "paused" | "completed" | "error" | "question" | "approval";
+      parentId?: string; activity?: never; tokensPerSecond?: never }
 );
 export interface Snapshot {
   version: 1;

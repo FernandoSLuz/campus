@@ -803,7 +803,7 @@ function desligarFluxo() {
 }
 
 document.addEventListener("visibilitychange", () => {
-  if (new URLSearchParams(location.search).has("conferir")) return;
+  if (embedded || new URLSearchParams(location.search).has("conferir")) return;
   if (document.visibilityState === "hidden") desligarFluxo();
   else ligarFluxo();
 });
@@ -830,8 +830,10 @@ function describeLocalTool(world) {
   kind.querySelector('[value="thread"]').textContent = "Sessions";
   kind.querySelector('[value="archive"]').textContent = "History";
   el("guide-source").hidden = false;
-  el("guia-passos").hidden = mode === "isometric";
+  const gameGuide = !!el("guia-passos").dataset.gameplay;
+  el("guia-passos").hidden = !gameGuide;
   el("guide-choose").hidden = isolated;
+  el("guide-switch").hidden = isolated;
   if (isolated) {
     for (const legend of ["legenda", "guia-estados"]) {
       // Settled rooms are an internal lifecycle of the live reader.
@@ -849,7 +851,7 @@ function describeLocalTool(world) {
     ["History", "Find older sessions and projects outside the map. Only entries marked archived were archived in the original tool."],
     ["Activity", "Only explicit activity signals count as running. Session files do not provide account limits."],
   ]);
-  for (const id of mode === "isometric" ? ["teclas", "guia-teclas"] : ["teclas"]) {
+  for (const id of gameGuide ? ["teclas"] : ["teclas", "guia-teclas"]) {
     el(id).textContent = "Use the arrow keys to navigate the list. Press / to find a destination or ? for this guide.";
   }
 }
@@ -1191,7 +1193,7 @@ function aoSuspender(suspensa) {
   estado.suspensa = suspensa;
   el("tela").inert = suspensa;
   painelUso.atualizar(estado.mundo, estado.desconectado);
-  aviso(estado.desconectado ? T.semServidor : estado.mundo && semLeitura(estado.mundo));
+  aviso(estado.desconectado ? (embedded?.staleMessage ?? T.semServidor) : estado.mundo && semLeitura(estado.mundo));
 }
 
 /** Abre a tela do computador de uma sala: pelo clique no monitor (a cena já levou a câmera) ou pela lista. */
@@ -1942,17 +1944,26 @@ export async function embeddedPanel() {
   if (!embedded) throw new Error("Expected an embedded viewer");
   await openingScene;
   let disposed = false;
-  const visibility = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(([entry]) => {
+  let inView = !!window.frameElement?.getClientRects().length;
+  function syncVisibility() {
     if (disposed) return;
-    chamarCena((c) => c.cobrir(!entry.isIntersecting || !!document.querySelector("dialog[open]")));
-    if (entry.isIntersecting) ligarFluxo();
+    const visible = inView && !document.hidden;
+    chamarCena((c) => c.cobrir(!visible || !!document.querySelector("dialog[open]")));
+    if (visible) ligarFluxo();
     else desligarFluxo();
+  }
+  const visibility = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver((entries) => {
+    inView = entries.at(-1).isIntersecting;
+    syncVisibility();
   });
   visibility?.observe(document.documentElement);
+  document.addEventListener("visibilitychange", syncVisibility);
+  syncVisibility();
   function dispose() {
     if (disposed) return;
     disposed = true;
     visibility?.disconnect();
+    document.removeEventListener("visibilitychange", syncVisibility);
     desligarFluxo();
     tamanhoPisos.disconnect();
     if (document.pointerLockElement) document.exitPointerLock();
@@ -1968,7 +1979,8 @@ export async function embeddedPanel() {
   return {
     rendering: estado.cena ? "webgl" : "text",
     focus(id, details) {
-      if (disposed || !estado.fluxo || !noAndar(estado.mundo).some((room) => room.id === id)) return false;
+      if (disposed || estado.suspensa || !estado.fluxo || !inView || document.hidden ||
+          !window.frameElement?.getClientRects().length || !noAndar(estado.mundo).some((room) => room.id === id)) return false;
       for (const dialog of document.querySelectorAll("dialog[open]")) {
         if (dialog !== painelDaTela.elemento) dialog.close();
       }

@@ -509,6 +509,7 @@ export function createGame(canvas, host, { theme, mode, build }) {
       release(steam.mesh);
       release(layout?.root);
       renderer.dispose();
+      renderer.forceContextLoss();
     },
   };
 }

@@ -71,14 +71,31 @@ export function mount(defaultAssets, container, initial, options = {}) {
     const address = new URL(entry);
     address.search = new URLSearchParams({ mode: view.mode, pack: view.pack }).toString();
     frame.src = address.href;
-    let resolve, reject;
-    const ready = new Promise((yes, no) => { resolve = yes; reject = no; });
-    // A framework can unmount before any code observes ready.
-    ready.catch(() => {});
-    const panel = { view, frame, ready };
+    const previous = active;
+    const restore = previous && document.activeElement === previous.frame
+      ? previous.frame.contentDocument?.activeElement?.id : null;
+    const panel = { view, frame };
     const current = () => !disposed && active === panel && frame.isConnected;
-    let connected = false, off;
-    const timeout = setTimeout(() => fail("Campus took too long to start"), 30_000);
+    let resolve, reject, timeout, connected, off;
+    function pending() {
+      panel.ready = new Promise((yes, no) => { resolve = yes; reject = no; });
+      // A framework can unmount before any code observes ready.
+      panel.ready.catch(() => {});
+      timeout = setTimeout(() => fail("Campus took too long to start"), 30_000);
+    }
+    pending();
+    // Docking a panel by moving its ancestor can replace the document
+    // without replacing the frame element. Retire the old bridge immediately.
+    panel.refresh = () => {
+      if (!connected || frame.contentDocument === connected || panel.error) return;
+      connected = null;
+      off?.();
+      if (panel.controls) {
+        panel.controls.dispose();
+        panel.controls = null;
+        pending();
+      }
+    };
 
     function stop() {
       clearTimeout(timeout);
@@ -110,10 +127,10 @@ export function mount(defaultAssets, container, initial, options = {}) {
     // This handshake is scoped to this exact element and expected document.
     // Refuse fallback HTML, redirects and navigations to other frames.
     frame[connect] = async (doc, boot) => {
-      if (connected || !current() || doc !== frame.contentDocument || doc.URL !== address.href) return;
-      connected = true;
-      delete frame[connect];
-      const valid = () => current() && frame.contentDocument === doc;
+      if (!current() || doc !== frame.contentDocument || doc.URL !== address.href || connected === doc) return;
+      panel.refresh();
+      connected = doc;
+      const valid = () => current() && connected === doc && frame.contentDocument === doc;
       const bridge = {
         storage, arrival,
         get staleMessage() {
@@ -122,9 +139,10 @@ export function mount(defaultAssets, container, initial, options = {}) {
         subscribe(send, stale) {
           if (!valid()) return () => {};
           off?.();
+          // Advance any expired quota clock before subscribing the new view.
+          vivo.atual();
           const leave = vivo.ouvir(send, stale);
           off = leave;
-          vivo.atual();
           send({ mundo: vivo.mundo, mudancas: [{ tipo: "tudo" }] });
           if (vivo.emFalha) stale();
           return leave;
@@ -146,19 +164,23 @@ export function mount(defaultAssets, container, initial, options = {}) {
         if (!valid()) return controls.dispose();
         clearTimeout(timeout);
         panel.controls = controls;
+        if (restore && document.activeElement === document.body) {
+          const target = doc.getElementById(restore);
+          const control = target?.getClientRects().length ? target : doc.getElementById("abrir-ajustes");
+          control?.focus({ preventScroll: true });
+        }
         resolve(Object.freeze({ ...view, rendering: controls.rendering }));
       } catch {
-        fail("Campus could not initialize");
+        if (valid()) fail("Campus could not initialize");
       }
     };
     frame.addEventListener("load", () => {
-      if (!connected) fail("Campus could not load the expected viewer");
-    }, { once: true });
-    const previous = active;
+      if (current() && (!connected || frame.contentDocument !== connected)) fail("Campus could not load the expected viewer");
+    });
     active = panel;
     previous?.dispose();
     container.append(frame);
-    return ready;
+    return panel.ready;
   }
 
   function dispose() {
@@ -176,16 +198,20 @@ export function mount(defaultAssets, container, initial, options = {}) {
   mounts.add(container);
   try { mount(view); } catch (error) { dispose(); throw error; }
   return Object.freeze({
-    get ready() { ensureMounted(); return active.ready; },
+    get ready() { ensureMounted(); active.refresh(); return active.ready; },
     update(next) { ensureMounted(); source.update(next); },
-    focusSession(id, { details = false } = {}) {
+    focusSession(id, options = {}) {
       ensureMounted();
+      checkOptions(options, ["details"]);
+      const { details = false } = options;
+      active.refresh();
       if (typeof id !== "string" || typeof details !== "boolean") throw new TypeError("Expected a session ID and boolean details option");
       return active.controls?.focus("session:" + id, details) ?? false;
     },
     setView(options) {
       ensureMounted();
       checkOptions(options, ["mode", "pack"]);
+      active.refresh();
       const next = selection(options, active.view);
       if (!active.error && next.mode === active.view.mode && next.pack === active.view.pack) return active.ready;
       return mount(next, active.controls?.destination());

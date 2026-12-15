@@ -1,4 +1,4 @@
-import { isSessionView } from "./tools.js";
+import { capabilitiesFor, isSessionView } from "./tools.js";
 
 // Teto por conta para o mundo e os adaptadores, independente da quantidade de mostradores 3D.
 export const TETO_DE_JANELAS = 64;
@@ -146,7 +146,10 @@ export function compararUso(mundo, { ambiente = null, tipo = null } = {}) {
     if (!room.provedor || room.arquivada || (ambiente && room.ambiente !== ambiente)) continue;
     mapped.set(room.provedor, (mapped.get(room.provedor) ?? 0) + 1);
   }
-  const hasFeed = (a) => !history && readable(a) && (a.local !== false || a.conversasLidas === true);
+  // The host snapshot describes the current visible workload. Passive
+  // session indexes cannot certify an idle provider just from its history.
+  const activityFeed = !history || capabilitiesFor(mundo).isolated;
+  const hasFeed = (a) => activityFeed && readable(a) && (a.local !== false || a.conversasLidas === true);
   const anyFeed = mundo.ambientes.some(hasFeed);
   const atividade = atividadePorProvedor(mundo.salas.filter((s) => (!ambiente || s.ambiente === ambiente)
     && readable(maquinas.get(s.ambiente))));

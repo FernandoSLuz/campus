@@ -4606,6 +4606,7 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
       sinalizacao?.fechar();
       soltar(steam.mesh);
       renderizador.dispose();
+      renderizador.forceContextLoss();
     },
     /** Contadores para as provas de peso: quadros desenhados, montagens, chamadas e triângulos do último quadro inteiro. */
     medidas() {

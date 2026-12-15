@@ -1,5 +1,7 @@
 // The wire format is independent of the renderer, local readers and their
 // credential stores. Only validated, explicitly listed metadata crosses over.
+import { T } from "../nucleo/textos.js";
+
 const states = { running: "trabalhando", completed: "concluido", error: "erro" };
 const requests = { question: "pergunta", approval: "aprovacao" };
 const health = { ready: "pronto", offline: "desligado", warning: "aviso", "signed-out": "deslogado", missing: "ausente" };
@@ -60,7 +62,9 @@ export function snapshotScreen(room, world) {
       tool: "snapshot", source: world.sourceName,
       project: world.projetos.find((p) => p.id === room.projeto)?.nome,
       provider: world.provedores.find((p) => p.id === room.provedor)?.nome,
-      model: room.modelo, updated: room.atualizadaEm, activity: room.ferramenta?.rotulo,
+      model: room.modelo, updated: room.atualizadaEm,
+      activity: room.ferramenta?.rotulo ?? T.sensor.ferramenta[room.ferramenta?.tipo],
+      requestFrom: room.pedido?.de ? room.estagiarios?.find((child) => child.id === room.pedido.de)?.nome : undefined,
       tokensPerSecond: room.outputRate,
       request: room.pedido?.tipo,
     },
