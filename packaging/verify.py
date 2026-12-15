@@ -134,9 +134,15 @@ def check_windows(path, out, expected, runtime):
         check=True,
         stdout=subprocess.DEVNULL,
     )
-    compare(out / "app", expected)
-    compare(out / "runtime", runtime)
-    assert (out / "Campus.exe").stat().st_size > 0
+    plugins = out / "$PLUGINSDIR"
+    assert sha256(plugins / "upgrade.cjs") == sha256(Path(__file__).with_name("windows") / "upgrade.cjs")
+    payload = plugins / "payload"
+    assert {f.name for f in payload.iterdir()} == {"app", "runtime", "Campus.exe", "Uninstall.exe"}
+    compare(payload / "app", expected)
+    compare(payload / "runtime", runtime)
+    for name in ("Campus.exe", "Uninstall.exe"):
+        with (payload / name).open("rb") as binary:
+            assert binary.read(2) == b"MZ"
 
 
 def check_mac(path, out, expected, chain):
@@ -155,6 +161,13 @@ def check_mac(path, out, expected, chain):
     bundle = payload / "Campus.app/Contents"
     plist = plistlib.loads((bundle / "Info.plist").read_bytes())
     assert plist["CFBundleName"] == "Campus" and plist["CFBundleExecutable"] == "Campus"
+    assert package.get("overwrite-permissions") == "false"
+    declaration = package.find("bundle")
+    assert declaration.get("path") == "./Campus.app"
+    for key, field in (("id", "CFBundleIdentifier"), ("CFBundleVersion", "CFBundleVersion")):
+        assert declaration.get(key) == plist[field]
+    for policy in ("bundle-version", "upgrade-bundle", "strict-identifier"):
+        assert package.find(policy + "/bundle").get("id") == plist["CFBundleIdentifier"]
     assert os.access(bundle / "MacOS/Campus", os.X_OK)
     compare(bundle / "Resources/app", expected)
     node = bundle / "Resources/runtime/node"

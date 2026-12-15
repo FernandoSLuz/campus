@@ -36,8 +36,8 @@ Function .onInit
       Abort
     ${EndIf}
   !else
-    ${IfNot} ${RunningX64}
-      MessageBox MB_ICONSTOP "This package requires 64-bit Windows." /SD IDOK
+    ${IfNot} ${IsNativeAMD64}
+      MessageBox MB_ICONSTOP "Choose Windows x64 for Intel or AMD, or the ARM64 download for Windows on ARM." /SD IDOK
       SetErrorLevel 2
       Abort
     ${EndIf}
@@ -52,46 +52,36 @@ Function .onInit
 FunctionEnd
 
 Section "Campus"
-  ; Never overlay a previous installation or a user's files.
-  IfFileExists "$INSTDIR\*.*" 0 empty
-    FindFirst $0 $1 "$INSTDIR\*.*"
-    loop:
-    StrCmp $1 "" done
-    StrCmp $1 "." next
-    StrCmp $1 ".." next
-      FindClose $0
-      MessageBox MB_ICONSTOP "Remove the previous Campus installation in Settings, or move your files out of $INSTDIR before installing." /SD IDOK
-      SetErrorLevel 3
-      Abort
-    next:
-    FindNext $0 $1
-    Goto loop
-    done:
-    FindClose $0
-  empty:
+  ; Never execute a previously installed binary or overwrite a foreign tree.
+  InitPluginsDir
   ClearErrors
-  SetOutPath "$INSTDIR"
+  SetOutPath "$PLUGINSDIR"
+  File "upgrade.cjs"
+  SetOutPath "$PLUGINSDIR\payload"
   File /r "${STAGE}\*.*"
-  WriteUninstaller "$INSTDIR\Uninstall.exe"
+  WriteUninstaller "$PLUGINSDIR\payload\Uninstall.exe"
   ${If} ${Errors}
     Goto failed
   ${EndIf}
-  nsExec::ExecToStack /TIMEOUT=30000 '"$INSTDIR\runtime\node.exe" "$INSTDIR\app\desktop\start.mjs" --self-test'
+  StrCpy $2 "isolated"
+  StrCpy $3 ""
+  ${If} $Isolated != 1
+    StrCpy $2 "desktop"
+    ReadRegStr $3 HKCU "${KEY}" "InstallLocation"
+  ${EndIf}
+  ; The helper verifies ownership before checking for a busy runtime.
+  ; Allow enough time for slow drives and rollback without killing it.
+  nsExec::ExecToStack '"$PLUGINSDIR\payload\runtime\node.exe" "$PLUGINSDIR\upgrade.cjs" "$PLUGINSDIR\payload" "$INSTDIR" "$2" "$3"'
   Pop $0
   Pop $1
+  SetOutPath "$TEMP"
+  StrCmp $0 "3" foreign
+  StrCmp $0 "6" busy
+  StrCmp $0 "7" recover
+  StrCmp $0 "8" +3
   StrCmp $0 "0" +2
     Goto failed
   ClearErrors
-  FileOpen $0 "$INSTDIR\.campus-install" w
-  ${If} $Isolated == 1
-    FileWrite $0 "Campus isolated"
-  ${Else}
-    FileWrite $0 "Campus desktop"
-  ${EndIf}
-  FileClose $0
-  ${If} ${Errors}
-    Goto failed
-  ${EndIf}
   ${If} $Isolated != 1
     SetShellVarContext current
     CreateDirectory "$SMPROGRAMS\Campus Desktop"
@@ -107,14 +97,30 @@ Section "Campus"
     WriteRegDWORD HKCU "${KEY}" "NoModify" 1
     WriteRegDWORD HKCU "${KEY}" "NoRepair" 1
     WriteRegDWORD HKCU "${KEY}" "EstimatedSize" ${SIZE}
+    ${If} ${Errors}
+      MessageBox MB_ICONSTOP "Campus passed its startup check but Windows registration failed. Run this same installer again to finish setup." /SD IDOK
+      SetErrorLevel 9
+      Abort
+    ${EndIf}
+  ${EndIf}
+  ${If} $0 == "8"
+    MessageBox MB_ICONINFORMATION "Campus was installed. A locked temporary .campus-update- folder remains beside it. See the recovery notes in the install guide." /SD IDOK
   ${EndIf}
   Goto installed
+  foreign:
+    MessageBox MB_ICONSTOP "Setup found unfamiliar or changed files. Move your own files out of the Campus program folder or remove the earlier installation in Settings, then try again." /SD IDOK
+    SetErrorLevel 3
+    Abort
+  busy:
+    MessageBox MB_ICONSTOP "Close Campus, wait for the local server to stop and try again." /SD IDOK
+    SetErrorLevel 6
+    Abort
+  recover:
+    MessageBox MB_ICONSTOP "Setup could not finish recovery. Keep the .campus-update- folder next to $INSTDIR and contact support." /SD IDOK
+    SetErrorLevel 7
+    Abort
   failed:
     SetOutPath "$TEMP"
-    !include "${REMOVE}"
-    Delete "$INSTDIR\.campus-install"
-    Delete "$INSTDIR\Uninstall.exe"
-    RMDir "$INSTDIR"
     MessageBox MB_ICONSTOP "Campus could not verify the installation. Check available space and try again." /SD IDOK
     SetErrorLevel 4
     Abort
@@ -128,6 +134,7 @@ Section "Uninstall"
   FileClose $0
   ${If} $1 != "Campus desktop"
   ${AndIf} $1 != "Campus isolated"
+    MessageBox MB_ICONSTOP "Campus could not verify this program folder. No files were removed. See the recovery notes in the install guide." /SD IDOK
     SetErrorLevel 5
     Abort
   ${EndIf}

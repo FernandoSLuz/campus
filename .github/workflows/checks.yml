@@ -33,6 +33,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run check
       - run: python3 -m unittest discover -s packaging
+      - run: node --test packaging/windows/upgrade.test.cjs
       - name: Check for unexpected changes
         run: test -z "$(git status --porcelain)"
 

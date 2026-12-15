@@ -286,7 +286,7 @@ def macos(chain, app, work, out, version, arches):
             "install-location": "/Applications",
             "auth": "root",
             "relocatable": "false",
-            "overwrite-permissions": "true",
+            "overwrite-permissions": "false",
         },
     )
     xml.SubElement(
@@ -294,9 +294,8 @@ def macos(chain, app, work, out, version, arches):
         "payload",
         {"numberOfFiles": str(len(files) + 1), "installKBytes": str(kb(payload))},
     )
-    info = xml.SubElement(component, "bundle-version")
     xml.SubElement(
-        info,
+        component,
         "bundle",
         {
             "id": identity,
@@ -305,12 +304,11 @@ def macos(chain, app, work, out, version, arches):
             "CFBundleVersion": bundle_version,
         },
     )
-    xml.SubElement(
-        xml.SubElement(component, "strict-identifier"), "bundle", {"id": identity}
-    )
-    xml.SubElement(
-        xml.SubElement(component, "upgrade-bundle"), "bundle", {"id": identity}
-    )
+    for policy in ("bundle-version", "upgrade-bundle", "strict-identifier"):
+        xml.SubElement(xml.SubElement(component, policy), "bundle", {"id": identity})
+    # This is a complete bundle replacement, never a partial update.
+    xml.SubElement(component, "update-bundle")
+    xml.SubElement(component, "atomic-update-bundle")
     xml.ElementTree(component).write(
         pkg / "PackageInfo", encoding="utf-8", xml_declaration=True
     )

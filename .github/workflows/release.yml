@@ -50,6 +50,7 @@ jobs:
           npm run offline
           npm run test:offline
       - run: python3 -m unittest discover -s packaging
+      - run: node --test packaging/windows/upgrade.test.cjs
       - run: npm run package
       - run: npm run verify:package -- --offline
       - name: Install the packaged SDK and run the example in a clean host
@@ -106,6 +107,9 @@ jobs:
             printf '%s  SHA256SUMS\n' "$MANIFEST_SHA256" | sha256sum -c -
             sha256sum --strict -c SHA256SUMS
           fi
+      - name: Verify the previous release for the upgrade test
+        shell: bash
+        run: bash packaging/previous.sh
       - if: runner.os == 'Windows'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -118,7 +122,8 @@ jobs:
           $arch = node -p process.arch
           $setup = Get-Item "dist/release/Campus-*-Windows-$arch.exe"
           $hash = (Get-FileHash -Algorithm SHA256 $setup).Hash.ToLowerInvariant()
-          node packaging/windows/check.mjs $setup.FullName $hash
+          $fixture = Get-Item "dist/previous/Campus-*-Windows-$arch.exe"
+          node packaging/windows/check.mjs $setup.FullName $hash $fixture.FullName --test-registration
       - name: Expand the macOS installer and start the included runtime
         if: runner.os == 'macOS'
         run: bash packaging/macos/check.sh dist/release/*-macOS-universal.pkg
@@ -128,6 +133,9 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends rpm libarchive-tools
           bash packaging/linux/check.sh dist/release
+      - name: Check system install, upgrade, relaunch and removal
+        if: runner.os != 'Windows'
+        run: bash packaging/installed.sh
 
   draft:
     if: github.event_name == 'push' && github.ref_type == 'tag'
