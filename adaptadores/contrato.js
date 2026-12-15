@@ -92,9 +92,16 @@ export async function ler(adaptadores, fonte, fontes, contexto = {}) {
     if (guardado && contexto.agora - guardado.quando < a.cadaMs) return { id: a.id, estado: "ok", lido: guardado.lido };
     try {
       const lido = (await a.ler(fonte, { ...contexto, pedacos })) ?? {};
+      if (typeof lido !== "object" || Array.isArray(lido)) throw new Error("invalid adapter response");
       for (const [nome, itens] of Object.entries(lido)) {
         if (!PEDACOS.includes(nome)) throw new Error(`piece outside the contract: ${nome}`);
         if (!Array.isArray(itens)) throw new Error(`piece ${nome} is not a list`);
+        // Check before caching or sharing anything with dependent readers.
+        for (const item of itens) {
+          if (!item || typeof item !== "object" || Array.isArray(item)) {
+            throw new Error(`piece ${nome} contains an invalid record`);
+          }
+        }
       }
       if (a.cadaMs) contexto.guardado?.set(a.id, { quando: contexto.agora, lido });
       return { id: a.id, estado: "ok", lido, ...(a.coverage ? { coverage: a.coverage } : {}) };
