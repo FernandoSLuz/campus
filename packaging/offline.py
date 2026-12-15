@@ -24,7 +24,8 @@ files = {
 assert not any("servidor/" in x or "adaptadores/t3" in x for x in files)
 print(len(files), "static modules")
 manifests = {
-    str(p.parent.name): json.loads(p.read_text()) for p in site.rglob("pack.json")
+    str(p.parent.name): json.loads(p.read_text())
+    for p in sorted(site.rglob("pack.json"))
 }
 assert len(manifests) == 3
 
