@@ -17,7 +17,7 @@ import { travelPanel } from "./travel.js";
 import { leaveFor, takeArrival } from "./waypoint.js";
 import { isSessionView, sourcePath } from "./source.js";
 import { toolPicker } from "./tools.js";
-import { findTool, sessionCount } from "/nucleo/tools.js";
+import { capabilitiesFor, toolFor, sessionCount } from "/nucleo/tools.js";
 
 const el = (id) => document.getElementById(id);
 const estado = { mundo: null, atual: null, andar: null, cena: null, erroDaCena: null, fluxo: null, semEventos: true, registro: [], movimento: "vivo" };
@@ -44,7 +44,7 @@ if (!document.documentElement.dataset.staticDemo && !parametros.has("tool")) {
     if (response.ok) inventory = await response.json();
   } catch { /* The picker offers a retry if the catalog is temporarily offline. */ }
 }
-const firstLaunch = !document.documentElement.dataset.staticDemo && !parametros.has("tool") && !inventory?.demoOnly;
+const firstLaunch = !document.documentElement.dataset.staticDemo && !parametros.has("tool") && !inventory?.demoOnly && !inventory?.singleSource;
 if (firstLaunch) document.documentElement.dataset.startup = "true";
 const gameplay = el("gameplay");
 const mode = ["explore", "platform", "flight"].includes(parametros.get("mode")) ? parametros.get("mode") : "isometric";
@@ -276,7 +276,11 @@ function semLeitura(mundo) {
   // A fonte da cota é à parte: de pé, ela não esconde que as fontes do T3 caíram (nucleo/texto.js).
   const motivo = motivoSemLeitura(mundo);
   if (isSessionView(mundo)) {
-    const tool = findTool(mundo.modo);
+    const tool = toolFor(mundo);
+    if (capabilitiesFor(mundo).isolated) {
+      if (motivo) return tool.name + " · " + motivo;
+      if (!mundo.totais.threads) return "No sessions in this workspace yet. Waiting for the host.";
+    }
     if (motivo) return `${tool.name} · ${motivo} ${tool.setup} Select Campus to switch tools.`;
     if (!mundo.totais.threads) return `No saved sessions in ${tool.name} yet. ${tool.setup}`;
     if (!mundo.totais.salas) return "All sessions are in History. Open History to browse them.";
@@ -577,10 +581,10 @@ function atualizarTopo() {
     if (el("modo").textContent !== label) el("modo").textContent = label;
     el("modo").title = m.loadingLinked ? T.loadingLinked : T.selo;
   }
-  el("proximo").disabled = !isSessionView(m) && m.fila.length === 0;
+  el("proximo").disabled = capabilitiesFor(m).requests && m.fila.length === 0;
   // A chave do modo leve mostra o que a cena usa (automático na abertura).
   if (estado.cena?.leve) el("leve").checked = Boolean(estado.cena.leve());
-  const appName = isSessionView(m) ? T.titulo + " · " + findTool(m.modo).name : T.titulo;
+  const appName = isSessionView(m) ? T.titulo + " · " + toolFor(m).name : T.titulo;
   document.title = m.fila.length ? `(${m.fila.length}) ${appName}` : appName;
 }
 
@@ -638,7 +642,7 @@ function receber({ mundo, mudancas }) {
   // Primeiro mundo, ou o primeiro depois de reconectar (aba que volta): ninguém entra andando.
   const eventos = estado.semEventos ? [] : entradasESaidas(antes, mundo);
   estado.semEventos = !!mundo.loadingLinked;
-  if (!antes && isSessionView(mundo)) describeLocalTool(findTool(mundo.modo));
+  if (isSessionView(mundo) && (!antes || antes.sourceName !== mundo.sourceName)) describeLocalTool(mundo);
   registrar(eventos);
   estado.mundo = mundo;
   estado.desconectado = false;
@@ -656,7 +660,11 @@ function receber({ mundo, mudancas }) {
     kind.selectedIndex = 0;
     kind.dispatchEvent(new Event("change"));
   }
-  if (painelDaTela.aberta()) updateScreenLink(mundo.salas.find((s) => s.id === painelDaTela.sala() && !s.arquivada));
+  if (painelDaTela.aberta()) {
+    const room = mundo.salas.find((s) => s.id === painelDaTela.sala() && !s.arquivada);
+    if (!room && capabilitiesFor(mundo).isolated) painelDaTela.fechar();
+    else updateScreenLink(room);
+  }
   // O registro ("Recent activity") vai logo depois da sua mesa, à vista sem rolar a lista.
   const texto = desenharLista(el("lista"), mundo, { atual: estado.atual, registro: el("registro").closest("section") });
   el("resumo").textContent = mundo.loadingLinked ? T.loadingLinked : texto.titulo;
@@ -774,25 +782,41 @@ document.addEventListener("visibilitychange", () => {
 });
 // Switching sources navigates to a new document. Adapt the T3-only affordances
 // once on the first local read, preserving focus during subsequent updates.
-function describeLocalTool(tool) {
+function describeLocalTool(world) {
+  const tool = toolFor(world);
+  const { isolated, requests } = capabilitiesFor(world);
   const button = el("proximo");
-  button.removeAttribute("aria-keyshortcuts");
-  button.setAttribute("aria-haspopup", "dialog");
-  button.setAttribute("aria-controls", "tool-picker");
-  button.setAttribute("aria-label", "Switch tool");
-  button.title = "Switch tool";
-  button.querySelector("span").textContent = "Switch tool";
-  button.querySelector("kbd").hidden = true;
-  button.querySelector("path").setAttribute("d", "M4 7h16l-4-4M20 17H4l4 4");
+  if (!requests) {
+    button.removeAttribute("aria-keyshortcuts");
+    button.setAttribute("aria-haspopup", "dialog");
+    button.setAttribute("aria-controls", "tool-picker");
+    button.setAttribute("aria-label", "Switch tool");
+    button.title = "Switch tool";
+    button.querySelector("span").textContent = "Switch tool";
+    button.querySelector("kbd").hidden = true;
+    button.querySelector("path").setAttribute("d", "M4 7h16l-4-4M20 17H4l4 4");
+  }
   el("atalhos").querySelector('[data-destino="mesa"]').textContent = "Source";
   el("atalhos").querySelector('[data-destino="salas"]').textContent = "Sessions";
   const kind = el("travel-kind");
-  kind.querySelector('[value="request"]').hidden = true;
+  kind.querySelector('[value="request"]').hidden = !requests;
   kind.querySelector('[value="thread"]').textContent = "Sessions";
   kind.querySelector('[value="archive"]').textContent = "History";
   el("guide-source").hidden = false;
   el("guia-passos").hidden = mode === "isometric";
-  descrever(el("guide-source"), [
+  el("guide-choose").hidden = isolated;
+  if (isolated) {
+    for (const legend of ["legenda", "guia-estados"]) {
+      // Settled rooms are an internal lifecycle of the live reader.
+      el(legend).querySelector('[data-estado="encerrada"]')?.parentElement?.remove();
+    }
+  }
+  descrever(el("guide-source"), isolated ? [
+    [tool.name, "Read-only workspace. The host chooses which sessions, requests and limits to share."],
+    ["Requests", "Press N to find a request. Answer it in the original tool."],
+    ["History", "Open History to browse sessions the host marked as archived."],
+    ["Usage", "Data centers show only the limits and processing rates reported by the host."],
+  ] : [
     [tool.name, tool.reads + ". Campus reads local metadata from the session index."],
     ["Explore", "Each project has its own floor. Open a screen to check session details, write a prompt or copy a resume command."],
     ["History", "Find older sessions and projects outside the map. Only entries marked archived were archived in the original tool."],
@@ -802,7 +826,7 @@ function describeLocalTool(tool) {
     el(id).textContent = "Use the arrow keys to navigate the list. Press / to find a destination or ? for this guide.";
   }
 }
-el("proximo").addEventListener("click", () => isSessionView(estado.mundo) ? tools.open() : proximoPedido(true));
+el("proximo").addEventListener("click", () => capabilitiesFor(estado.mundo).requests ? proximoPedido(true) : tools.open());
 el("voltar-campus")?.addEventListener("click", () => {
   if (mode !== "isometric") return switchMode("isometric");
   if (!chamarCena((c) => c.irPara?.({ nivel: "campus" }))) return;
@@ -824,7 +848,7 @@ document.addEventListener("keydown", (evento) => {
   const guia = evento.key === "?";
   const find = evento.key === "/";
   const browse = evento.key.toLowerCase() === "a";
-  if (evento.key.toLowerCase() === "n" && isSessionView(estado.mundo)) return;
+  if (evento.key.toLowerCase() === "n" && !capabilitiesFor(estado.mundo).requests) return;
   if (browse && mode !== "isometric" && estado.cena && [el("tela"), document.body].includes(evento.target)) return;
   if ((!find && !guia && !browse && evento.key.toLowerCase() !== "n") || evento.ctrlKey || evento.metaKey || evento.altKey) return;
   if (document.querySelector("dialog[open]") || ((guia || find) && evento.repeat)) return;
@@ -1006,7 +1030,7 @@ el("guide-choose").addEventListener("click", () => {
 const screenActions = document.createElement("div");
 function updateScreenLink(room) {
   const url = room?.pedido && threadLink(requestDestination(room));
-  if (!room?.pedido) return screenActions.replaceChildren();
+  if (!room?.pedido || capabilitiesFor(estado.mundo).isolated) return screenActions.replaceChildren();
   if (!url) {
     const message = room.pedido.de ? T.noChildLink : T.noChatLink;
     if (screenActions.textContent !== message) {
@@ -1023,7 +1047,7 @@ function updateScreenLink(room) {
   link.textContent = T.openRequest + " ↗";
   screenActions.replaceChildren(link);
 }
-const painelDaTela = criarTela({ compose: true, actions: screenActions, aoFechar: () => estado.cena?.cobrir(painelUso.aberto()) });
+const painelDaTela = criarTela({ compose: parametros.get("tool") !== "snapshot" && !inventory?.singleSource, actions: screenActions, aoFechar: () => estado.cena?.cobrir(painelUso.aberto()) });
 const painelUso = criarPainelDeUso({
   aoCobrir: (coberto) => {
     chamarCena((c) => c.cobrir(coberto || painelDaTela.aberta()));
@@ -1122,7 +1146,7 @@ function abrirTela(id) {
   if (estado.atual !== id) selecionar(id);
   estado.cena?.cobrir(true);
   updateScreenLink(sala);
-  const tool = findTool(estado.mundo.modo)?.name ?? "Campus";
+  const tool = toolFor(estado.mundo)?.name ?? "Campus";
   const host = estado.mundo.ambientes.find((item) => item.id === sala.ambiente)?.nome;
   const project = estado.mundo.projetos.find((item) => item.id === sala.projeto)?.nome;
   const label = [...new Set([tool, host, project, sala.nome].filter(Boolean))].join(" / ");

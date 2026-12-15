@@ -14,6 +14,7 @@
 #choose-tool:focus-visible { outline: none; }
 #choose-tool:focus-visible::before { outline: 2px solid var(--foco); outline-offset: 2px; }
 #current-tool { grid-column: 2; line-height: 1.2; }
+#current-tool[title] { max-width: min(20ch, 18vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .short-source { display: none; }
 @media (max-width: 64em), (max-height: 510px) {
   .full-source { display: none; }

@@ -111,14 +111,15 @@ export function montarSecoes(doc, tela) {
     const s = tela.session;
     const when = (stamp) => stamp ? new Date(stamp).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : null;
     const facts = el(doc, "dl", { class: "session-facts" });
-    for (const [term, value] of [["Tool", findTool(s.tool)?.name], ["Project", s.project],
+    for (const [term, value] of [["Tool", s.source ?? findTool(s.tool)?.name], ["Project", s.project],
       ["Model", s.model], ["Provider", s.provider], ["Last update", when(s.updated)], ["Created", when(s.created)],
-      ["Steps", s.steps], ["Messages", s.messages], ["Tool calls", s.calls]]) {
+      ["Steps", s.steps], ["Messages", s.messages], ["Tool calls", s.calls],
+      ["Request", s.request && T.pedido[s.request]], ["Activity", s.activity], ["Output (tokens/s)", s.tokensPerSecond]]) {
       if (value != null) facts.append(el(doc, "dt", {}, term), el(doc, "dd", {}, String(value)));
     }
     const parts = [facts];
     if (s.command) parts.push(el(doc, "p", { class: "resume-intro" }, "Run in the original working directory to resume."), resumeHint(doc, s.command));
-    else parts.push(el(doc, "p", { class: "tl-nota" }, "Open the original tool for the conversation."));
+    else parts.push(el(doc, "p", { class: "tl-nota" }, s.request ? "Respond in the original tool. This workspace is read-only." : "Open the original tool for the conversation."));
     return [secao(doc, "session", "Session details", parts, JSON.stringify(s))];
   }
 
@@ -198,7 +199,8 @@ export function montarSecoes(doc, tela) {
 export function montarSubtitulo(doc, tela) {
   const sala = tela.sala ?? {};
   if (tela.session) return el(doc, "p", { class: "tl-sub" },
-    [estadoDaSala(doc, sala.estado, sala.estado === "parado" ? "Saved" : null), " · " + findTool(tela.session.tool).name]);
+    [estadoDaSala(doc, sala.estado, sala.estado === "parado" && !tela.session.source ? "Saved" : null),
+      " · " + (tela.session.source ?? findTool(tela.session.tool).name)]);
   const modelo = sala.modeloNome ?? sala.modelo ?? tela.modelo;
   const partes = [modelo ? ` · ${modelo}` : ` · ${T.modeloNaoInformado}`, ` · ${T.esforcoEmFrase(sala.esforco ? (T.esforco[sala.esforco] ?? sala.esforco) : null)}`];
   if (sala.provedorNome) partes.push(` · ${T.via(sala.provedorNome)}`);

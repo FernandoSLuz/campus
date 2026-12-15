@@ -1,5 +1,5 @@
 import { emblema, marcaDoProvedor } from "/base/identidades.js";
-import { DEMO, TOOLS, findTool } from "/nucleo/tools.js";
+import { DEMO, TOOLS, capabilitiesFor, toolFor } from "/nucleo/tools.js";
 import { toolAddress } from "./source.js";
 
 const byId = (id) => document.getElementById(id);
@@ -226,6 +226,7 @@ export function toolPicker(onCover) {
   }
   function open(problem = "", inventory = null) {
     if (dialog.open || document.querySelector("dialog[open]")) return;
+    if (currentId === "snapshot") return byId("abrir-guia").click();
     selected = null;
     connect.disabled = true;
     invalid = problem;
@@ -244,7 +245,17 @@ export function toolPicker(onCover) {
     } else load();
   }
   function update(world) {
-    const tool = findTool(world.modo);
+    const tool = toolFor(world);
+    if (capabilitiesFor(world).isolated) {
+      currentId = tool.id;
+      current.hidden = false;
+      current.textContent = tool.name;
+      current.title = tool.name;
+      opener.title = "Read-only workspace · " + tool.name;
+      opener.setAttribute("aria-label", "About this read-only workspace · " + tool.name);
+      opener.setAttribute("aria-controls", "guia");
+      return;
+    }
     if (!tool) return;
     const changed = tool.id !== currentId;
     const source = world.fontes?.find((f) => f.id !== "cota");

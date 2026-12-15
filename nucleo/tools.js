@@ -18,9 +18,20 @@ export const TOOLS = [
 export const DEMO = { id: "demo", name: "Demo", reads: "Explore a fictional workspace" };
 export const findTool = (id) => id === "demo" ? DEMO : TOOLS.find((tool) => tool.id === id);
 
-// Session indexes can identify workspaces and models without providing
-// T3's request queue, service districts or a complete activity feed.
-export const isSessionView = (world) => !!world?.modo && !["demo", "t3"].includes(world.modo);
+// Snapshots have a session index and can also report requests and limits.
+// They are started by a host, never offered for discovery or native sends.
+const workspace = Object.freeze({ sessions: false, requests: true, usage: true, isolated: false });
+const index = Object.freeze({ sessions: true, requests: false, usage: false, isolated: false });
+const snapshot = Object.freeze({ sessions: true, requests: true, usage: true, isolated: true });
+export function capabilitiesFor(world) {
+  if (world?.modo === "snapshot") return snapshot;
+  return !world?.modo || ["demo", "t3"].includes(world.modo) ? workspace : index;
+}
+export function toolFor(world) {
+  if (!capabilitiesFor(world).isolated) return findTool(world?.modo);
+  return { id: "snapshot", name: world.sourceName || "Workspace", reads: "Read-only workspace supplied by the host" };
+}
+export const isSessionView = (world) => capabilitiesFor(world).sessions;
 export const sessionCount = (n) => `${n} session${n === 1 ? "" : "s"}`;
 export const historyCount = (n) => `History · ${n}`;
 // Show dates in the viewer's time zone. A session ID suffix alone gives

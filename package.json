@@ -5,6 +5,14 @@
   "private": true,
   "type": "module",
   "license": "MIT",
+  "exports": {
+    "./api": {
+      "types": "./api/index.d.ts",
+      "default": "./api/index.js"
+    },
+    "./snapshot-v1.schema.json": "./api/snapshot-v1.schema.json",
+    "./package.json": "./package.json"
+  },
   "bin": {
     "campus": "./bin/campus.mjs",
     "t3-campus": "./bin/t3-campus.mjs"
@@ -15,6 +23,14 @@
     "scripts/demo.mjs",
     "desktop/start.mjs",
     "desktop/host.mjs",
+    "api/index.js",
+    "api/index.d.ts",
+    "api/viewer.js",
+    "api/cli.js",
+    "api/source.js",
+    "api/validate.js",
+    "api/snapshot-v1.schema.json",
+    "adaptadores/snapshot.js",
     "adaptadores/contrato.js",
     "adaptadores/tools/databases.js",
     "adaptadores/tools/delivery.js",
@@ -155,6 +171,10 @@
     "docs/packs.md",
     "docs/gameplay.md",
     "docs/tools.md",
+    "docs/integration.md",
+    "examples/snapshot/workspace.json",
+    "examples/snapshot/host.mjs",
+    "examples/snapshot/host.py",
     "docs/prompts.md",
     "docs/install.md",
     "docs/packaging.md",
@@ -181,9 +201,10 @@
     "prova:startup": "node provas/app/startup.mjs",
     "prova:entry": "node provas/app/entry.mjs",
     "prova:tools": "node provas/app/tools.mjs",
+    "test:snapshot": "node provas/app/snapshot.mjs",
     "test:tool-views": "node provas/app/tools.mjs --all-views",
     "test:prompts": "node provas/app/prompts.mjs",
-    "test:browser": "npm run test:prompts && npm run test:window && npm run prova:entry && npm run prova:startup && npm run prova:navigation && npm run prova:zoom && npm run prova:steam && npm run prova:gameplay && npm run prova:flight && npm run prova:destinations && npm run prova:leitura && npm run prova:sinalizacao && npm run prova:mobile && npm run prova:site && npm run prova:tools",
+    "test:browser": "npm run test:prompts && npm run test:window && npm run prova:entry && npm run prova:startup && npm run prova:navigation && npm run prova:zoom && npm run prova:steam && npm run prova:gameplay && npm run prova:flight && npm run prova:destinations && npm run prova:leitura && npm run prova:sinalizacao && npm run prova:mobile && npm run prova:site && npm run prova:tools && npm run test:snapshot",
     "prova:visual": "node provas/visual/capturar.mjs",
     "prova:quebras": "node provas/visual/quebras.mjs",
     "test": "npm run -s teste --",

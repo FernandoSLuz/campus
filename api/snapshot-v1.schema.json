@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Campus workspace snapshot v1",
+  "description": "One complete, read-only workspace. Use stable opaque IDs. Omission removes a previous value. Times are Unix milliseconds. Run campus snapshot FILE --check to verify references and scene limits too.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "sessions"],
+  "properties": {
+    "version": { "const": 1 },
+    "name": { "$ref": "#/$defs/name" },
+    "environments": { "type": "array", "minItems": 1, "maxItems": 12, "items": { "$ref": "#/$defs/environment" } },
+    "projects": { "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/project" } },
+    "providers": { "type": "array", "maxItems": 48, "items": { "$ref": "#/$defs/provider" } },
+    "sessions": { "type": "array", "maxItems": 1000, "items": { "$ref": "#/$defs/session" } }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,95}$", "maxLength": 96 },
+    "name": { "type": "string", "maxLength": 80, "pattern": "\\S" },
+    "time": { "type": "integer", "minimum": 0, "maximum": 253402300799999 },
+    "environment": {
+      "type": "object", "additionalProperties": false, "required": ["id", "name"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "$ref": "#/$defs/name" }
+      }
+    },
+    "project": {
+      "type": "object", "additionalProperties": false, "required": ["id", "name"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "$ref": "#/$defs/name" },
+        "environmentId": { "$ref": "#/$defs/id" }
+      }
+    },
+    "provider": {
+      "type": "object", "additionalProperties": false, "required": ["id", "name"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "$ref": "#/$defs/name" },
+        "environmentId": { "$ref": "#/$defs/id" },
+        "status": { "enum": ["ready", "warning", "offline", "signed-out", "missing"] },
+        "limits": { "type": "array", "maxItems": 12, "items": { "$ref": "#/$defs/limit" } }
+      }
+    },
+    "limit": {
+      "type": "object", "additionalProperties": false, "required": ["id", "label", "usedPercent"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,39}$", "maxLength": 40 },
+        "label": { "type": "string", "maxLength": 40, "pattern": "\\S" },
+        "period": { "enum": ["session", "daily", "weekly", "monthly", "other"] },
+        "usedPercent": { "type": "number", "minimum": 0, "maximum": 100 },
+        "resetsAt": { "$ref": "#/$defs/time" }
+      }
+    },
+    "activity": {
+      "type": "object", "additionalProperties": false, "required": ["type"],
+      "properties": {
+        "type": { "enum": ["terminal", "edit", "read", "search", "browser", "delegate", "mcp", "other"] },
+        "label": { "type": "string", "maxLength": 24, "pattern": "\\S" }
+      }
+    },
+    "session": {
+      "type": "object", "additionalProperties": false, "required": ["id", "title"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "title": { "type": "string", "maxLength": 180, "pattern": "\\S" },
+        "projectId": { "$ref": "#/$defs/id" },
+        "providerId": { "$ref": "#/$defs/id" },
+        "parentId": { "$ref": "#/$defs/id" },
+        "model": { "$ref": "#/$defs/name" },
+        "status": { "enum": ["idle", "running", "paused", "completed", "error", "question", "approval", "archived"] },
+        "updatedAt": { "$ref": "#/$defs/time" },
+        "activity": { "$ref": "#/$defs/activity" },
+        "tokensPerSecond": { "type": "number", "minimum": 0, "maximum": 10000000 }
+      }
+    }
+  }
+}

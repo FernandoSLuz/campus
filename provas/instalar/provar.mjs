@@ -226,7 +226,7 @@ JSON`);
 if (COM_ESTRAGO) {
   const copia = join(trabalho, "estrago-src");
   mkdirSync(copia, { recursive: true });
-  for (const item of ["package.json", "bin", "adaptadores", "nucleo", "servidor", "pagina", "pacotes", "docs", "LICENSE", "THIRD_PARTY_NOTICES.md"]) {
+  for (const item of ["package.json", "bin", "api", "examples", "adaptadores", "nucleo", "servidor", "pagina", "pacotes", "docs", "LICENSE", "THIRD_PARTY_NOTICES.md"]) {
     cpSync(join(RAIZ, item), join(copia, item), { recursive: true });
   }
   const pkg = JSON.parse(readFileSync(join(copia, "package.json"), "utf8"));

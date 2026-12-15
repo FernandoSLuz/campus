@@ -180,7 +180,7 @@ export function criarServidor({ vivo: primaryWorld, porta = 4317, aceitar = [], 
       // The same immutable snapshot that supplied the counters. Never load chat
       // content or make a separate tour of the linked environments for a search.
       try {
-        if (!vivo.mundo) await vivo.atual();
+        if (!vivo.mundo || source.refreshArchive) await vivo.atual();
         return responder(200, JSON.stringify(vivo.archive ?? []), TIPOS[".json"]);
       } catch {
         return responder(503, "archive unavailable");
@@ -255,7 +255,24 @@ export function criarServidor({ vivo: primaryWorld, porta = 4317, aceitar = [], 
       } catch {
         if (!fechado) falhou();
       }
-      if (!fechado) sair = vivo.ouvir((novidade) => enviar("mundo", novidade), falhou);
+      // A push host may replace the entire workspace faster than one tab
+      // can read it. Bound that tab's queue and resync from the committed
+      // world on drain. Other readers keep their normal incremental events.
+      let waiting = false;
+      function deliver(notice) {
+        if (fechado || waiting) return;
+        if (source.replaceable && res.writableNeedDrain) {
+          waiting = true;
+          res.once("drain", () => {
+            waiting = false;
+            if (fechado) return;
+            enviar("mundo", { mundo: vivo.mundo, mudancas: [{ tipo: "tudo" }] });
+            if (vivo.emFalha) falhou();
+          });
+        } else if (notice) enviar("mundo", notice);
+        else falhou();
+      }
+      if (!fechado) sair = vivo.ouvir(deliver, () => deliver(null));
       return;
     }
 

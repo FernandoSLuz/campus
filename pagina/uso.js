@@ -1,7 +1,7 @@
 // A visão de uso só depende do mundo neutro, inclusive quando não há WebGL.
 // Output rate and the number of running tasks are independent of remaining quota.
 import { T, percentual } from "/nucleo/textos.js";
-import { isSessionView, sessionCount, sessionStamp } from "/nucleo/tools.js";
+import { capabilitiesFor, isSessionView, sessionCount, sessionStamp } from "/nucleo/tools.js";
 import { compararUso, limitesDaCota, escopoDaJanela, gruposDeUso, nomeDoCentro, otherReports, outputSummary } from "/nucleo/uso.js";
 import { janelaComPeriodo, nomeDaJanela, periodoAdicional, voltaEmTexto } from "/nucleo/texto.js";
 
@@ -375,14 +375,14 @@ export function criarPainelDeUso({ aoCobrir, aoVerRack, aoVerSala, temCena }) {
       foco = modelo = null;
       if (semProvedor.length) emAtividade = true;
     }
-    const sessions = isSessionView(mundo) && !atuais.length;
-    if (sessions) {
-      limites.textContent = "On the map";
-      limites.hidden = !linhas.length && semProvedor.length > 0;
-      atividade.hidden = totalEmCurso == null;
-      if (limites.hidden) emAtividade = true;
-      if (atividade.hidden) emAtividade = false;
-    }
+    // Host limits can arrive or disappear while the panel is open. An
+    // expired or filtered limit still belongs to the usage view.
+    const sessions = isSessionView(mundo) && !mundo.provedores.some((p) => p.cota?.janelas?.length);
+    limites.textContent = sessions ? "On the map" : T.limites;
+    limites.hidden = sessions && !linhas.length && semProvedor.length > 0;
+    atividade.hidden = sessions && totalEmCurso == null;
+    if (limites.hidden) emAtividade = true;
+    if (atividade.hidden) emAtividade = false;
     ambiente.hidden = Boolean(foco) || mundo.ambientes.length < 2;
     periodo.hidden = sessions || emAtividade || Boolean(foco);
     exibirOpcao(ambiente);
@@ -405,7 +405,8 @@ export function criarPainelDeUso({ aoCobrir, aoVerRack, aoVerSala, temCena }) {
     const contexto = { atividade: emAtividade, podeVer: temCena(), modelo };
     const conteudo = [];
     if (sessions && !emAtividade && visiveis.length && !semConexao) conteudo.push(no("p", "uso-criterio",
-      "Open a session below to see its details. These local records do not include account limits."));
+      capabilitiesFor(mundo).isolated ? "The host has not shared usage limits. Open a session below for details."
+        : "Open a session below to see its details. These local records do not include account limits."));
     else if (!selecionada && visiveis.length && !semConexao) conteudo.push(no("p", "uso-criterio",
       emAtividade ? U.criterioAtividade : juntar(U.criterio, U.comparacao, U.relogio)));
     const maior = (l) => emAtividade ? l?.trabalhando : l?.atual?.usado;

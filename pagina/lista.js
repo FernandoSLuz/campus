@@ -6,7 +6,7 @@
 import { conversationLink, threadLink } from "./archive.js";
 import { lista as emTexto } from "/nucleo/texto.js";
 import { T } from "/nucleo/textos.js";
-import { findTool, isSessionView, sessionCount } from "/nucleo/tools.js";
+import { capabilitiesFor, toolFor, isSessionView, sessionCount } from "/nucleo/tools.js";
 import { compararUso, nomeDoCentro } from "/nucleo/uso.js";
 import { comRotulo, identificarCentro, usoNoCatalogo } from "./uso.js";
 
@@ -118,7 +118,7 @@ function quemTemFoco(raiz) {
 /** Em máquinas diferentes o mesmo nome pode indicar contas e catálogos diferentes. */
 function linhaDoProvedor(p, mundo, escolha, reports) {
   const ambiente = mundo.ambientes.find((a) => a.id === p.ambiente);
-  const sessions = isSessionView(mundo);
+  const sessions = !capabilitiesFor(mundo).usage;
   const titulo = [nomeDoCentro(p), p.estado && p.estado !== "pronto" && (T.estadoDoProvedor[p.estado] ?? p.estado)].filter(Boolean).join(" · ");
   const filhos = [criar("div", { class: "uso-identidade" }, [
     identificarCentro(criar("strong", { texto: titulo }), p),
@@ -179,11 +179,12 @@ export function desenharLista(raiz, mundo, { atual = null, registro = null } = {
   const blocos = [];
 
   const sessions = isSessionView(mundo);
-  const tool = sessions && findTool(mundo.modo);
+  const tool = sessions && toolFor(mundo);
   blocos.push(criar("h2", { id: "secao-mesa", tabindex: -1, texto: sessions ? tool.name + " · Sessions" : T.suaMesa }));
   if (sessions) {
     blocos.push(criar("p", { class: "nota", texto: tool.reads + ". Open a session for details. History lists sessions outside the map." }));
-  } else {
+  }
+  if (capabilitiesFor(mundo).requests && (!sessions || t.fila.length)) {
     blocos.push(t.fila.length ? criar("ul", { id: "fila", "data-secao": "fila" }, t.fila.map((f) => linhaDeSala(f, "precisa-de-voce", { secao: "fila", projeto: mundo.salas.find((s) => s.id === f.sala)?.projeto }))) : criar("p", { class: "vazio", texto: T.ninguemEsperando }));
   }
   // Visitantes esperando (link de convidado de 24 h): na sua mesa, logo depois da fila.
@@ -227,7 +228,7 @@ export function desenharLista(raiz, mundo, { atual = null, registro = null } = {
   if (!sessions || t.provedores.length) {
     blocos.push(criar("h2", { id: "secao-catalogo", tabindex: -1, texto: T.provedores }));
     const reports = compararUso(mundo).medidas;
-    if (t.provedores.length) blocos.push(criar("button", { type: "button", class: "uso-comparar", "data-uso": "", "data-chave": "comparar", "aria-haspopup": "dialog", texto: sessions ? "Sessions by provider" : T.uso.ver }));
+    if (t.provedores.length) blocos.push(criar("button", { type: "button", class: "uso-comparar", "data-uso": "", "data-chave": "comparar", "aria-haspopup": "dialog", texto: capabilitiesFor(mundo).usage ? T.uso.ver : "Sessions by provider" }));
     blocos.push(t.provedores.length
       ? criar("ul", { class: "provedores" }, mundo.provedores.map((p) => linhaDoProvedor(p, mundo, escolhas.get(p.id), reports)))
       : criar("p", { class: "vazio", texto: T.semProvedores }));

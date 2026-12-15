@@ -44,6 +44,18 @@ Open [localhost](http://127.0.0.1:4317/) and try these actions.
 
 For a busy six-building example, stop the first server with Ctrl+C and run `npm run demo -- --demo=campus --pack orbital`. Use only fictional data in screenshots, issues and recordings. The demo script ignores provider configuration inherited from the shell. Passing an explicit `--usage` source will override its sample balances.
 
+## Connect your own tool
+
+The [read-only Snapshot API](docs/integration.md) turns a JSON export into all four views. Your tool controls what it shares. A minimal workspace looks like `{"version":1,"sessions":[{"id":"s1","title":"Draw the map"}]}`.
+
+After installing dependencies in this checkout, try the [sample workspace](examples/snapshot/workspace.json).
+
+```sh
+node bin/campus.mjs snapshot examples/snapshot/workspace.json
+```
+
+Open the printed URL. For live updates, replace the file, stream JSON lines over stdin or call `startCampus` from `campus/api`. See the [Python host](examples/snapshot/host.py) and [Node host](examples/snapshot/host.mjs). This feature requires a checkout containing the API.
+
 ## Choose a tool
 
 After `npm ci --ignore-scripts`, run one of the following commands on the computer that stores your sessions.

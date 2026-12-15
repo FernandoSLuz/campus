@@ -77,6 +77,8 @@ export const AJUDA = [
   "Usage:",
   "  campus [options]",
   "  campus new-pack <folder>",
+  "  campus snapshot <file|-> [--check | --port <n> --mode <mode> --pack <style>]",
+  "                         View a read-only export. Try campus snapshot --help for an example.",
   "",
   "Options:",
   "  --tool <id>            Open this tool directly, without a T3 session for standalone tools",
@@ -227,8 +229,15 @@ function lerToken(env) {
 }
 
 export async function principal(argv = process.argv.slice(2), env = process.env, { desktop = null, quiet = false } = {}) {
-  const args = argumentos(argv, env);
   const log = quiet ? () => {} : console.log;
+  // Parse before reading host settings. No discovery, credentials, delivery,
+  // extra hosts or external scripts are available to a snapshot viewer.
+  if (argv[0] === "snapshot" || argv[0] === "--snapshot") {
+    if (desktop) throw new Error("Use the Campus CLI or Node API for snapshots");
+    const { snapshotCommand } = await import("../api/cli.js");
+    return snapshotCommand(argv.slice(1), { log });
+  }
+  const args = argumentos(argv, env);
   if (args.comando === "ajuda") {
     log(AJUDA);
     return;

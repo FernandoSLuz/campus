@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "name": "Field Notes",
+  "environments": [
+    { "id": "lab", "name": "Lab" },
+    { "id": "build", "name": "Build room" }
+  ],
+  "projects": [
+    { "id": "garden", "environmentId": "lab", "name": "Garden" },
+    { "id": "maps", "environmentId": "build", "name": "Maps" }
+  ],
+  "providers": [
+    {
+      "id": "a", "environmentId": "lab", "name": "Atlas", "status": "ready",
+      "limits": [
+        { "id": "weekly", "label": "Weekly", "period": "weekly", "usedPercent": 84 },
+        { "id": "studio", "label": "Weekly · Studio", "period": "weekly", "usedPercent": 92 }
+      ]
+    },
+    { "id": "b", "environmentId": "build", "name": "Beacon", "status": "ready" }
+  ],
+  "sessions": [
+    {
+      "id": "trees", "projectId": "garden", "providerId": "a", "title": "Map the canopy",
+      "status": "running", "model": "Elm", "activity": { "type": "read", "label": "Read survey" },
+      "tokensPerSecond": 35.5
+    },
+    {
+      "id": "water", "projectId": "garden", "providerId": "a", "title": "Check irrigation",
+      "parentId": "trees", "status": "running", "model": "Elm", "tokensPerSecond": 12
+    },
+    { "id": "paths", "projectId": "garden", "title": "Choose a trail", "status": "question" },
+    { "id": "design", "projectId": "maps", "providerId": "b", "title": "Review the legend", "status": "approval" },
+    { "id": "tiles", "projectId": "maps", "providerId": "b", "title": "Export tiles", "status": "completed" },
+    { "id": "old", "projectId": "garden", "title": "Autumn survey", "status": "archived" }
+  ]
+}
