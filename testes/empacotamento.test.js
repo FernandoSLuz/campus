@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, normalize, relative, resolve } from "node:path";
@@ -10,16 +9,24 @@ import { MODULOS_DA_BASE } from "../pacotes/base/formato.js";
 import { conferirGanchos, conferirManifesto, GRUPOS, OBRIGATORIOS, SOLTOS } from "../pagina/pacote.js";
 import { importarPacoteNoNode } from "../provas/app/pacote.mjs";
 import { lerPacote } from "../servidor/pacote.js";
+import { packCampus, readPackReport } from "../provas/instalar/pack-report.mjs";
 
 const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** Lista de arquivos que `npm pack` colocaria no .tgz (sem gravar .tgz na árvore). */
-function listarTarball() {
-  const r = spawnSync("npm", ["pack", "--dry-run", "--json"], { cwd: RAIZ, encoding: "utf8" });
-  assert.equal(r.status, 0, `npm pack falhou: ${r.stderr}`);
-  const lista = JSON.parse(r.stdout);
-  return lista[0].files.map((f) => f.path);
-}
+test("npm pack accepts array and named reports and rejects ambiguous or incomplete inventories", () => {
+  const entry = { name: "campus", filename: "campus-0.1.0.tgz", entryCount: 1, files: [{ path: "package.json" }] };
+  const read = (report) => readPackReport(JSON.stringify(report));
+  assert.deepEqual(read([entry]), entry);
+  assert.deepEqual(read({ campus: entry }), entry);
+  for (const report of [[], {}, null, [entry, entry], { other: entry }, { campus: entry, other: entry },
+    [{ ...entry, files: [] }], { campus: { ...entry, entryCount: 2 } }, [{ ...entry, filename: "../other.tgz" }]]) {
+    assert.throws(() => read(report), /one complete Campus package/);
+  }
+  for (const files of [[null], [{}], [{ path: "" }], [{ path: "../outside" }], [{ path: "a/../b" }],
+    [{ path: "/bin" }], [{ path: "C:\\file" }], [{ path: "bin\\tool" }], [...entry.files, ...entry.files]]) {
+    assert.throws(() => read([{ ...entry, entryCount: files.length, files }]), /unique relative file paths/);
+  }
+});
 
 /**
  * Percorre os imports locais a partir de um conjunto de raízes (Node e página) e devolve os caminhos
@@ -111,7 +118,14 @@ test("npm pack ships the complete runtime and only explicitly listed files", () 
   assert.equal(pkg.bin?.campus, "./bin/campus.mjs");
   assert.equal(pkg.bin?.["t3-campus"], "./bin/t3-campus.mjs");
 
-  const arquivos = listarTarball();
+  const { files } = packCampus(RAIZ);
+  const arquivos = files.map(file => file.path);
+  if (process.platform !== "win32") {
+    for (const bin of Object.values(pkg.bin)) {
+      const command = files.find(file => file.path === bin.slice(2));
+      assert.ok(command?.mode & 0o111, `Missing executable command: ${bin}`);
+    }
+  }
   // npm includes ignored or untracked files below a directory glob, even
   // local databases. List literal runtime paths and verify what npm ships.
   for (const file of pkg.files) {
@@ -128,6 +142,9 @@ test("npm pack ships the complete runtime and only explicitly listed files", () 
     "api/cli.js",
     "bin/t3-campus.mjs",
     "adaptadores/t3/usage-snapshot.mjs", // Sent over stdin, not imported as a module.
+    "adaptadores/tools/reader.js", // The standalone readers start in a worker.
+    "scripts/demo.mjs",
+    ...MODULOS_DA_BASE.map(file => `pacotes/base/${file}`),
     "pagina/index.html",
     "pagina/app.js",
     "pagina/carregar-pacote.js",
@@ -137,7 +154,7 @@ test("npm pack ships the complete runtime and only explicitly listed files", () 
     "pacotes/esqueleto/pack.js",
   ]);
   for (const extra of ["api/index.d.ts", "api/embed.d.ts", "examples/embed/index.html", "examples/embed/host.css", "examples/embed/host.js", "api/snapshot-v1.schema.json", "docs/integration.md", "docs/embed.md", "examples/snapshot/host.py",
-    "examples/snapshot/host.mjs", "examples/snapshot/workspace.json", "package.json", "LICENSE", "THIRD_PARTY_NOTICES.md", "pacotes/escritorio-facetado/pack.json", "pacotes/estacao-orbital/pack.json", "pacotes/esqueleto/pack.json", "pacotes/base/formato.js", "docs/packs.md"]) necessarios.add(extra);
+    "examples/snapshot/host.mjs", "examples/snapshot/workspace.json", "package.json", "LICENSE", "THIRD_PARTY_NOTICES.md", "pacotes/escritorio-facetado/pack.json", "pacotes/estacao-orbital/pack.json", "pacotes/esqueleto/pack.json", "docs/packs.md"]) necessarios.add(extra);
 
   assert.deepEqual(auditarLista(arquivos, necessarios), []);
 
@@ -153,7 +170,11 @@ test("npm pack ships the complete runtime and only explicitly listed files", () 
 
   // Reject a private file or an incomplete package.
   assert.ok(auditarLista([...arquivos, "interno/HANDOFF.md"], necessarios).some((e) => e.includes("proibido")));
-  assert.ok(auditarLista(arquivos.filter((a) => a !== "pagina/carregar-pacote.js"), necessarios).some((e) => e.includes("ausente")));
+  for (const missing of ["pagina/carregar-pacote.js", "scripts/demo.mjs", "pacotes/base/planta.js",
+    "adaptadores/tools/reader.js", "adaptadores/tools/sessions.js"]) {
+    const errors = auditarLista(arquivos.filter(file => file !== missing), necessarios);
+    assert.ok(errors.some(message => message.includes(missing)), `Missing module escaped the audit: ${missing}`);
+  }
 });
 
 test("docs/packs.md: aviso de segurança no topo, todos os ganchos e base conferidos e exemplos executáveis", async (t) => {
