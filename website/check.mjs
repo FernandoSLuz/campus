@@ -45,7 +45,9 @@ async function viewport(width, height) {
   await read("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))");
 }
 async function checkWidth() {
-  const overflow = await read(`[...document.querySelectorAll("body,main,header,footer,.wrap,.views,.files,.downloads,pre,summary,figcaption,footer .links,footer .links a,.credits,.credits p")].filter(
+  const containers = "html,body,main,header,footer,.wrap,.views,.gallery,.files,.files a,.downloads,.code-title,pre,"
+    + "summary,figcaption,footer .links,footer .links a,.credits,.credits p";
+  const overflow = await read(`[...document.querySelectorAll("${containers}")].filter(
     el=>el.scrollWidth>el.clientWidth+1).map(el => [el.tagName,el.className, el.scrollWidth, el.clientWidth])`);
   assert.deepEqual(overflow, []);
 }
@@ -143,7 +145,25 @@ try {
     await read("document.querySelector('input').click()");
     console.log("No clipping in all four screenshots and expanded downloads at", width);
   }
+  // A larger default font changes the available space independently of device pixel ratio.
+  await send("Page.setFontSizes", { fontSizes: { standard: 32 } });
+  assert.equal(await read("getComputedStyle(document.documentElement).fontSize"), "32px");
+  for (const width of [390, 320]) {
+    await viewport(width, 844);
+    for (const name of views) {
+      await read(`document.querySelector('label[for="show-${name}"]').click()`);
+      assert.deepEqual(await read(active), ["view-" + name]);
+      await checkWidth();
+      assert.ok(await read(`[...document.querySelectorAll("#view-${name} figcaption a, summary, .files a")].every(el => {
+        const rect = el.getBoundingClientRect();
+        return rect.width > 0 && rect.left >= -1 && rect.right <= innerWidth + 1;
+      })`), "Enlarged text must keep captions and installer controls on screen");
+    }
+  }
+  console.log("Passed all four captions and expanded installers at 200% text size");
   await send("Emulation.setEmulatedMedia", { media: "screen", features: [{ name: "forced-colors", value: "active" }] });
+  await checkWidth();
+  await send("Page.setFontSizes", { fontSizes: { standard: 16 } });
   await checkWidth();
   await send("Emulation.setEmulatedMedia", { media: "screen", features: [] });
   for (const [platform, ua, target] of [
