@@ -10,6 +10,7 @@ import { MODULOS_DA_BASE } from "../pacotes/base/formato.js";
 import { conferirGanchos, conferirManifesto, GRUPOS, OBRIGATORIOS, SOLTOS } from "../pagina/pacote.js";
 import { importarPacoteNoNode } from "../provas/app/pacote.mjs";
 import { lerPacote } from "../servidor/pacote.js";
+import { readPackReport } from "../provas/instalar/pack-report.mjs";
 
 const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -17,9 +18,19 @@ const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 function listarTarball() {
   const r = spawnSync("npm", ["pack", "--dry-run", "--json"], { cwd: RAIZ, encoding: "utf8" });
   assert.equal(r.status, 0, `npm pack falhou: ${r.stderr}`);
-  const lista = JSON.parse(r.stdout);
-  return lista[0].files.map((f) => f.path);
+  return readPackReport(r.stdout).files.map((f) => f.path);
 }
+
+test("npm pack accepts array and named reports and rejects ambiguous or incomplete inventories", () => {
+  const entry = { name: "campus", filename: "campus-0.1.0.tgz", entryCount: 1, files: [{ path: "package.json" }] };
+  const read = (report) => readPackReport(JSON.stringify(report));
+  assert.deepEqual(read([entry]), entry);
+  assert.deepEqual(read({ campus: entry }), entry);
+  for (const report of [[], {}, null, [entry, entry], { campus: entry, other: entry },
+    [{ ...entry, files: [] }], { campus: { ...entry, entryCount: 2 } }, [{ ...entry, filename: "../other.tgz" }]]) {
+    assert.throws(() => read(report), /one complete Campus package/);
+  }
+});
 
 /**
  * Percorre os imports locais a partir de um conjunto de raízes (Node e página) e devolve os caminhos
