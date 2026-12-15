@@ -34,7 +34,7 @@ The verifier compares each extracted app with the source manifest and its bundle
 
 1. Update the version in `package.json` and its lockfile. Check the download links in the [README](../README.md) and [install guide](install.md) as well as toolchain pins and notices. Switch links to the new version only when its assets are public. Check dependency hashes against their publishers and review any change to the file allowlist.
 2. Run the manual **Campus release** workflow for the reviewed commit. It builds and tests artifacts without creating a release. Check the Windows install and uninstall, macOS runtime, Linux packages, offline file, monitor, archive and destinations. Verify the funding link and credits.
-3. After approval, tag the tested commit `v` followed by the exact package version, for example `v0.1.0-rc.1`. Pushing that tag runs the full checks again. A failed job blocks creation of the draft.
+3. After approval, tag the tested commit `v` followed by the exact package version, for example `v0.1.0-rc.2`. Pushing that tag runs the full checks again. A failed job blocks creation of the draft.
 4. Inspect the GitHub draft, notes, SHA-256 file and download names. A candidate version remains marked as a prerelease. If signing or notarization is added later, perform it before calculating checksums and rerun the platform checks on the final bytes.
 5. Publish only after explicit review. Never reuse a public version tag or silently replace its archives. Fixes get a new version. Keep source, release downloads and the public website in separate review steps.
 
