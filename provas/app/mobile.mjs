@@ -24,7 +24,7 @@ function inspect() {
     const name = item.id || item.dataset.body || item.dataset.acao;
     const box = item.getBoundingClientRect();
     if (box.width < 43 || box.height < 43) problems.push([name, "small", box.width, box.height]);
-    if (item.matches("#play-jump, #return-stop, #perspective, #play-action") &&
+    if (item.matches("#play-jump, #return-stop, #perspective, #flight-camera, #play-action") &&
       (item.scrollWidth > item.clientWidth + 1 || item.scrollHeight > item.clientHeight + 1)) problems.push([name, "text overflow"]);
     if (ship && item.id === "play-action" && scene.top + ship.y + ship.r > box.top + 1) problems.push([name, "ship covered"]);
     if (item.dataset.body) {

@@ -12,6 +12,10 @@
 .play-hud {
   position: absolute; inset: 0; grid-row: 2; overflow: hidden;
   pointer-events: none; user-select: none; font-size: var(--acao);
+  /* Keep the centered action clear of both thumb controls at any text size. */
+  --stick-size: clamp(72px, 21cqi, 103px);
+  --button-size: clamp(70px, 3.6rem, 84px);
+  --action-width: calc(100% - 2 * max(var(--stick-size) + 20px, var(--button-size) + 18px));
   --ink: #20283b; --paper: #fffcf4; --accent: #ffd477;
   --lift: 0 2px 2px #15294122, 0 6px 20px #14234022;
 }
@@ -101,23 +105,25 @@
     bottom: 18px; border-radius: 50%; border: 2px solid #ffffffba; box-shadow: var(--lift); color: white;
     background: #151c34a6; -webkit-touch-callout: none;
   }
-  #move-stick { left: 14px; width: clamp(72px, 21cqi, 103px); aspect-ratio: 1; }
+  #move-stick { left: 14px; width: var(--stick-size); aspect-ratio: 1; }
   #move-stick span { width: 41%; aspect-ratio: 1; border-radius: 50%; background: var(--paper); box-shadow: var(--lift); }
-  #play-jump:not([hidden]) { right: 12px; width: clamp(70px, 3rem, 76px); height: 70px; padding: 0; font-size: min(1rem, 24px); }
-  #play-action:not([hidden]) { bottom: 20px; max-width: calc(100% - 226px); text-align: center; justify-content: center; }
+  #play-jump:not([hidden]) { right: 12px; width: var(--button-size); height: 70px; padding: 0; font-size: min(1rem, 23px); }
+  #play-action:not([hidden]) { bottom: 20px; max-width: var(--action-width); text-align: center; justify-content: center; }
   #play-action kbd, #play-hint { display: none; }
 }
 @container (max-width: 510px) {
   .play-tools { gap: 4px; left: 7px; }
   .play-tools button { padding-inline: 8px; font-size: var(--apoio); }
   #play-hint { display: none; }
-  #play-action:not([hidden]) { bottom: 16px; max-width: calc(100% - 202px); padding: 7px; gap: 0; }
+  #play-action:not([hidden]) { bottom: 16px; max-width: var(--action-width); padding: 7px; gap: 0; }
   #play-action strong { font-size: var(--acao); }
   #play-action kbd { display: none; }
 }
 @container (max-width: 350px) {
-  #play-action:not([hidden]) { bottom: 20px; max-width: calc(100% - 182px); padding-inline: 4px; }
+  #play-action:not([hidden]) { bottom: 20px; max-width: var(--action-width); padding-inline: 4px; }
   .play-tools button { padding-inline: 5px; }
+  .play-hud { --button-size: 76px; }
+  #play-jump:not([hidden]) { font-size: min(1rem, 20px); }
 }
 @media (max-height: 500px) {
   #play-hint { display: none; }
@@ -164,7 +170,14 @@
 [data-gameplay=flight] .play-tools #return-stop { background: var(--accent); color: var(--ink); font-weight: 750; }
 [data-gameplay=flight] #return-stop::before { content: "✧"; font-size: 1.15em; margin-right: 6px; }
 [data-gameplay=flight] .play-tools #return-stop:hover { background: white; }
-.flight-speed { position: absolute; top: 12px; right: 65px; padding: 10px 14px; line-height: 22px; font-weight: 600; }
+/* Share a row with the actual speed readout. A wide typeface can wrap
+   the controls without ever putting a button underneath the speed. */
+.flight-instruments {
+  position: absolute; inset: 12px 65px auto 12px; display: flex; align-items: flex-start;
+  justify-content: space-between; gap: 6px;
+}
+.flight-instruments .play-tools { position: static; flex-wrap: wrap; max-width: none; }
+.flight-speed { flex: none; white-space: nowrap; padding: 10px 14px; line-height: 22px; font-weight: 600; }
 .flight-speed::before { content: ""; display: inline-block; margin-right: 9px; width: 24px; height: 12px;
   transform: skew(-15deg); background: linear-gradient(to right, var(--accent) var(--throttle, 0%), #91bdd96e 0);
   mask: repeating-linear-gradient(to right, #000 0 4px, transparent 4px 6px);
@@ -222,10 +235,10 @@
 [data-gameplay=flight] #play-hint { border: 0; color: #dae4ff; }
 [data-gameplay=flight] .all-systems { margin-bottom: 12px; }
 @container (max-width: 530px) {
-  .flight-speed { padding: 6px 7px; right: 65px; line-height: 30px; font-size: var(--apoio); }
+  .flight-speed { padding: 6px 7px; line-height: 30px; font-size: var(--apoio); }
   .flight-speed::before { content: none; }
   .flight-labels button bdi { font-size: var(--apoio); }
-  [data-gameplay=flight] #play-action:not([hidden]) { bottom: 26px; max-width: calc(100% - 192px); padding-inline: 10px; }
+  [data-gameplay=flight] #play-action:not([hidden]) { bottom: 26px; max-width: var(--action-width); padding-inline: 10px; }
 }
 .target-lock {
   position: absolute; inset: 0 auto auto 0; aspect-ratio: 1; color: var(--accent);
@@ -237,11 +250,12 @@
   filter: drop-shadow(0 1px 2px #060c25);
 }
 @container (max-width: 20rem) {
+  [data-gameplay=flight] #return-stop span { display: none; }
+  [data-gameplay=flight] #return-stop { text-transform: capitalize; }
   .flight-speed { display: none; }
 }
 @container (max-width: 350px) {
-  [data-gameplay=flight] #play-action:not([hidden]) { padding-inline: 4px; max-width: calc(100% - 182px); }
-  [data-gameplay=flight] #return-stop::before { content: none; }
+  [data-gameplay=flight] #play-action:not([hidden]) { padding-inline: 4px; max-width: var(--action-width); }
   .flight-speed { display: none; }
 }
 /* Keep flight controls clear of the instrument glass. The full control
@@ -336,8 +350,9 @@
 [data-gameplay=flight] .cockpit-active #play-action:not([hidden]) {
   bottom: 44px; padding: 6px 12px; gap: 14px;
 }
-@container (max-width: 530px) {
-  [data-gameplay=flight] .play-tools { flex-wrap: wrap; max-width: calc(100% - 72px); }
+@container (max-width: max(530px, 20rem)) {
+  .flight-instruments { left: 7px; gap: 4px; }
+  [data-gameplay=flight] #return-stop::before { content: none; }
   [data-gameplay=flight] .play-tools button { padding-inline: 6px; font-size: var(--apoio); }
 }
 #resolution-choice { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--apagado); margin: 8px 0; }

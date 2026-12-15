@@ -22,7 +22,10 @@ export function flightHUD(canvas, { go, travel, wake }) {
   const stick = el("move-stick"), action = el("play-action"), change = el("perspective"), home = el("return-stop");
   const jump = el("play-jump"), hint = el("play-hint");
   jump.textContent = "Brake";
-  home.textContent = "Star chart";
+  const prefix = document.createElement("span");
+  prefix.textContent = "Star ";
+  home.replaceChildren(prefix, "chart");
+  home.setAttribute("aria-label", "Star chart");
   home.title = "Search the star chart (R)";
 
   // Dedicated Cockpit <-> Chase view toggle button right inside the toolbar!
@@ -52,7 +55,12 @@ export function flightHUD(canvas, { go, travel, wake }) {
   aim.append(aimOuter, aimInner);
   aim.hidden = true;
 
-  hud.append(speed, reticle, aim);
+  const instruments = document.createElement("div");
+  instruments.className = "flight-instruments";
+  const tools = hud.querySelector(".play-tools");
+  tools.before(instruments);
+  instruments.append(tools, speed);
+  hud.append(reticle, aim);
 
   const guide = el("guia-passos");
   guide.replaceChildren();
@@ -267,6 +275,8 @@ export function flightHUD(canvas, { go, travel, wake }) {
         // usable course and range on one line in the remaining strip.
         const short = Math.max(44, Math.ceil(13 + rem * 1.1));
         const widths = [fullWidth, fullWidth, Math.min(fullWidth, Math.max(169, Math.floor(width * .43)))];
+        // A large cockpit action can leave a narrower strip beside it.
+        if (cockpit) widths.push(Math.min(fullWidth, Math.max(169, Math.floor(width * .37))));
         for (let i = 0; i < widths.length && !keep.has(target.id); i++) {
           const dense = i > 0, w = widths[i], height = dense ? short : h;
           for (const left of [12, width - w - 12, Math.round((width - w) * .5)]) {
