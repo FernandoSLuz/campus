@@ -78,6 +78,15 @@ export const vinculados = {
 
 // A rota HTTP já restringe a seleção às salas do mundo atual. O escopo vem do
 // prédio dessa sala, nunca do endereço pedido pelo navegador.
+export function threadTarget(room, world) {
+  const host = world.ambientes.find((item) => item.id === room.ambiente);
+  if (!host || !room.id || room.pedido || room.arquivada) return null;
+  if (host.local) return { session: room.id, project: room.projeto, allowQueue: true };
+  const scope = prefixo(host.id);
+  if (!room.id.startsWith(scope) || !room.projeto.startsWith(scope) || room.id.length <= scope.length) return null;
+  return { session: room.id.slice(scope.length), project: room.projeto.slice(scope.length), allowQueue: true };
+}
+
 export async function telaDoAmbiente(fonte, sala, mundo, nivel, agora = Date.now()) {
   const a = mundo.ambientes.find((a) => a.id === sala.ambiente);
   if (a?.local) return lerTela(fonte, sala.id, { nivel, pedidoDe: sala.pedido?.de });

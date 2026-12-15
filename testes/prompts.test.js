@@ -1,0 +1,357 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, symlinkSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createThreadSender, criarCliente } from "../adaptadores/t3/cliente.js";
+import { prefixo, threadTarget } from "../adaptadores/t3/vinculados.js";
+import { createDelivery } from "../adaptadores/tools/delivery.js";
+import { readTool } from "../adaptadores/tools/reader.js";
+import { projectSessions } from "../adaptadores/tools/normalize.js";
+import { TOOLS } from "../nucleo/tools.js";
+import { fixtures, SESSION, SECRET } from "../provas/app/tool-fixtures.mjs";
+import { argumentos, principal } from "../servidor/campus.mjs";
+import { criarServidor } from "../servidor/http.js";
+import { createPrompts } from "../servidor/prompts.js";
+import { createTools } from "../servidor/tools.js";
+
+const all = TOOLS.map((item) => item.id);
+const message = "Line one\n!stay literal $(never) <svg> & 'quotes' \"ok\" ☀";
+const id = "00134057-77aa-4fab-93fa-f8e68663556a";
+const json = (response) => response.json();
+const headers = (origin) => ({ origin, "content-type": "application/json", "x-campus-action": "send" });
+const send = (base, ticket, text = message, overrides = {}, extras = {}) => fetch(base + "/prompt", {
+  method: "POST", headers: { ...headers(base), ...overrides }, body: JSON.stringify({ ticket, message: text, ...extras }),
+});
+
+function temp(t) {
+  const dir = mkdtempSync(join(tmpdir(), "campus-routing-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+async function start(t, tools, delivery, now) {
+  const srv = criarServidor({ porta: 0, tools, prompts: delivery && createPrompts({ delivery, now }) });
+  const base = "http://127.0.0.1:" + await srv.abrir();
+  t.after(srv.fechar);
+  return base;
+}
+
+async function fixture(t, run = () => ({ status: "submitted" })) {
+  const room = { id, nome: "A room", projeto: "proj", ambiente: "host", estado: "parado" };
+  const host = { id: "host", nome: "Local", local: true, alcancavel: true, conversasLidas: true };
+  const project = { id: "proj", ambiente: "host", nome: "One" };
+  const world = { modo: "t3", salas: [room], ambientes: [host], projetos: [project], provedores: [] };
+  const vivo = { atual: async () => world, atualizar: async () => world };
+  const primary = { id: "t3", vivo, targetFor: threadTarget, tela: async () => ({ nivel: "resumo" }) };
+  const clock = { ms: 1 };
+  const calls = [];
+  const tools = createTools({ primary, allowed: ["t3"] });
+  const base = await start(t, tools, (target) => ({
+    route: "Test", send: (...args) => { calls.push({ target, args }); return run(...args); },
+  }), () => clock.ms);
+  const screen = () => fetch(base + "/tela/" + encodeURIComponent(room.id)).then(json);
+  const ticket = async () => (await screen()).prompt.ticket;
+  return { room, host, world, vivo, project, clock, base, calls, screen, ticket };
+}
+
+test("prompt mode is explicit and separate from demo, third-party packs and private proxy servers", async (t) => {
+  assert.equal(argumentos([]).prompts, undefined);
+  assert.equal(argumentos(["--demo"], { CAMPUS_PROMPTS: "all" }).prompts, undefined);
+  assert.deepEqual(argumentos(["--prompts=pi,claude", "--prompt-root=/tmp"]).prompts, ["pi", "claude"]);
+  assert.equal(argumentos(["--prompts=pi", "--prompt-root=/tmp"]).promptRoot, "/tmp");
+  for (const args of [["--demo"], ["--allow-host", "remote"], ["--pack", "./other"]]) {
+    assert.throws(() => argumentos(["--prompts", "all", ...args]));
+  }
+  const base = await start(t, createTools({ initial: "pi", allowed: ["pi"] }));
+  assert.equal((await send(base, "none")).status, 405);
+});
+
+test("prompt startup rejects local folders shadowing built-in pack aliases and IDs", (t) => {
+  const cwd = temp(t);
+  const bin = fileURLToPath(new URL("../bin/t3-campus.mjs", import.meta.url));
+  for (const name of ["studio", "estacao-orbital", "starter"]) {
+    mkdirSync(join(cwd, name));
+    const result = spawnSync(process.execPath, [bin, "--tool", "pi", "--prompts", "pi", "--pack", name, "--port", "0"], {
+      cwd, encoding: "utf8", timeout: 5000, env: { ...process.env, T3_CAMPUS_TOOLS: "" },
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /local folder shadows/);
+  }
+});
+
+test("POST requires direct host, exact origin, custom header, no proxy and bounded JSON", async (t) => {
+  const { calls, base, ticket } = await fixture(t);
+  const key = await ticket();
+  assert.ok(key);
+  for (const h of [{ origin: "null" }, { origin: "https://elsewhere.invalid" }, { "x-campus-action": "" },
+    { "content-type": "text/plain" }, { "x-forwarded-host": "127.0.0.1" }, { "x-real-ip": "client" },
+    { "content-encoding": "gzip" }]) {
+    const response = await send(base, key, message, h);
+    assert.equal(response.status, 403);
+    assert.equal(response.headers.has("access-control-allow-origin"), false);
+  }
+  assert.equal((await send(base, key, "a".repeat(70000))).status, 413);
+  for (const wrong of ["   ", "x\0", "x".repeat(8001), {}, null, 1, "\ud800"]) {
+    assert.equal((await send(base, key, wrong)).status, 400);
+  }
+  for (const extra of ["tool", "environment", "room", "cwd", "url", "args"]) {
+    assert.equal((await send(base, key, message, {}, { [extra]: "other" })).status, 400);
+  }
+  assert.equal((await fetch(base + "/prompt?tool=t3", { method: "POST" })).status, 405);
+  assert.equal(calls.length, 0);
+  assert.equal((await send(base, key)).status, 200);
+  assert.equal(calls.length, 1);
+});
+
+test("the same cached screen issues independent, single-use offers and invalidates siblings on send", async (t) => {
+  const { base, ticket, calls } = await fixture(t);
+  const keys = await Promise.all([ticket(), ticket()]);
+  assert.notEqual(keys[0], keys[1]);
+  const results = await Promise.all([...keys, keys[0]].map((key) => send(base, key)));
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 409, 409]);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].args[0], message);
+  assert.equal(calls[0].target.session, id);
+  assert.equal(results[0].headers.get("cache-control"), "no-store");
+});
+
+test("fresh lookup rejects moved, stale, offline, archived, pending, busy or retargeted rooms", async (t) => {
+  const f = await fixture(t);
+  for (const [object, key, value] of [[f.room, "arquivada", true], [f.room, "estado", "trabalhando"],
+    [f.room, "pedido", { tipo: "aprovacao" }], [f.room, "atualizadaEm", 88], [f.room, "provedor", "other"],
+    [f.host, "alcancavel", false], [f.host, "nome", "Different"], [f.project, "ambiente", "elsewhere"],
+    [f.world, "salas", []], [f.world, "modo", "demo"], [f.vivo, "emFalha", true],
+    [f.vivo, "atualizar", async () => { throw new Error("private error"); }]]) {
+    const keyBefore = await f.ticket();
+    assert.ok(keyBefore, key);
+    const previous = object[key];
+    object[key] = value;
+    assert.equal((await send(f.base, keyBefore)).status, 409, key);
+    object[key] = previous;
+  }
+  const old = await f.ticket();
+  f.clock.ms += 181000;
+  assert.equal((await send(f.base, old)).status, 409);
+  assert.equal(f.calls.length, 0);
+});
+
+test("linked T3 sessions use the actual host scope and never fall through to a local thread", async (t) => {
+  const f = await fixture(t);
+  f.host.local = false;
+  f.host.vinculo = { expiraEm: 400 };
+  assert.equal(await f.ticket(), undefined);
+  const prefix = prefixo(f.host.id);
+  f.room.id = prefix + "same:room%id";
+  f.room.projeto = f.project.id = prefix + "proj";
+  const ticket = await f.ticket();
+  assert.equal((await send(f.base, ticket)).status, 200);
+  assert.deepEqual(f.calls[0].target, { tool: "t3", environment: "host", local: false, project: "proj", session: "same:room%id", allowQueue: true });
+  const expiring = await f.ticket();
+  f.clock.ms = 401;
+  assert.equal((await send(f.base, expiring)).status, 409);
+});
+
+test("a failure after dispatch has no automatic retry or error body leak", async (t) => {
+  const f = await fixture(t, () => { throw new Error(message); });
+  const key = await f.ticket();
+  const res = await send(f.base, key);
+  assert.equal(res.status, 502);
+  assert.match((await res.json()).error, /unconfirmed/);
+  assert.equal((await send(f.base, key)).status, 409);
+  assert.equal(f.calls.length, 1);
+});
+
+test("an operating T3 connection only queues a scoped message, checks receipts and never retries a 404", async () => {
+  const requests = [];
+  let fail = false;
+  const fetch = async (_, init) => {
+    const body = JSON.parse(init.body);
+    requests.push(body);
+    assert.equal(init.redirect, "error");
+    if (body.method === "initialize") return Response.json({ result: {} }, { headers: { "mcp-session-id": "session" } });
+    if (body.method === "notifications/initialized") return new Response(null, { status: 202 });
+    if (fail) return new Response(null, { status: 404 });
+    return Response.json({ result: { structuredContent: { threadId: id, messageId: "ok", delivery: "queued" } } });
+  };
+  const sender = createThreadSender({ token: "operating-test", ambientesVinculados: true, fetch });
+  const reader = criarCliente({ token: "reading-test", fetch });
+  await assert.rejects(reader.chamar("t3_thread_send"), /only reads/);
+  const args = { session: id, environment: "branch", local: false, requestId: "unique", message };
+  assert.deepEqual(await sender(args), { status: "queued" });
+  assert.deepEqual(requests.at(-1).params, { name: "t3_thread_send", arguments: {
+    message, threadId: id, clientRequestId: "unique", mode: "queue", environmentId: "branch" } });
+  fail = true;
+  await assert.rejects(sender(args));
+  assert.equal(requests.filter((call) => call.method === "tools/call").length, 2);
+});
+
+
+test("worker-backed rooms for all standalone tools reach their own indexed session through a host bridge", async (t) => {
+  const stores = fixtures();
+  t.after(stores.close);
+  const file = stores.write("local-bridge.mjs", `
+    import { readFileSync } from "node:fs";
+    const p = JSON.parse(readFileSync(0, "utf8"));
+    if (!p.requestId || !p.local || p.environment !== "local-" + p.tool || p.version !== 1 ||
+        !p.session || p.message !== ${JSON.stringify(message)} || process.env.T3_CAMPUS_TOKEN_FILE ||
+        process.env.OPENAI_API_KEY || process.argv.length > 2) process.exit(2);
+    console.log(JSON.stringify({ requestId: p.requestId, status: "completed", reply: p.tool + "-accepted" }));
+  `);
+  const env = { ...stores.env, CAMPUS_PROMPT_BRIDGE: file, OPENAI_API_KEY: SECRET, T3_CAMPUS_TOKEN_FILE: SECRET };
+  const tools = createTools({ initial: "pi", allowed: all, prompts: all, ...stores });
+  const base = await start(t, tools, createDelivery({ allowed: all, env }));
+  for (const tool of all.filter((id) => id !== "t3")) {
+    const world = await fetch(base + "/mundo?tool=" + tool).then(json);
+    const room = world.salas.find((r) => !r.arquivada);
+    assert.ok(room, tool);
+    const screen = await fetch(base + "/tela/" + encodeURIComponent(room.id) + "?tool=" + tool).then(json);
+    assert.ok(screen.prompt?.ticket, tool + " " + screen.prompt?.reason);
+    assert.doesNotMatch(JSON.stringify(screen), /\/private\/|FICTIONAL-CONTENT|local-bridge|sessionFile|linkedSession|workspacePath/);
+    const result = await send(base, screen.prompt.ticket).then(json);
+    assert.deepEqual(result, { status: "completed", reply: tool + "-accepted" }, tool);
+  }
+});
+
+test("native delivery routes each driver to exact arguments, folders and input, without a shell or implicit permissions", async (t) => {
+  const root = temp(t);
+  const file = join(root, "fixture.mjs");
+  writeFileSync(file, `
+    import { readFileSync } from "node:fs";
+    const args = process.argv.slice(2);
+    const content = args.includes("--prompt-file") ? readFileSync(args.at(-1), "utf8")
+      : args[0] === "agent" ? args.at(-1) : readFileSync(0, "utf8");
+    if (content !== ${JSON.stringify(message)} || process.env.T3_CAMPUS_TOKEN_FILE ||
+        process.env.API_KEY || process.env.NODE_OPTIONS || args.some((a) => /--allow-all|bypass|--yolo/.test(a))) process.exit(4);
+    if (!args.some((s) => s.includes("${id}"))) process.exit(3);
+    if (args.includes("--prompt-file")) {
+      if (!args.includes("--json") || !args.includes("--no-wait") || args[args.indexOf("--behavior") + 1] !== "queue") process.exit(5);
+      console.log(JSON.stringify({ agentId: args[2], status: "sent" }));
+    } else console.log(args.includes("--json") ? JSON.stringify({ ok: true }) : "ack");
+  `);
+  const env = { HOME: root, NODE_OPTIONS: "--unknown", API_KEY: SECRET, T3_CAMPUS_TOKEN_FILE: SECRET };
+  for (const tool of all) env["CAMPUS_" + tool.toUpperCase() + "_BIN"] = file;
+  const delivery = createDelivery({ allowed: all, root, env, t3CLI: true });
+  for (const tool of all) {
+    const target = { tool, session: id, cwd: root, local: true, kind: tool === "orca" ? "Agent" : "CLI", live: true,
+      agent: id, file: join(root, id + ".jsonl"), driver: "codex", linkedSession: id };
+    const handler = delivery(target);
+    assert.ok(handler.send, tool + " " + (handler.reason ?? ""));
+    const result = await handler.send(message, "example");
+    assert.equal(result.status, ["t3", "paseo", "orca"].includes(tool) ? "submitted" : "completed");
+    if (result.status === "completed") assert.equal(result.reply, "ack");
+    const fake = { ...target, agent: "--switch", session: "--switch", linkedSession: "--switch" };
+    assert.equal(delivery(fake).send, undefined, tool);
+  }
+  assert.equal(delivery({ tool: "t3", local: false, session: id }).send, undefined);
+  assert.equal(delivery({ tool: "pi", cwd: root, session: id }).send, undefined);
+  assert.equal(delivery({ tool: "antigravity", kind: "IDE", cwd: root, session: id }).send, undefined);
+  assert.equal(delivery({ tool: "claude", cwd: tmpdir(), session: id }).send, undefined);
+  if (process.platform !== "win32") {
+    symlinkSync(tmpdir(), join(root, "escape"));
+    assert.equal(delivery({ tool: "claude", cwd: join(root, "escape"), session: id }).send, undefined);
+  }
+});
+
+test("Emdash v1 can resume only a recognized recorded provider pointer", (t) => {
+  const stores = fixtures();
+  t.after(stores.close);
+  stores.env.EMDASH_DB_FILE = stores.db("alt.db", `CREATE TABLE conversation_records(
+    id TEXT, provider TEXT, provider_link TEXT, cwd TEXT, updated_at INTEGER, created_at INTEGER);
+    INSERT INTO conversation_records VALUES
+      ('one', 'codex', '{"version":"1","providerSessionId":"${id}"}', '/private/Moon', 40, 20),
+      ('two', 'claude', '{"version":"2","providerSessionId":"${id}"}', '/private/Moon', 30, 20);`);
+  const targets = new Map();
+  const result = readTool("emdash", { ...stores, targets });
+  assert.equal(result.profiles.size, 2);
+  const [one, two] = [...targets.values()];
+  assert.equal(one.linkedSession, id);
+  assert.equal(one.driver, "codex");
+  assert.equal(two.linkedSession, undefined);
+  assert.equal(JSON.stringify(result.data).includes(id), false);
+});
+
+test("an ambiguous or archived session and an actively running agent cannot get a native target", () => {
+  for (const rows of [[{ id }, { id }], [{ id, archived: true }], [{ id, state: "running", live: true }]]) {
+    const targets = new Map();
+    projectSessions("codex", { rows }, { targets });
+    assert.equal(targets.size, 0);
+  }
+});
+
+test("missing programs, failed commands, malformed receipts, large output and hanging tools fail closed", async (t) => {
+  const root = temp(t);
+  const target = { tool: "pi", session: SESSION, cwd: root, file: join(root, "session") };
+  assert.equal(createDelivery({ allowed: all, root, env: {} })(target).send, undefined);
+  assert.throws(() => createDelivery({ allowed: all, root, env: { CAMPUS_PROMPT_BRIDGE: "relative" } }));
+  for (const script of ["process.exit(4)", 'console.log("{}")', 'console.log("a".repeat(70000))', "setInterval(() => {}, 2000)"]) {
+    const bridge = join(root, "receiver.mjs");
+    writeFileSync(bridge, script);
+    const delivery = createDelivery({ root, env: { CAMPUS_PROMPT_BRIDGE: bridge }, allowed: all, timeoutMs: 450 });
+    await assert.rejects(delivery(target).send(message, "example"));
+  }
+});
+
+test("project-mode T3 uses only its CLI, projects chat safely and queues on the correct active thread", async (t) => {
+  const root = temp(t);
+  const file = join(root, "t3.mjs");
+  writeFileSync(file, `
+    import { readFileSync } from "node:fs";
+    const args = process.argv.slice(2);
+    const thread = { threadId: "${id}", projectId: "project", title: "Review", providerInstanceId: "codex",
+      status: "running", model: "codex", latestRunId: "abc", createdAt: 1200, updatedAt: 1234 };
+    if (process.env.T3_CAMPUS_TOKEN_FILE || args[0] !== "thread" || args.at(-1) !== "--json") process.exit(2);
+    if (args[1] === "list" && args[2] === "--project" && args[3] === process.cwd()) console.log(JSON.stringify([thread]));
+    else if (args[1] === "show" && args[2] === thread.threadId) console.log(JSON.stringify({thread, messages: [
+      {role:"assistant", text:"fictional reply", runId:"abc"}, {role:"system", text:"${SECRET}"}]}));
+    else if (args[1] === "send" && args[2] === thread.threadId && args[3] === "-" &&
+      readFileSync(0, "utf8") === ${JSON.stringify(message)}) console.log('{"ok":true}');
+    else process.exit(3);
+  `);
+  const service = await principal(["--tool", "t3", "--t3-project", root, "--port", "0", "--screen", "content", "--prompts", "t3"],
+    { CAMPUS_T3_BIN: file, T3_CAMPUS_TOKEN_FILE: "must-not-be-read" });
+  t.after(service.close);
+  const base = "http://127.0.0.1:" + service.port;
+  const world = await fetch(base + "/mundo").then(json);
+  assert.equal(world.salas.length, 1);
+  assert.equal(world.salas[0].id, id);
+  assert.ok(!JSON.stringify(world).includes("fictional reply"));
+  const screen = await fetch(base + "/tela/" + id).then(json);
+  assert.doesNotMatch(JSON.stringify(screen), new RegExp(SECRET));
+  assert.match(JSON.stringify(screen), /fictional reply/);
+  assert.match(screen.prompt.note, /queue/);
+  assert.equal((await send(base, screen.prompt.ticket)).status, 200);
+});
+test("Paseo confirms the exact agent and queue state, even when an unsuccessful command exits zero", async (t) => {
+  const root = temp(t);
+  const file = join(root, "paseo.mjs");
+  const target = { tool: "paseo", local: true, session: id, cwd: root };
+  writeFileSync(file, "");
+  const local = createDelivery({ root, allowed: ["paseo"], env: { CAMPUS_PASEO_BIN: file } });
+  for (const data of [{ agentId: "other", status: "sent" }, { agentId: id, status: "permission" },
+    { agentId: id, status: "unknown" }, { agentId: id, status: "timeout" }]) {
+    writeFileSync(file, `console.log(JSON.stringify(${JSON.stringify(data)}))`);
+    await assert.rejects(local(target).send("test", "request"));
+  }
+  writeFileSync(file, `console.log(JSON.stringify({ agentId: "${id}", status: "queued" }))`);
+  assert.deepEqual(await local(target).send("test", "request"), { status: "queued" });
+});
+
+test("a bridge respects a selected local folder and a CLI cannot acknowledge a different T3 thread", async (t) => {
+  const root = temp(t);
+  const path = join(root, "tool.mjs");
+  const target = { tool: "t3", local: true, session: id, cwd: root };
+  writeFileSync(path, 'console.log("{}")');
+  const bridge = createDelivery({ root, allowed: all, env: { CAMPUS_PROMPT_BRIDGE: path } });
+  assert.ok(bridge(target).send);
+  assert.equal(bridge({ ...target, cwd: tmpdir() }).send, undefined);
+  const local = createDelivery({ allowed: all, env: { CAMPUS_T3_BIN: path }, t3CLI: true });
+  for (const json of [{}, { ok: false }, { error: "failed" }, { threadId: "other" }]) {
+    writeFileSync(path, `console.log(${JSON.stringify(JSON.stringify(json))})`);
+    await assert.rejects(local(target).send("test", "request"));
+  }
+  writeFileSync(path, 'console.log(JSON.stringify({ delivery: "queued" }))');
+  assert.deepEqual(await local(target).send("test", "request"), { status: "queued" });
+});

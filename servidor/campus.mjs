@@ -16,20 +16,23 @@ import { criarAdaptadorCota, origemDaCota, origemParaLog } from "../adaptadores/
 import { adaptadoresDemo, FORMAS } from "../adaptadores/demo/gerador.js";
 import { telaDemo } from "../adaptadores/demo/tela.js";
 import { ADAPTADORES_T3, ambientes, localEnvironment } from "../adaptadores/t3/adaptadores.js";
-import { URL_PADRAO, criarCliente } from "../adaptadores/t3/cliente.js";
+import { URL_PADRAO, criarCliente, createThreadSender } from "../adaptadores/t3/cliente.js";
+import { projectReader } from "../adaptadores/t3/project.js";
 import { withLinkedUsage } from "../adaptadores/t3/linked-usage.js";
 import { criarAdaptadorCotaCache } from "../adaptadores/t3/cota-cache.js";
 import { createOutputSampler } from "../adaptadores/t3/output-rate.js";
 import { ADAPTADORES_SENSOR } from "../adaptadores/t3/sensor.js";
-import { discoverLinks, telaDoAmbiente, vinculados } from "../adaptadores/t3/vinculados.js";
+import { discoverLinks, telaDoAmbiente, threadTarget, vinculados } from "../adaptadores/t3/vinculados.js";
 import { NIVEIS, lerTela } from "../adaptadores/t3/tela.js";
-import { abrirLivro, caminhoPadrao } from "../nucleo/registro.js";
+import { abrirLivro, caminhoPadrao, criarLivro } from "../nucleo/registro.js";
 import { builtInStyle } from "../pagina/pacote.js";
 import { criarServidor } from "./http.js";
 import { criarMundoVivo } from "./mundo-vivo.js";
+import { createDelivery } from "../adaptadores/tools/delivery.js";
+import { createPrompts } from "./prompts.js";
 import { createTools, selection, toolList } from "./tools.js";
 import { findTool, TOOLS } from "../nucleo/tools.js";
-import { lerPacote, PASTA_DOS_PACOTES, pastaDoPacote } from "./pacote.js";
+import { lerPacote, PACOTE_PADRAO, PASTA_DOS_PACOTES, pastaDoPacote } from "./pacote.js";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PKG = JSON.parse(readFileSync(join(RAIZ, "package.json"), "utf8"));
@@ -81,6 +84,9 @@ export const AJUDA = [
   "                         " + TOOLS.map((tool) => tool.id).join(", "),
   "  --demo[=shape]         Run with made-up data (shapes: small, real, full, campus)",
   "  --no-demo              Refuse to start without a T3 session",
+  "  --t3-project <path>    Read this project via the local T3 CLI instead of the full session",
+  "  --prompts <ids>        Allow reviewed follow-ups from localhost for these tools (off by default)",
+  "  --prompt-root <path>   Trusted folder for local CLI sessions and their subfolders",
   "  --port <n>             Port on 127.0.0.1 (default: 4317)",
   "  --pack <folder|name>   Content pack folder or built-in style (studio, orbital, starter)",
   "  --screen <level>       Thread screen level: summary (default) or content",
@@ -127,6 +133,11 @@ export function argumentos(lista, env = {}) {
     else if (a.startsWith("--tool=")) saida.tool = a.slice(7);
     else if (a === "--tools") saida.tools = toolList(proximoValor(lista, i++, a));
     else if (a.startsWith("--tools=")) saida.tools = toolList(a.slice(8));
+    else if (a === "--t3-project") saida.t3Project = proximoValor(lista, i++, a);
+    else if (a === "--prompts") saida.prompts = toolList(proximoValor(lista, i++, a));
+    else if (a.startsWith("--prompts=")) saida.prompts = toolList(a.slice(10));
+    else if (a === "--prompt-root") saida.promptRoot = proximoValor(lista, i++, a);
+    else if (a.startsWith("--prompt-root=")) saida.promptRoot = a.slice(14);
     else if (a === "--port" || a === "--porta") saida.porta = Number(proximoValor(lista, i++, a));
     else if (a.startsWith("--port=")) saida.porta = Number(a.slice(7));
     else if (a.startsWith("--porta=")) saida.porta = Number(a.slice(8));
@@ -147,6 +158,10 @@ export function argumentos(lista, env = {}) {
     else if (a === "--usage-cache" || a === "--cota-cache") saida.cotaCache = true;
     else throw new Error(`unknown option: ${a}`);
   }
+  if (!saida.demo && !saida.prompts && env.CAMPUS_PROMPTS) saida.prompts = toolList(env.CAMPUS_PROMPTS);
+  if (saida.demo && saida.prompts) throw new Error("--demo and --prompts cannot be used together");
+  if (saida.prompts && saida.aceitar.length) throw new Error("Use a separate loopback server for --prompts");
+  if (saida.prompts && saida.pack && !builtInStyle(saida.pack)) throw new Error("Use a built-in style with --prompts");
   if (!saida.demo && !saida.tools && !saida.tool && env.T3_CAMPUS_TOOLS) saida.tools = toolList(env.T3_CAMPUS_TOOLS);
   if (saida.tool !== undefined && (!findTool(saida.tool) || saida.tool === "demo")) throw new Error("unknown --tool, see --help");
   if (saida.tool && saida.tools && !saida.tools.includes(saida.tool)) throw new Error("--tool must be included in --tools");
@@ -163,6 +178,9 @@ export function argumentos(lista, env = {}) {
   if (saida.cota !== null && saida.cotaCache) throw new Error("--usage and --usage-cache cannot be used together");
   if (saida.demo && saida.cotaCache) throw new Error("--demo and --usage-cache cannot be used together");
   if (saida.cota !== null) saida.cota = origemDaCota(saida.cota);
+  if (saida.t3Project && (saida.demo || !selection(saida).t3 || saida.ambientesVinculados || saida.aceitar.length)) {
+    throw new Error("--t3-project requires local T3 access without --demo, --linked or --allow-host");
+  }
   if (!Number.isInteger(saida.porta) || saida.porta < 0 || saida.porta > 65535) throw new Error("invalid port");
   return saida;
 }
@@ -202,13 +220,13 @@ function lerToken(env) {
   const arquivo = env.T3_CAMPUS_TOKEN_FILE;
   if (!arquivo) return null;
   const modo = statSync(arquivo).mode & 0o077;
-  if (modo) throw new Error(`session token file (${arquivo}) is readable by others; run: chmod 600 ${arquivo}`);
+  if (process.platform !== "win32" && modo) throw new Error(`session token file (${arquivo}) is readable by others; run: chmod 600 ${arquivo}`);
   const token = readFileSync(arquivo, "utf8").trim();
   if (!token) throw new Error(`session token file (${arquivo}) is empty`);
   return token;
 }
 
-export async function principal(argv = process.argv.slice(2), env = process.env) {
+export async function principal(argv = process.argv.slice(2), env = process.env, { onRequest } = {}) {
   const args = argumentos(argv, env);
   if (args.comando === "ajuda") {
     console.log(AJUDA);
@@ -226,13 +244,23 @@ export async function principal(argv = process.argv.slice(2), env = process.env)
     return;
   }
 
+  const packFolder = pastaDoPacote(args.pack);
+  if (args.prompts) {
+    // Read-only previews prefer a local folder with the same name. An
+    // editable session must never load that folder's JavaScript.
+    const expected = join(PASTA_DOS_PACOTES, args.pack ? builtInStyle(args.pack).id : PACOTE_PADRAO);
+    if (packFolder !== expected || realpathSync(packFolder) !== expected) {
+      throw new Error("Use a built-in style with --prompts. A local folder shadows this style.");
+    }
+  }
   const plan = selection(args);
-  const token = plan.t3 ? lerToken(env) : null;
-  if (plan.t3 && !token && (args.semDemo || args.tool === "t3" || args.tools?.length === 1)) {
+  const project = args.t3Project ? projectReader(args.t3Project, { env, level: args.tela }) : null;
+  const token = plan.t3 && !project ? lerToken(env) : null;
+  if (plan.t3 && !token && !project && (args.semDemo || args.tool === "t3" || args.tools?.length === 1)) {
     throw new Error(`no T3 session (T3_CAMPUS_TOKEN_FILE is not set).${args.semDemo ? " --no-demo requested." : ""}\nSee the README for private read-only session setup.`);
   }
 
-  const pacote = lerPacote(pastaDoPacote(args.pack));
+  const pacote = lerPacote(packFolder);
   if (!pacote.ok) {
     console.error(`Pack error: ${pacote.erro}`);
     console.error("The server will start with the text list. Fix the pack and reload.");
@@ -243,7 +271,14 @@ export async function principal(argv = process.argv.slice(2), env = process.env)
   let vivo;
   let modo;
   let tela;
-  if (plan.initial && plan.initial !== "demo" && !token) {
+  if (project) {
+    modo = "t3";
+    const adaptadores = [project.adapter];
+    if (args.cota) adaptadores.push(criarAdaptadorCota(args.cota));
+    if (args.cotaCache) adaptadores.push(criarAdaptadorCotaCache());
+    vivo = criarMundoVivo({ adaptadores, fonte: {}, livro: criarLivro(), modo, intervaloMs: 15_000 });
+    tela = project.tela;
+  } else if (plan.initial && plan.initial !== "demo" && !token) {
     modo = plan.initial;
   } else if (args.demo || !token) {
     const demo = adaptadoresDemo({ forma: args.demo ?? "real", agora: Date.now(), comOTempo: true, cenasDoCampus: true });
@@ -273,11 +308,26 @@ export async function principal(argv = process.argv.slice(2), env = process.env)
       : (sala) => lerTela(fonte, sala.id, { nivel: args.tela, pedidoDe: sala.pedido?.de ?? null });
   }
 
-  const tools = createTools({ primary: vivo ? { id: modo, vivo, tela } : null, ...plan, env });
-  const { abrir, fechar } = criarServidor({ tools, porta: args.porta, aceitar: args.aceitar, provas: false, pacote });
+  const primary = vivo ? { id: modo, vivo, tela, ...(modo === "t3" ? { targetFor: project?.targetFor ?? threadTarget } : {}) } : null;
+  const tools = createTools({ primary, ...plan, prompts: args.prompts, env });
+  let prompts;
+  if (args.prompts) {
+    const allowed = args.prompts.filter((id) => plan.allowed.includes(id) && (id !== "t3" || modo === "t3"));
+    if (!allowed.length) throw new Error("No enabled tool matches --prompts");
+    const file = !project && allowed.includes("t3") && env.CAMPUS_T3_SEND_TOKEN_FILE;
+    const operation = file && lerToken({ T3_CAMPUS_TOKEN_FILE: file });
+    if (operation && operation === token) throw new Error("Choose a separate T3 send session");
+    const url = env.T3_CAMPUS_URL || URL_PADRAO;
+    const t3Send = operation && createThreadSender({ token: operation, url, ambientesVinculados: args.ambientesVinculados });
+    const delivery = createDelivery({ allowed, t3Send, t3CLI: !!project, env,
+      root: args.promptRoot ?? args.t3Project ?? env.CAMPUS_PROMPT_ROOT });
+    prompts = createPrompts({ delivery });
+    console.log("Local prompt review enabled for " + allowed.map((id) => findTool(id).name).join(", "));
+  }
+  const { abrir, fechar, servidor } = criarServidor({ tools, prompts, onRequest, porta: args.porta, aceitar: args.aceitar, provas: false, pacote });
   const porta = await abrir();
   const opening = tools.defaultId;
-  console.log(`Campus at http://127.0.0.1:${porta}/ · ${opening === "demo" ? "demo mode (made-up data)" : "reading local " + findTool(opening).name + " (read-only)"}`);
+  console.log(`Campus at http://127.0.0.1:${porta}/ · ${opening === "demo" ? "demo mode (made-up data)" : "reading local " + findTool(opening).name + (prompts ? " (prompt review)" : " (read-only)")}`);
   if (plan.allowed.some((id) => id !== "t3")) console.log(`Choose a tool at http://127.0.0.1:${porta}/?view=tools`);
   if (pacote.ok) {
     const style = builtInStyle(pacote.manifesto.name);
@@ -293,7 +343,12 @@ export async function principal(argv = process.argv.slice(2), env = process.env)
   }
   if (args.aceitar.length) console.log(`Allowed extra hosts: ${args.aceitar.join(", ")}`);
   if (modo === "demo" && !args.demo) console.log(MENSAGEM_SEM_SESSAO);
-  for (const sinal of ["SIGINT", "SIGTERM"]) process.on(sinal, () => fechar().then(() => process.exit(0)));
+  const stop = () => fechar().then(() => process.exit(0));
+  for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, stop);
+  servidor.once("close", () => {
+    for (const signal of ["SIGINT", "SIGTERM"]) process.off(signal, stop);
+  });
+  return { port: porta, close: fechar, server: servidor };
 }
 
 let direto = false;

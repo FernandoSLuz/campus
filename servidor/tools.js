@@ -34,7 +34,7 @@ const hints = [
 
 // Synchronous SQLite and bounded JSONL reads never run on the HTTP loop.
 // Reuse one worker while viewed. An idle world keeps no worker or file handles.
-function backgroundReader(id, env, home) {
+function backgroundReader(id, env, home, prompts) {
   let worker, idle, pending;
   function close() {
     clearTimeout(idle);
@@ -45,7 +45,7 @@ function backgroundReader(id, env, home) {
     if (pending) return pending;
     clearTimeout(idle);
     const current = worker ??= new Worker(new URL("../adaptadores/tools/reader.js", import.meta.url), {
-      workerData: { campusTool: id, home }, env, execArgv: [],
+      workerData: { campusTool: id, home, prompts }, env, execArgv: [],
     });
     pending = new Promise((resolve, reject) => {
       const failed = () => finish({ reason: "The reader did not respond. Campus will retry." });
@@ -70,8 +70,9 @@ function backgroundReader(id, env, home) {
   return { read, close };
 }
 
-function localSource(id, env, home) {
-  const reader = backgroundReader(id, env, home);
+function localSource(id, env, home, prompts) {
+  const reader = backgroundReader(id, env, home, prompts);
+  let targets;
   let profiles = new Map();
   const adapter = {
     id: "threads",
@@ -79,6 +80,7 @@ function localSource(id, env, home) {
     async ler() {
       const reading = await reader.read();
       profiles = reading.profiles;
+      targets = reading.targets;
       adapter.coverage = { limited: reading.limited, skipped: reading.skipped };
       return reading.data;
     },
@@ -90,13 +92,13 @@ function localSource(id, env, home) {
     const project = world?.projetos.find((p) => p.id === room.projeto)?.nome;
     return { nivel: "resumo", session: { ...profile, project } };
   };
-  return { vivo, tela, close: reader.close };
+  return { id, vivo, tela, targetFor: (room) => targets?.get(room.id), close: reader.close };
 }
 
 // One immutable default per host, one independently cached world per tool.
 // The selection lives in the tab's URL. It never changes another visitor's
 // stream, room registry, screen, history or linked machine settings.
-export function createTools({ primary, initial, allowed, env = process.env, home = homedir() }) {
+export function createTools({ primary, initial, allowed, prompts = [], env = process.env, home = homedir() }) {
   const base = primary?.id;
   const defaultId = initial ?? base;
   const active = new Map(primary ? [[base, primary]] : []);
@@ -121,7 +123,7 @@ export function createTools({ primary, initial, allowed, env = process.env, home
       return { defaultId, demoOnly: base === "demo" && !available.size, tools };
     },
     source(id = defaultId) {
-      if (!active.has(id) && available.has(id)) active.set(id, localSource(id, locations, home));
+      if (!active.has(id) && available.has(id)) active.set(id, localSource(id, locations, home, prompts.includes(id)));
       return active.get(id);
     },
     close() {

@@ -47,7 +47,7 @@ function projectLabel(row, home) {
   return leaf.slice(0, 64);
 }
 
-export function projectSessions(tool, result, { now = Date.now(), home } = {}) {
+export function projectSessions(tool, result, { now = Date.now(), home, targets } = {}) {
   const name = findTool(tool).name;
   const environment = "local-" + tool;
   const profiles = new Map();
@@ -68,7 +68,11 @@ export function projectSessions(tool, result, { now = Date.now(), home } = {}) {
     const identifier = identity(row.id);
     if (!identifier) continue;
     const id = tool + "-" + digest((tool === "antigravity" ? row.kind + "/" : "") + identifier);
-    if (seen.has(id)) continue;
+    if (seen.has(id)) {
+      // An ambiguous identifier is fine for browsing, never for delivery.
+      targets?.delete(id);
+      continue;
+    }
     seen.add(id);
     const key = identity(row.projectId) || identity(row.cwd) || identity(row.project) || name;
     const project = "p-" + digest(environment + "/" + key);
@@ -98,7 +102,18 @@ export function projectSessions(tool, result, { now = Date.now(), home } = {}) {
     const profile = { tool, updated, created: date(row.created), archived: !!row.archived, model, provider: providerName,
       ...(history && active ? { running: true } : {}),
       messages: count(row.messages), steps: count(row.steps), calls: count(row.calls), command };
-    if (!history) profiles.set(id, profile);
+    if (!history) {
+      profiles.set(id, profile);
+      // The host keeps this separate from the public profile and the event stream.
+      if (!active && identifier === row.id && identifier.length <= 256 &&
+          !/[\p{Cc}\p{Cf}]/u.test(identifier) && !sensitive.test(identifier)) {
+        targets?.set(id, {
+          session: identifier, cwd: row.cwd, workspace: key, kind: row.kind,
+          file: row.sessionFile, live: row.live, agent: row.agent, project, updated,
+          linkedSession: row.linkedSession, driver: row.driver,
+        });
+      }
+    }
     threads.push({ id, projeto: project, ambiente: environment, nome: label,
       situacao: active ? "trabalhando" : row.state === "running" ? "parado" : states.get(row.state) ?? "parado",
       provedor: provider, modelo: model, atualizadaEm: updated, encerradaEm: history ? updated : null,

@@ -1,5 +1,5 @@
 // O servidor da página. Fica só em 127.0.0.1: ele entrega títulos de conversas e nomes de projetos,
-// então abrir para a rede é decisão de quem usa, não padrão. Só responde GET, confere o cabeçalho
+// então abrir para a rede é decisão de quem usa, não padrão. Por padrão só responde GET, confere o cabeçalho
 // Host (uma página de fora que aponte um nome para 127.0.0.1 é recusada) e não envia CORS.
 
 import { createHash } from "node:crypto";
@@ -10,6 +10,7 @@ import { createGzip } from "node:zlib";
 import { basename, dirname, extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { directRequest } from "./prompts.js";
 import { licenseNotices } from "./credits.js";
 import { builtInStyle } from "../pagina/pacote.js";
 import { PASTA_DOS_PACOTES, PACOTE_PADRAO, dentro, estadoDoPacote, lerPacote } from "./pacote.js";
@@ -71,7 +72,7 @@ function cabecalhoDaSala(sala, mundo) {
  * `pacote`: o pacote de conteúdo, como `lerPacote` (servidor/pacote.js) devolve; sem ele, o padrão. Pacote
  * com erro não derruba o servidor: /pacote.json diz o erro, a página o mostra, e a lista continua.
  */
-export function criarServidor({ vivo: primaryWorld, porta = 4317, aceitar = [], tela: primaryScreen = null, tools = null, guardaTelaMs = 3000, sinalMs = 25000, relogio = () => Date.now(), provas = true, pacote = null }) {
+export function criarServidor({ vivo: primaryWorld, porta = 4317, aceitar = [], tela: primaryScreen = null, tools = null, prompts = null, onRequest = null, guardaTelaMs = 3000, sinalMs = 25000, relogio = () => Date.now(), provas = true, pacote = null }) {
   pacote ??= padrao ??= lerPacote(join(PASTA_DOS_PACOTES, PACOTE_PADRAO), { sintaxe: false });
   const nomes = ["escritorio-facetado", "estacao-orbital"];
   const embutidos = new Map();
@@ -113,7 +114,15 @@ export function criarServidor({ vivo: primaryWorld, porta = 4317, aceitar = [], 
   const servidor = createServer(async (req, res) => {
     const responder = (status, corpo, tipo = "text/plain; charset=utf-8") => res.writeHead(status, { "content-type": tipo, "cache-control": "no-store", ...SEGURANCA }).end(corpo);
     if (!hospedeiros().has((req.headers.host ?? "").toLowerCase())) return responder(421, "address not accepted");
+    if (prompts && req.method === "POST" && req.url === "/prompt") {
+      try {
+        const { status, body } = await prompts.accept(req, servidor.address().port,
+          (source, id) => screens.get(source)?.delete(id));
+        return responder(status, JSON.stringify(body), TIPOS[".json"]);
+      } catch { return responder(503, "delivery unavailable"); }
+    }
     if (req.method !== "GET" && req.method !== "HEAD") return responder(405, "read only");
+    onRequest?.(req, res);
     let caminho, url;
     try {
       url = new URL(req.url, "http://x");
@@ -200,7 +209,12 @@ export function criarServidor({ vivo: primaryWorld, porta = 4317, aceitar = [], 
       const sala = (mundo?.salas ?? []).find((s) => s.id === id && !s.arquivada);
       if (!sala) return json(404, JSON.stringify({ erro: "not a thread on the floor" }));
       try {
-        return json(200, await lerTela(sala, mundo, source));
+        const body = await lerTela(sala, mundo, source);
+        // Never cache a capability with the shared conversation snapshot.
+        if (prompts && req.method === "GET" && directRequest(req, servidor.address().port)) {
+          return json(200, JSON.stringify({ ...JSON.parse(body), prompt: prompts.offer(source, sala, mundo) }));
+        }
+        return json(200, body);
       } catch (erro) {
         return json(503, JSON.stringify({ erro: String(erro?.message ?? erro).slice(0, 200) }));
       }
@@ -283,6 +297,7 @@ export function criarServidor({ vivo: primaryWorld, porta = 4317, aceitar = [], 
     servidor,
     abrir: () => new Promise((ok, falha) => servidor.once("error", falha).listen(porta, "127.0.0.1", () => ok(servidor.address().port))),
     fechar: () => new Promise((ok) => {
+      prompts?.close();
       servidor.closeAllConnections?.();
       tools?.close();
       servidor.close(ok);

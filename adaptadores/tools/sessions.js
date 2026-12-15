@@ -133,7 +133,7 @@ function parse(tool, file) {
   if (!header?.id) return null;
   const change = rows.findLast((r) => r.type === "model_change" || r.message?.role === "assistant");
   const message = rows.findLast((r) => r.type === "message")?.message;
-  return { ...base, id: header.id, cwd: header.cwd, model: change?.modelId ?? change?.message?.model,
+  return { ...base, id: header.id, cwd: header.cwd, sessionFile: file.path, model: change?.modelId ?? change?.message?.model,
     provider: change?.provider ?? change?.message?.provider,
     state: message?.stopReason === "error" ? "error" : message?.stopReason === "stop" ? "done" : "idle" };
 }

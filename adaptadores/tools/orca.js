@@ -31,7 +31,7 @@ export function readOrca({ file, command }, env = process.env) {
         provider: agent?.agentType, updated: agent?.updatedAt ?? tree.lastActivityAt ?? tree.createdAt,
         archived: !!tree.isArchived, created: tree.createdAt,
         state: state === "done" ? "done" : live && state === "working" ? "running" : "idle",
-        live, kind: agent ? "Agent" : "Worktree",
+        live, agent: agent?.orcaSessionId, kind: agent ? "Agent" : "Worktree",
       });
     }
   }

@@ -67,6 +67,20 @@ function hermes(db) {
 }
 
 function emdash(db) {
+  // Current Emdash records its own conversation id separately from the
+  // provider session. Never use a conversation id to resume a provider.
+  if (db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'conversation_records'").get()) {
+    columns(db, "conversation_records", ["id", "provider", "provider_link", "cwd", "updated_at", "created_at"]);
+    return db.prepare(`SELECT id, provider, cwd, created_at AS created, updated_at AS updated,
+        CASE WHEN length(provider_link) <= 4096 THEN provider_link END AS link
+      FROM conversation_records ORDER BY updated_at DESC, id LIMIT ?`).all(MAX_ROWS + 1).map(({ link, ...row }) => {
+      const pointer = json(link);
+      const driver = new Map([["claude", "claude"], ["claude-code", "claude"], ["codex", "codex"],
+        ["cursor", "cursor"], ["opencode", "opencode"], ["copilot", "copilot"]]).get(row.provider);
+      return { ...row, ...(driver && pointer?.version === "1" && typeof pointer.providerSessionId === "string"
+        ? { driver, linkedSession: pointer.providerSessionId } : {}) };
+    });
+  }
   const projects = columns(db, "projects", ["id", "name"]);
   const tasks = columns(db, "tasks", ["id", "project_id"]);
   const chats = columns(db, "conversations", ["id", "task_id", "updated_at"]);

@@ -55,7 +55,17 @@ export function permitido(nome, args = {}, ambientesVinculados = false) {
 
 export const eventoPermitido = (nome) => EVENTOS.includes(nome);
 
-export function criarCliente({ token, url = URL_PADRAO, fetch = globalThis.fetch, prazoMs = 30_000, ambientesVinculados = false } = {}) {
+export function criarCliente(options) {
+  return transport(options, false);
+}
+
+// This capability is created only with a separate, explicitly supplied
+// operating session. It cannot access the reader or repeat a failed send.
+export function createThreadSender(options) {
+  return transport(options, true);
+}
+
+function transport({ token, url = URL_PADRAO, fetch = globalThis.fetch, prazoMs = 30_000, ambientesVinculados = false } = {}, writeOnly) {
   if (!token) throw new ErroDeSessao("no T3 session");
   let proximoId = 1;
   let atual = null;
@@ -66,7 +76,7 @@ export function criarCliente({ token, url = URL_PADRAO, fetch = globalThis.fetch
     const pedido = { jsonrpc: "2.0", method: metodo, ...(params === undefined ? {} : { params }), ...(notificacao ? {} : { id: proximoId++ }) };
     let resposta;
     try {
-      resposta = await fetch(url, { method: "POST", headers: cabecalhos, body: JSON.stringify(pedido), signal: AbortSignal.timeout(params?.name === "t3_environment_read" && params.arguments?.environmentId ? Math.min(8_000, prazoMs) : prazoMs) });
+      resposta = await fetch(url, { method: "POST", redirect: "error", headers: cabecalhos, body: JSON.stringify(pedido), signal: AbortSignal.timeout(params?.name === "t3_environment_read" && params.arguments?.environmentId ? Math.min(8_000, prazoMs) : prazoMs) });
     } catch (erro) {
       throw new Error(`T3 did not respond at ${new URL(url).host}: ${erro.name === "TimeoutError" ? "timed out" : "connection refused"}`);
     }
@@ -147,7 +157,7 @@ export function criarCliente({ token, url = URL_PADRAO, fetch = globalThis.fetch
     const cabecalhos = { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": PROTOCOLO_DE_EVENTOS, "mcp-method": "events/poll", "mcp-name": nome, authorization: `Bearer ${token}` };
     let resposta;
     try {
-      resposta = await fetch(url, { method: "POST", headers: cabecalhos, body: JSON.stringify({ jsonrpc: "2.0", id: proximoId++, method: "events/poll", params }), signal: AbortSignal.timeout(prazoMs) });
+      resposta = await fetch(url, { method: "POST", redirect: "error", headers: cabecalhos, body: JSON.stringify({ jsonrpc: "2.0", id: proximoId++, method: "events/poll", params }), signal: AbortSignal.timeout(prazoMs) });
     } catch (erro) {
       throw new Error(`T3 did not respond at ${new URL(url).host}: ${erro.name === "TimeoutError" ? "timed out" : "connection refused"}`);
     }
@@ -162,6 +172,22 @@ export function criarCliente({ token, url = URL_PADRAO, fetch = globalThis.fetch
     if (corpo.error) throw new Error(`T3 returned an error to events/poll: ${String(corpo.error.message ?? corpo.error.code).slice(0, 160)}`);
     return corpo.result;
   }
+
+  if (writeOnly) return async ({ session, environment, local, message, requestId }) => {
+    if (!local && (!ambientesVinculados || !environment)) throw new Error("Linked delivery is disabled");
+    const args = { threadId: session, clientRequestId: requestId, message, mode: "queue",
+      ...(!local ? { environmentId: environment } : {}) };
+    const result = await rpc(await iniciar(), "tools/call",
+      { name: "t3_thread_send", arguments: args }, { repetir: false });
+    let receipt = result?.structuredContent;
+    if (!receipt && !result?.isError) {
+      receipt = JSON.parse(result?.content?.find((part) => part.type === "text")?.text);
+    }
+    if (result?.isError || receipt?.threadId !== session || !receipt.messageId) {
+      throw new Error("No delivery receipt");
+    }
+    return { status: receipt.delivery === "queued" ? "queued" : "submitted" };
+  };
 
   return {
     /**
