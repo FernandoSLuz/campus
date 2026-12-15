@@ -132,14 +132,15 @@ SectionEnd
 !macro CheckDirectory Path
   System::Call 'kernel32::GetFileAttributesW(w "${Path}") i.r7 ?e'
   Pop $8
-  ${If} $7 == -1
-    ${If} $8 != 2
-    ${AndIf} $8 != 3
+  ${If} $7 = -1
+    ${If} $8 <> 2
+    ${AndIf} $8 <> 3
       Goto unsafeDirectory
     ${EndIf}
   ${Else}
+    ; IntOp returns decimal text. LogicLib <> compares the numeric bits.
     IntOp $7 $7 & 0x410
-    ${If} $7 != 0x10
+    ${If} $7 <> 0x10
       Goto unsafeDirectory
     ${EndIf}
   ${EndIf}
