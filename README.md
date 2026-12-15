@@ -4,7 +4,7 @@
 
 **Explore your coding sessions as a world.** Each room holds a conversation. Find the agent waiting for an answer, check which provider is running low, or open a desk to review a follow-up.
 
-**[Build the offline demo](docs/packaging.md#before-building)** · **[Install on Windows, macOS or Linux](docs/install.md)** · **[Run from source](#try-the-demo)**
+**[Download the offline demo](https://github.com/FernandoSLuz/campus/releases/download/v0.1.0-rc.2/Campus-0.1.0-rc.2.html)** · **[Install on Windows, macOS or Linux](docs/install.md)** · **[Run from source](#try-the-demo)**
 
 | Isometric · See the whole campus | Explore · Walk or take a shortcut |
 | --- | --- |
@@ -16,7 +16,7 @@ These screenshots use fictional projects. All four views share the same session 
 
 ## Install or open Campus
 
-- **Try it offline.** Save the single HTML file produced by `npm run offline` and open it in your browser. It uses sample data and needs no login. The web ZIP contains the same demo for static hosting.
+- **Try it offline.** Save the [single HTML file](https://github.com/FernandoSLuz/campus/releases/download/v0.1.0-rc.2/Campus-0.1.0-rc.2.html) and open it in your browser. It uses sample data and needs no login. The [web ZIP](https://github.com/FernandoSLuz/campus/releases/download/v0.1.0-rc.2/Campus-0.1.0-rc.2-Web.zip) contains the same demo for static hosting.
 - **Connect your own sessions.** Choose a [desktop download](docs/install.md), then select the tool that saved the conversation. A chat created inside T3 Code belongs to T3 Code, even when Codex runs it. Standalone sessions work without T3.
 - **Write from a desk.** Browsing starts read-only. On your computer, choose a trusted project folder and open **Screen → Write prompt → Review**. Check the destination before sending. A connected tool can spend credits or change files. [See which sessions support delivery](docs/prompts.md).
 

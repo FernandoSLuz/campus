@@ -1,26 +1,28 @@
 # Install Campus
 
-**Just exploring?** Open `Campus-0.1.0-rc.2.html` in a current desktop browser. All four worlds work with the network disconnected. The people, projects, limits and messages in the demo are fictional. To host the same demo on a website, unpack `Campus-0.1.0-rc.2-Web.zip` and serve its contents over HTTPS.
+**Just exploring?** Download the [offline HTML demo](https://github.com/FernandoSLuz/campus/releases/download/v0.1.0-rc.2/Campus-0.1.0-rc.2.html) and open it in a current desktop browser. All four worlds work with the network disconnected. The people, projects, limits and messages in the demo are fictional. To host the same demo on a website, unpack the [web ZIP](https://github.com/FernandoSLuz/campus/releases/download/v0.1.0-rc.2/Campus-0.1.0-rc.2-Web.zip) and serve its contents over HTTPS.
 
 **Want to work with your own sessions?** Install the app on the computer where your coding tools run. Campus includes its own Node.js runtime. It opens a local window in Edge or Chrome when available, or a tab in the default browser. Use an up-to-date browser with WebGL 2 for the 3D views. The session list works without WebGL.
 
 ## Pick a download
 
-Each name below follows `Campus-0.1.0-rc.2-`. Select one package. On Linux, `uname -m` reports `x86_64` for x64 or `aarch64` for ARM64.
+Choose one package from [Campus 0.1.0-rc.2](https://github.com/FernandoSLuz/campus/releases/tag/v0.1.0-rc.2). On Linux, `uname -m` reports `x86_64` for x64 or `aarch64` for ARM64.
 
-| System | Download ending | Installation |
+| System | Download | Installation |
 | --- | --- | --- |
-| Windows on Intel or AMD | `Windows-x64.exe` | Run Setup for the current user, then open **Campus** from Start. |
-| Windows on ARM | `Windows-arm64.exe` | Use the ARM64 installer. |
-| macOS 13.5 or newer | `macOS-universal.pkg` | The package contains Intel and Apple silicon binaries. Open the installer and launch **Campus** in Applications. |
-| Debian, Ubuntu, Mint | `Linux-x64.deb` or `Linux-arm64.deb` | Open in the package installer or run `sudo apt install ./Campus-0.1.0-rc.2-Linux-x64.deb`. |
-| Fedora | `Linux-x64.rpm` or `Linux-arm64.rpm` | Run `sudo dnf install ./Campus-0.1.0-rc.2-Linux-x64.rpm`. |
-| Arch Linux | `Linux-x64.pkg.tar.zst` or `Linux-arm64.pkg.tar.zst` | Run `sudo pacman -U ./Campus-0.1.0-rc.2-Linux-x64.pkg.tar.zst`. |
-| Portable Linux | `Linux-x64.tar.gz` or `Linux-arm64.tar.gz` | Extract the entire folder and run `./Campus/Campus`. |
+| Windows on Intel or AMD | [Windows x64](https://github.com/FernandoSLuz/campus/releases/download/v0.1.0-rc.2/Campus-0.1.0-rc.2-Windows-x64.exe) | Run Setup for the current user, then open **Campus** from Start. |
+| Windows on ARM | [Windows ARM64](https://github.com/FernandoSLuz/campus/releases/download/v0.1.0-rc.2/Campus-0.1.0-rc.2-Windows-arm64.exe) | Use the ARM64 installer. |
+| macOS 13.5 or newer | [Universal PKG](https://github.com/FernandoSLuz/campus/releases/download/v0.1.0-rc.2/Campus-0.1.0-rc.2-macOS-universal.pkg) | The package contains Intel and Apple silicon binaries. Open the installer and launch **Campus** in Applications. |
+| Debian, Ubuntu, Mint | [x64](https://github.com/FernandoSLuz/campus/releases/download/v0.1.0-rc.2/Campus-0.1.0-rc.2-Linux-x64.deb) · [arm64](https://github.com/FernandoSLuz/campus/releases/download/v0.1.0-rc.2/Campus-0.1.0-rc.2-Linux-arm64.deb) | Open in the package installer or run `sudo apt install ./Campus-0.1.0-rc.2-Linux-x64.deb`. |
+| Fedora | [x64](https://github.com/FernandoSLuz/campus/releases/download/v0.1.0-rc.2/Campus-0.1.0-rc.2-Linux-x64.rpm) · [arm64](https://github.com/FernandoSLuz/campus/releases/download/v0.1.0-rc.2/Campus-0.1.0-rc.2-Linux-arm64.rpm) | Run `sudo dnf install ./Campus-0.1.0-rc.2-Linux-x64.rpm`. |
+| Arch Linux | [x64](https://github.com/FernandoSLuz/campus/releases/download/v0.1.0-rc.2/Campus-0.1.0-rc.2-Linux-x64.pkg.tar.zst) · [arm64](https://github.com/FernandoSLuz/campus/releases/download/v0.1.0-rc.2/Campus-0.1.0-rc.2-Linux-arm64.pkg.tar.zst) | Run `sudo pacman -U ./Campus-0.1.0-rc.2-Linux-x64.pkg.tar.zst`. |
+| Portable Linux | [x64](https://github.com/FernandoSLuz/campus/releases/download/v0.1.0-rc.2/Campus-0.1.0-rc.2-Linux-x64.tar.gz) · [arm64](https://github.com/FernandoSLuz/campus/releases/download/v0.1.0-rc.2/Campus-0.1.0-rc.2-Linux-arm64.tar.gz) | Extract the entire folder and run `./Campus/Campus`. |
 
 Substitute the actual filename on ARM64. The system packages add a desktop menu item and a `campus` command. Portable Linux requires glibc 2.28 or newer, libstdc++, a browser, `xdg-open` and either Zenity or KDialog for the folder picker.
 
-These preview installers are unsigned. Windows or macOS may block them. Check the source and the checksum before installing. Do not disable system protections. If a package is blocked, use the [source checkout](../README.md#try-the-demo) and run `npm run desktop` after installing dependencies. Check a download against the matching line in `SHA256SUMS` using `Get-FileHash -Algorithm SHA256 .\filename` in PowerShell, `shasum -a 256 filename` on macOS or `sha256sum filename` on Linux. A matching checksum detects corruption. It does not establish who supplied a file.
+**These preview installers are unsigned.** Windows or macOS may block them. Check the source and the checksum before installing. Do not disable system protections. If a package is blocked, use the [source checkout](../README.md#try-the-demo) and run `npm run desktop` after installing dependencies.
+
+Compare your file with its entry in [SHA256SUMS](https://github.com/FernandoSLuz/campus/releases/download/v0.1.0-rc.2/SHA256SUMS) using `Get-FileHash -Algorithm SHA256 .\filename` in PowerShell, `shasum -a 256 filename` on macOS or `sha256sum filename` on Linux. A matching checksum detects corruption. It does not establish who supplied a file.
 
 ## Your first session
 
