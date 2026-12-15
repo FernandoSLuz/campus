@@ -18,7 +18,7 @@ Open [Campus releases](https://github.com/FernandoSLuz/campus/releases) and expa
 | Arch Linux | `.pkg.tar.zst` | Run `sudo pacman -U ./Campus-0.1.0-rc.3-Linux-x64.pkg.tar.zst`. |
 | Portable Linux | `.tar.gz` | Extract the entire folder and run `./Campus/Campus`. |
 
-The Linux examples use x64. Substitute `arm64` for an ARM machine. System packages add an applications menu item and a `campus` command. Portable Linux requires glibc 2.28 or newer, libstdc++, a browser and `xdg-open`. Use Zenity or KDialog for the Linux project folder picker. Browsing a local session index needs neither.
+The Linux examples use x64. Substitute `arm64` for an ARM machine. System packages add an applications menu item and a `campus` command. Portable Linux requires glibc 2.28 or newer, libstdc++, a browser and `xdg-open`. The Fedora and Arch packages require Zenity. The Debian package accepts Zenity or KDialog. With portable Linux, install either one to choose project folders. Browsing a local session index needs neither.
 
 **Building an integration?** Try the [working example](embed.md) with `-Embed-Example.zip`. Deploy the `-Embed.zip` viewer alongside your own app, or use `-SDK.tgz` for the [Snapshot API](integration.md) and Node.js package. Each of these three kits is separate from the desktop installers.
 

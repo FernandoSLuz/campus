@@ -76,8 +76,11 @@ def installers():
       <details id="macos"><summary>macOS <small>13.5+ · .pkg</small></summary>
         <div class="files">{mac}</div></details>
       <details id="linux"><summary>Linux <small>4 formats</small></summary>
-        <p>Choose x64 for Intel or AMD, or arm64 for an ARM computer.</p>
-        {''.join(linux)}</details>
+        <p>Choose x64 for Intel or AMD, or arm64 for 64-bit ARM. You’ll need glibc 2.28 or later, libstdc++ and xdg-open.</p>
+        {''.join(linux)}
+        <p class="picker"><strong>Project folders.</strong> Fedora and Arch packages require Zenity.
+          Debian-based systems and portable installs can use Zenity or KDialog.</p>
+      </details>
     """
 
 
@@ -98,15 +101,19 @@ def render():
         "node", "--input-type=module", "--eval",
         "import { TOOLS } from './nucleo/tools.js'; console.log(JSON.stringify(TOOLS.map(t=>t.name)))",
     ], cwd=ROOT))
+    license_text = (ROOT / "LICENSE").read_text(encoding="utf-8")
+    author = re.search(r"^Copyright \(c\) \d{4} (.+)$", license_text, re.MULTILINE)
+    if not author:
+        raise ValueError("Expected the developer credit in LICENSE")
     funding = (ROOT / ".github/FUNDING.yml").read_text()
     coffee = re.search(r"^buy_me_a_coffee:\s*([a-zA-Z0-9_-]+)\s*$", funding, re.MULTILINE)
     if not coffee:
         raise ValueError("Expected a public funding handle")
     context = {
-        "version": VERSION, "prefix": PREFIX, "repo": REPO, "site": SITE,
+        "version": VERSION, "prefix": PREFIX, "repo": REPO, "site": SITE, "author": escape(author[1]),
         "channel": "Release candidate" if "-rc." in VERSION else "Release",
         "release": f"{REPO}/releases/tag/v{VERSION}", "assets": ASSETS,
-        "docs": f"{REPO}/blob/v{VERSION}/docs/", "support": "https://www.buymeacoffee.com/" + coffee[1],
+        "docs": f"{REPO}/blob/main/docs/", "support": "https://www.buymeacoffee.com/" + coffee[1],
         "controls": controls, "pictures": pictures, "installers": installers(),
         "tools": "".join(f"<li>{escape(name)}</li>" for name in tools),
     }

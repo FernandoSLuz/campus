@@ -149,6 +149,7 @@ details[open] > summary::after { content: "−"; }
 summary:hover { color: var(--accent); }
 summary small, .format small { font-weight: 480; font-size: .9rem; color: var(--muted); }
 details p { margin-bottom: 1.2rem; }
+.picker { margin-top: 1rem; font-size: .93rem; }
 .files { display: flex; gap: .65rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
 .files a { display: inline-flex; align-items: center; flex: 1 1 auto; min-height: 2.85rem; font-size: .95rem; padding: .62rem .9rem; }
 .format { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; justify-content: space-between; margin: .8rem 0; }
@@ -174,6 +175,12 @@ code span { color: var(--mint); }
 .answers summary { font-size: 1.15rem; padding-block: 1.3rem; }
 footer .wrap { padding-block: 2.5rem; }
 footer .brand { font-size: 1.35rem; }
+.credits {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem 1.5rem; width: 100%;
+  border-top: 1px solid #ffffff29; padding-top: 1.25rem; margin-top: .5rem;
+}
+.credits p { font-size: .94rem; color: #bad1d7; }
+.credits strong { color: var(--paper); }
 @media (max-width: 73em) {
   .hero { grid-template-columns: minmax(0, .85fr) minmax(0, 1.12fr); }
   .views label { font-size: .92rem; padding-inline: .68rem; }
@@ -201,6 +208,7 @@ footer .brand { font-size: 1.35rem; }
   .links { width: 100%; justify-content: space-between; gap: .15rem .7rem; }
   .links a { font-size: .9rem; }
   nav .links { width: auto; gap: 1rem; }
+  footer .links { justify-content: flex-start; gap: .1rem 1.4rem; }
   nav .jump { display: none; }
   .links .source { border: none; padding: 0; }
   .hero { padding-top: 2.35rem; gap: 1.8rem; }
