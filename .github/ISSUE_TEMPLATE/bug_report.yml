@@ -1,5 +1,6 @@
 name: Bug report
 description: Report an incorrect reading, broken action, visual issue or slowdown.
+labels: ["bug"]
 body:
   - type: markdown
     attributes:

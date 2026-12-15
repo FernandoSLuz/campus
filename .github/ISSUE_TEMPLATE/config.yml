@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a vulnerability privately
+    url: https://github.com/FernandoSLuz/campus/security/advisories/new
+    about: Keep security concerns, private links and session data out of public issues.
+  - name: Check a connection
+    url: https://github.com/FernandoSLuz/campus/blob/main/docs/tools.md
+    about: Find the supported tools, session formats and setup steps.

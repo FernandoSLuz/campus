@@ -1,18 +1,28 @@
 # Campus
 
-Explore your coding sessions in a 3D campus, on a space station, in a platform game or from the cockpit of a ship. Pick the tool you use, find a project and open a room to see its details. The same data is available in a keyboard-accessible list, even without WebGL.
+[![Campus checks](https://github.com/FernandoSLuz/campus/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/FernandoSLuz/campus/actions/workflows/checks.yml) · [Downloads](https://github.com/FernandoSLuz/campus/releases) · [MIT license](LICENSE) · [Contribute](CONTRIBUTING.md) · [Buy me a coffee](https://www.buymeacoffee.com/fernandosluz)
 
-Browsing is read-only by default. [Write a follow-up](docs/prompts.md) from any session screen. Connect a local tool to review and send it. T3 Code can show linked machines, pending requests, provider activity and reported limits. Standalone tools can show saved sessions without a T3 installation. A model provider appears inside a tool’s world when the source identifies it.
+**Explore your coding sessions as a world.** Each room holds a conversation. Find the agent waiting for an answer, check which provider is running low, or open a desk to review a follow-up.
 
-**Unofficial community project.** Campus was inspired by T3 Office. It runs independently of [T3 Code](https://t3.codes/) and has no affiliation with T3 or Ping Labs.
+**[Build the offline demo](docs/packaging.md#before-building)** · **[Install on Windows, macOS or Linux](docs/install.md)** · **[Run from source](#try-the-demo)**
 
-[Install Campus](docs/install.md) · [Try the demo](#try-the-demo) · [Choose a tool](#choose-a-tool) · [Connect T3](#connect-to-t3) · [Read the meters](#data-centers) · [Make a pack](docs/packs.md) · [Contribute](CONTRIBUTING.md)
+| Isometric · See the whole campus | Explore · Walk or take a shortcut |
+| --- | --- |
+| ![Studio map showing active agents, two open requests and usage by provider](https://raw.githubusercontent.com/FernandoSLuz/campus/main/.github/views/isometric.jpg) | ![A first-person view of the orbital station’s fast travel directory](https://raw.githubusercontent.com/FernandoSLuz/campus/main/.github/views/explore.jpg) |
+| **Platform · Take the lift between floors** | **Flight · Navigate between environments** |
+| ![Side view of the project lift, desks and server racks on two floors](https://raw.githubusercontent.com/FernandoSLuz/campus/main/.github/views/platform.jpg) | ![A spaceship approaching an orbital project, with planets and agents labeled](https://raw.githubusercontent.com/FernandoSLuz/campus/main/.github/views/flight.jpg) |
+
+These screenshots use fictional projects. All four views share the same session list. You can also navigate the list with a keyboard, even without WebGL.
 
 ## Install or open Campus
 
-- [Choose a desktop package](docs/install.md) for Windows, macOS or Linux. Launch **Campus**, select a tool and choose a project folder to review follow-ups.
-- To explore without installing anything, open the release’s **Campus HTML file**. The entire demo works offline. The web ZIP is for static hosting. Both use fictional data.
-- To use the window from a checkout, install the dependencies below and run `npm run desktop`. For a local web view of your own tools, use [Choose a tool](#choose-a-tool).
+- **Try it offline.** Save the single HTML file produced by `npm run offline` and open it in your browser. It uses sample data and needs no login. The web ZIP contains the same demo for static hosting.
+- **Connect your own sessions.** Choose a [desktop download](docs/install.md), then select the tool that saved the conversation. A chat created inside T3 Code belongs to T3 Code, even when Codex runs it. Standalone sessions work without T3.
+- **Write from a desk.** Browsing starts read-only. On your computer, choose a trusted project folder and open **Screen → Write prompt → Review**. Check the destination before sending. A connected tool can spend credits or change files. [See which sessions support delivery](docs/prompts.md).
+
+The first release is a **preview**. Windows and macOS installers are unsigned. [Read the installation notes and verify your download](docs/install.md#pick-a-download).
+
+[Choose a tool](#choose-a-tool) · [Connect T3](#connect-to-t3) · [Read the meters](#data-centers) · [Controls](docs/gameplay.md) · [Make a pack](docs/packs.md)
 
 ## Try the demo
 
@@ -207,7 +217,7 @@ Run `npm run check` to test the app and build the static demo. The [packaging gu
 
 Open **Guide → Credits and licenses** in the app or the static demo to read the full notices. The [MIT license](LICENSE) names the original developer. Keep the copyright and permission notices with copies or substantial portions of Campus, including modified distributions.
 
-Thanks to T3 Office for the inspiration. The [third-party notices](THIRD_PARTY_NOTICES.md) identify Three.js and the provider artwork. Names and trademarks remain with their respective owners.
+Campus is an independent community project inspired by T3 Office. It has no affiliation with [T3 Code](https://t3.codes/) or Ping Labs. The [third-party notices](THIRD_PARTY_NOTICES.md) identify Three.js and the provider artwork. Names and trademarks remain with their respective owners.
 
 <!-- public-repo-support:start -->
 Support this project: [Buy me a coffee](https://www.buymeacoffee.com/fernandosluz).

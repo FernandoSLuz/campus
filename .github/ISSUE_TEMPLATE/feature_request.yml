@@ -1,5 +1,6 @@
 name: Feature request
 description: Propose a change to Campus or a content pack.
+labels: ["enhancement"]
 body:
   - type: markdown
     attributes:

@@ -2,11 +2,11 @@
 
 ## Report a concern privately
 
-For a vulnerability or an accidental disclosure, use **Report a vulnerability** in the repository’s Security area when available. Include the affected revision, impact, and minimal steps using fictional data. State which operating system, Node version and browser you used. Leave out tokens, live links, session files, provider accounts, chat text, logs and raw screenshots.
+For a vulnerability or an accidental disclosure, use [Report a vulnerability](https://github.com/FernandoSLuz/campus/security/advisories/new). Include the affected revision, impact, and minimal steps using fictional data. State which operating system, Node version and browser you used. Leave out tokens, live links, session files, provider accounts, chat text, logs and raw screenshots.
 
 If private reporting is unavailable, ask the maintainer for a private reporting channel in a new issue containing only that request. Keep details private until the maintainer and reporter agree on disclosure. If a credential has already been exposed, revoke or rotate it through its issuer promptly.
 
-The current `main` branch is the target for fixes until versioned releases are available. The maintainer will reproduce a report privately, review the fix and coordinate publication with the reporter.
+Fixes target `main`. For release builds, include the release tag and the package name in the report. The maintainer will reproduce a report privately, review the fix and coordinate publication with the reporter.
 
 ## Trust boundaries
 
