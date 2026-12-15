@@ -22,22 +22,35 @@ The Linux examples use x64. Substitute `arm64` for an ARM machine. System packag
 
 **Building an integration?** Try the [working example](embed.md) with `-Embed-Example.zip`. Deploy the `-Embed.zip` viewer alongside your own app, or use `-SDK.tgz` for the [Snapshot API](integration.md) and Node.js package. Each of these three kits is separate from the desktop installers.
 
-**These preview installers are unsigned.** Windows or macOS may block them. Check the source and the checksum before installing. Do not disable system protections. If a package is blocked, use the [source checkout](../README.md#try-the-demo) and run `npm run desktop` after installing dependencies.
+**These preview installers are unsigned.** Windows or macOS may block them. Check the source and the checksum before installing. Do not disable system protections. If a package is blocked, [run Campus from source](#run-from-source).
 
 Compare your file with its entry in the `SHA256SUMS` file in the same release using `Get-FileHash -Algorithm SHA256 .\filename` in PowerShell, `shasum -a 256 filename` on macOS or `sha256sum filename` on Linux. A matching checksum detects corruption. It does not establish who supplied a file.
+
+## Run from source
+
+With Git and Node.js 24 or 26 installed, use a terminal on the computer with your sessions.
+
+```sh
+git clone --branch v0.1.0-rc.3 --depth 1 https://github.com/FernandoSLuz/campus.git
+cd campus
+npm ci --ignore-scripts
+npm run desktop
+```
+
+This starts the local desktop picker. To use a browser instead, run `npm start` and open the printed local address. The [tool guide](tools.md) covers individual readers and setup.
 
 ## Your first session
 
 1. Start Campus. Pick the **tool** that saved the session. For a chat inside T3 Code, choose T3 Code even if that chat uses Codex.
-2. Select **Browse sessions** or **Connect** to look around. For reviewed follow-ups, choose **Choose project folder…** and select a trusted project on this machine. T3 Code uses the project containing that folder and can read recent messages. Other tools use their own session indexes. Check the [tool guide](tools.md) if the session is missing.
-3. In any world, open the room’s **Screen**. Choose **Write prompt**, type your text, then **Review**. Verify the destination and permissions before choosing **Send prompt**. The tool may use credits or make changes. [Delivery support](prompts.md) depends on the installed CLI, session and profile. **Draft only** lets you copy text into the original tool.
-4. Close the window when done. The local server stops after the last window disconnects. If you close during a send, check the outcome in the original tool before retrying. Copy any drafts you need before closing or switching tools.
+2. Choose **Browse sessions** to open a local index. For T3 Code with a local CLI, choose **Browse a T3 project…** and select a project folder. Browsing this way shows thread summaries and keeps messages in T3. Check the [tool guide](tools.md) if the session is missing.
+3. To send a follow-up, select **Enable reviewed prompts…** in the tool picker and choose a trusted project. In T3 Code this also lets you read recent messages. Open a room’s **Screen** and choose **Write prompt**, type your text, then **Review**. Verify the destination and permissions before choosing **Send prompt**. The tool may use credits or make changes. [Delivery support](prompts.md) depends on the installed CLI, session and profile. **Draft only** lets you copy text into the original tool.
+4. To return to read-only, choose **Campus**, select the current tool, then **Turn off sending and reload**. Copy drafts first. Close the window when done. The local server stops after the last window disconnects. If you close during a send, check the outcome in the original tool before retrying. Copy any drafts you need before closing or switching tools.
 
 The desktop launcher starts with browsing access. It never installs an agent, collects a login or adds a background service. For a local web session without a desktop install, follow the [CLI examples](prompts.md#enable-a-local-connection). A shared or static view cannot send prompts.
 
 ## Display quality
 
-Use **Settings → Resolution**, or the resolution selector on wider screens. **Adaptive** balances clarity with motion, **Economy** limits the scene’s pixel count, and **High detail** increases the still image resolution within a pixel budget. The text and buttons keep their normal size. **Light mode** limits detail on slower devices. A laptop on battery may benefit from Economy and **Events only**.
+Use **View → Resolution**, or the resolution selector on wider screens. **Adaptive** balances clarity with motion, **Economy** limits the scene’s pixel count, and **High detail** increases the still image resolution within a pixel budget. The text and buttons keep their normal size. **Light mode** limits detail on slower devices. A laptop on battery may benefit from Economy and **Events only**.
 
 ## Update or remove
 

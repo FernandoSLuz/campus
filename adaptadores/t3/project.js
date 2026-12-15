@@ -35,7 +35,7 @@ export function projectReader(folder, { env = process.env, level = "resumo" } = 
     id: "threads",
     sondar: async () => ({ ok: true }),
     async ler() {
-      index = new Map();
+      // Keep the last complete index for concurrent screens until the next list validates.
       const list = await read("list", "--project", directory);
       if (!Array.isArray(list) || list.some((row) => !usable(row?.threadId) || !usable(row.projectId)) ||
           new Set(list.map((row) => row.projectId)).size > 1 || new Set(list.map((row) => row.threadId)).size !== list.length) {

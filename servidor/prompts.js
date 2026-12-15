@@ -28,7 +28,7 @@ async function readRequest(req) {
   return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)));
 }
 
-export function createPrompts({ delivery, now = Date.now }) {
+export function createPrompts({ delivery, reviewTools = [], now = Date.now }) {
   const tickets = new Map();
   const active = new Map();
   let closed = false;
@@ -107,7 +107,7 @@ export function createPrompts({ delivery, now = Date.now }) {
     }
   }
 
-  return { offer, accept, close() {
+  return { offer, accept, reviewTools: [...reviewTools], get sending() { return active.size !== 0; }, close() {
     closed = true;
     for (const controller of active.values()) controller.abort();
     tickets.clear();

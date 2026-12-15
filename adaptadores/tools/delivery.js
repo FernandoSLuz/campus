@@ -197,6 +197,10 @@ export function toolEnvironment(env) {
   return { ...base, NO_COLOR: "1", TERM: "dumb" };
 }
 
+export function validBridge(path) {
+  return !!executable(path);
+}
+
 export function createDelivery({ env = process.env, root, allowed, t3Send, t3CLI = false, timeoutMs = 180_000 }) {
   const directory = root ? realpathSync(resolve(root)) : null;
   if (directory && !statSync(directory).isDirectory()) throw new Error("Choose a directory for --prompt-root");
@@ -239,7 +243,9 @@ export function createDelivery({ env = process.env, root, allowed, t3Send, t3CLI
     const program = programs.get(driver);
     if (!program) return { reason: "The session CLI is missing on this host." };
     const cwd = tool === "t3" ? target.cwd ?? process.cwd() : canonicalDirectory(directory, target.cwd);
-    if (!cwd) return { reason: "This workspace needs a trusted prompt folder on the host." };
+    if (!cwd) return { reason: directory
+      ? "This session is outside the trusted folder or its working directory is unavailable."
+      : "This workspace needs a trusted prompt folder on the host." };
     const note = command.textFlag ? "Orca puts the prompt in the local process list."
       : command.file ? "Paseo reads the prompt from a temporary local file."
       : !target.cwd && tool !== "t3" ? "This tool uses the selected host folder." : undefined;

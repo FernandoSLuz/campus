@@ -781,15 +781,33 @@ function ligarFluxo() {
     desconectar();
     aviso(T.falhaNaFonte(JSON.parse(e.data).erro));
   });
-  fluxo.onerror = () => {
+  fluxo.onerror = async () => {
     if (estado.fluxo !== fluxo) return;
     desconectar();
     if (!estado.mundo) aviso(T.semServidor);
     // O EventSource já retoma erros transitórios de transporte.
     if (fluxo.readyState === EventSource.CLOSED && !estado.mundo && parametros.has("tool")) {
+      // EventSource doesn't expose the HTTP status. A temporary proxy error
+      // must not replace a valid bookmark with a different tool.
+      let catalog;
+      try {
+        const response = await fetch("/tools.json", { cache: "no-store", signal: AbortSignal.timeout(6000) });
+        if (response.ok) catalog = await response.json();
+      } catch { /* A failed status check is transient too. */ }
+      if (estado.fluxo !== fluxo || estado.mundo) return;
+      const ids = parametros.getAll("tool");
+      if (!Array.isArray(catalog?.tools) ||
+          (ids.length === 1 && catalog.tools.some(t => t.id === ids[0] && t.state !== "disabled"))) return reabrir();
+      desligarFluxo();
       const problem = "This tool is unavailable. Choose a tool enabled on this host.";
       aviso(problem);
-      tools.open(problem);
+      function recover() {
+        if (estado.mundo || estado.fluxo) return;
+        const blocker = document.querySelector("dialog[open]");
+        if (blocker) blocker.addEventListener("close", recover, { once: true });
+        else tools.open(problem, catalog);
+      }
+      recover();
       return;
     }
     if (fluxo.readyState === EventSource.CLOSED) reabrir();

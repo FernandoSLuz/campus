@@ -2,11 +2,13 @@
 
 Open a desk’s **Screen** and choose **Write prompt**. In Flight, open the same session from its destination. You can also search for the room or use the text list. Type multiple lines with Enter. **Review** or Ctrl/⌘ + Enter shows the tool, machine, project and session. Check these, then choose **Send prompt**. A keyboard shortcut alone never sends.
 
+To turn off desktop sending, select **Campus**, choose your active tool and use **Turn off sending and reload**. Wait for any in-progress prompt to finish and copy your drafts first. The project stays open. Cancelled or unanswered sends may already have reached a tool, so check there first.
+
 **Draft only** means the screen can copy text for use in the original app. The static demo, shared views, archived sessions and sources without a safe delivery route never start a tool. Campus keeps the last exchange and drafts for up to 40 rooms in this tab's memory. Reloading, switching tools or closing the tab clears them. Copy an important draft before leaving.
 
 ## Enable a local connection
 
-Select **Choose project folder…** in the [desktop window](install.md) or start Campus on the computer that runs your tool. In a source checkout, substitute `npm start --` for `campus`. Choose a trusted folder containing your project.
+Select **Enable reviewed prompts…** in the [desktop window](install.md) or start Campus on the computer that runs your tool. In a source checkout, substitute `npm start --` for `campus`. Choose a trusted folder containing your project.
 
 ```sh
 campus --tool t3 --t3-project . --prompts t3 --screen content

@@ -97,7 +97,13 @@ export function criarServidor({ vivo: primaryWorld, porta = 4317, aceitar = [], 
     const responder = (status, corpo, tipo = "text/plain; charset=utf-8") => res.writeHead(status, { "content-type": tipo, "cache-control": "no-store", ...SEGURANCA }).end(corpo);
     if (!hospedeiros().has((req.headers.host ?? "").toLowerCase())) return responder(421, "address not accepted");
     if (desktop && req.method === "POST" && req.url === "/desktop/project") {
-      const result = await desktop.connect(req, servidor.address().port);
+      const result = await desktop.connect(req, servidor.address().port, (tool) => {
+        if (!prompts?.reviewTools?.includes(tool)) return { status: 403 };
+        if (prompts.sending) return { status: 409, reason: "sending" };
+        prompts.close();
+        prompts = null;
+        return { status: 200, disabled: true };
+      });
       return responder(result.status, JSON.stringify(result), TIPOS[".json"]);
     }
     if (prompts && req.method === "POST" && req.url === "/prompt") {
@@ -146,7 +152,10 @@ export function criarServidor({ vivo: primaryWorld, porta = 4317, aceitar = [], 
     if (caminho === "/tools.json") {
       const id = primaryWorld?.mundo?.modo ?? "demo";
       const catalog = tools?.list() ?? { defaultId: id, demoOnly: id === "demo", tools: [{ id, state: "ready" }] };
-      if (desktop && directRequest(req, servidor.address().port)) catalog.desktop = desktop.catalog();
+      if ((desktop || prompts) && directRequest(req, servidor.address().port)) {
+        if (desktop) catalog.desktop = desktop.catalog();
+        if (prompts?.reviewTools?.length) catalog.reviewTools = prompts.reviewTools;
+      }
       return responder(200, JSON.stringify(catalog), TIPOS[".json"]);
     }
     let source = primary;

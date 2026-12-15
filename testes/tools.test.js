@@ -236,6 +236,8 @@ printf '%s' '{"result":{"worktrees":[{"worktreeId":"w","repo":"Atlas","agents":[
 });
 
 test("CLI keeps demos disconnected and requires a host allowlist before exposing local tools", () => {
+  assert.equal(argumentos(["--t3-project=./demo"]).t3Project, "./demo");
+  assert.throws(() => argumentos(["--t3-project="]));
   assert.deepEqual(selection(argumentos(["--tool=codex"])), { initial: "codex", allowed: ["codex"], t3: false });
   assert.deepEqual(selection(argumentos(["--tool=codex"], { T3_CAMPUS_TOOLS: "all" })).allowed, ["codex"]);
   assert.deepEqual(selection(argumentos(["--tools", "claude,codex,claude"])).allowed, ["claude", "codex"]);

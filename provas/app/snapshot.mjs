@@ -165,7 +165,13 @@ try {
   replace(JSON.stringify({ version: 1, name: "Sketchbook", sessions: [{ id: "new", title: "New drawing" }] }));
   await wait("!campus.estado.desconectado && document.getElementById('lista').textContent.includes('New drawing')");
   assert.equal(await read("campus.estado.mundo.salas.length"), 1);
-  console.log("PASS live file export, text-only navigation at 320px, rejected update and atomic recovery");
+  await nav.enviar("Page.navigate", { url: "http://127.0.0.1:" + child.port + "/?tool=old&mode=platform" });
+  await wait("document.querySelector('#tool-picker[open] #tool-home:not([hidden])')");
+  assert.equal(await read("document.querySelectorAll('.tool-card').length"), 0);
+  await click("#tool-home");
+  await wait("window.campus?.estado?.mundo?.modo === 'snapshot' && !campus.cena");
+  assert.equal(await read("new URL(location.href).searchParams.get('tool')"), "snapshot");
+  console.log("PASS live file export, text-only navigation at 320px, bad bookmark recovery, rejected update and atomic recovery");
 } finally {
   await nav?.fechar();
   await child?.close();

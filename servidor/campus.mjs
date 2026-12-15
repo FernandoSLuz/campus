@@ -138,6 +138,10 @@ export function argumentos(lista, env = {}) {
     else if (a === "--tools") saida.tools = toolList(proximoValor(lista, i++, a));
     else if (a.startsWith("--tools=")) saida.tools = toolList(a.slice(8));
     else if (a === "--t3-project") saida.t3Project = proximoValor(lista, i++, a);
+    else if (a.startsWith("--t3-project=")) {
+      saida.t3Project = a.slice("--t3-project=".length);
+      if (!saida.t3Project) throw new Error("Choose a folder for --t3-project");
+    }
     else if (a === "--prompts") saida.prompts = toolList(proximoValor(lista, i++, a));
     else if (a.startsWith("--prompts=")) saida.prompts = toolList(a.slice(10));
     else if (a === "--prompt-root") saida.promptRoot = proximoValor(lista, i++, a);
@@ -340,7 +344,7 @@ export async function principal(argv = process.argv.slice(2), env = process.env,
     const t3Send = operation && createThreadSender({ token: operation, url, ambientesVinculados: args.ambientesVinculados });
     const delivery = createDelivery({ allowed, t3Send, t3CLI: !!project, env,
       root: args.promptRoot ?? args.t3Project ?? env.CAMPUS_PROMPT_ROOT });
-    prompts = createPrompts({ delivery });
+    prompts = createPrompts({ delivery, reviewTools: allowed });
     log("Local prompt review enabled for " + allowed.map((id) => findTool(id).name).join(", "));
   }
   // Keep the picker open if this project cannot be read. Avoid switching
@@ -352,16 +356,21 @@ export async function principal(argv = process.argv.slice(2), env = process.env,
       if (selected.vivo.emFalha || !world.fontes?.some((f) => f.id === "threads" && f.estado === "ok")) {
         throw new Error("Unreadable project");
       }
-    } catch {
+      if (!world.totais.threads && !world.totais.arquivo) {
+        throw Object.assign(new Error("No saved sessions"), { code: "CAMPUS_EMPTY" });
+      }
+    } catch (error) {
       prompts?.close();
       tools.close();
+      if (error?.code === "CAMPUS_EMPTY") throw error;
       throw new Error("Check the selected project and its installed tool.");
     }
   }
   const { abrir, fechar, servidor } = criarServidor({ tools, prompts, desktop, porta: args.porta, aceitar: args.aceitar, provas: false, pacote });
   const porta = await abrir();
   const opening = tools.defaultId;
-  log(`Campus at http://127.0.0.1:${porta}/ · ${opening === "demo" ? "demo mode (made-up data)" : "reading local " + findTool(opening).name + (prompts ? " (prompt review)" : " (read-only)")}`);
+  const address = args.tool || project ? `?tool=${opening}` : "";
+  log(`Campus at http://127.0.0.1:${porta}/${address} · ${opening === "demo" ? "demo mode (made-up data)" : "reading local " + findTool(opening).name + (prompts ? " (prompt review)" : " (read-only)")}`);
   if (plan.allowed.some((id) => id !== "t3")) log(`Choose a tool at http://127.0.0.1:${porta}/?view=tools`);
   if (pacote.ok) {
     const style = builtInStyle(pacote.manifesto.name);

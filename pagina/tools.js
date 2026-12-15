@@ -28,13 +28,14 @@ function symbol(group) {
   svg.append(path);
   return svg;
 }
-const labels = { ready: "Ready", detected: "Detected here", missing: "Set up", unreadable: "Check access", disabled: "Not enabled" };
+const labels = { ready: "Ready", detected: "Found on this host", missing: "No local data", unreadable: "Check access", disabled: "Not enabled" };
 
 export function toolPicker(onCover) {
   const dialog = byId("tool-picker"), opener = byId("choose-tool"), list = byId("tool-list");
   const body = dialog.querySelector(".tool-body"), details = byId("tool-detail");
   const status = byId("tool-status"), filter = byId("tool-filter"), connect = byId("tool-connect");
-  const project = byId("tool-project"), chooseProject = byId("project-connect");
+  const project = byId("tool-project"), chooseProject = byId("project-connect"), browseProject = byId("project-read");
+  const disable = byId("project-disable"), home = byId("tool-home");
   const result = byId("tool-result"), command = byId("tool-command"), current = byId("current-tool");
   let catalog, selected, currentId, request, lastFocus, invalid, coverage;
   const startup = document.documentElement.dataset.startup === "true";
@@ -55,21 +56,30 @@ export function toolPicker(onCover) {
   }
   function render() {
     if (!catalog) return;
+    const snapshot = catalog.singleSource && catalog.defaultId === "snapshot" && state({ id: "snapshot" }) === "ready";
+    filter.parentElement.hidden = list.hidden = byId("tool-description").hidden = !!snapshot;
+    home.hidden = !snapshot;
+    if (snapshot) {
+      status.textContent = "This host shares one read-only workspace. Open it to continue.";
+      home.focus();
+      return;
+    }
     const query = filter.value.toLowerCase().trim();
     const group = new Map();
     const candidates = [...TOOLS];
     if (state(DEMO) === "ready") candidates.push(DEMO);
     for (const tool of candidates) {
       if (![tool.name, tool.id, tool.group, tool.reads].join(" ").toLowerCase().includes(query)) continue;
-      const section = tool.id === currentId || canChoose(tool) || ["ready", "detected"].includes(state(tool))
-        ? "Detected on this host" : "Ready to set up";
+      const section = tool.id === "demo" ? "Sample workspace"
+        : tool.id === currentId || canChoose(tool) || ["ready", "detected"].includes(state(tool))
+          ? "Detected on this host" : "Needs setup";
       if (!group.has(section)) group.set(section, []);
       group.get(section).push(tool);
     }
     list.replaceChildren();
     status.textContent = invalid || (!group.size ? "No matching tools. Try a different name." :
       catalog.static ? "This demo uses fictional data. Choose a tool for local setup instructions." : "");
-    for (const section of ["Detected on this host", "Ready to set up"]) {
+    for (const section of ["Detected on this host", "Sample workspace", "Needs setup"]) {
       const items = group.get(section);
       if (!items) continue;
       const grid = tag("div", "", "tool-grid");
@@ -119,33 +129,52 @@ export function toolPicker(onCover) {
       item.setAttribute("aria-checked", String(active));
       item.tabIndex = active ? 0 : -1;
     });
-    const enabled = state(tool) !== "disabled", demo = tool.id === "demo", t3 = tool.id === "t3";
+    const available = state(tool);
+    const enabled = available !== "disabled", demo = tool.id === "demo", t3 = tool.id === "t3";
+    const reviewed = catalog.reviewTools?.includes(tool.id);
+    const canReview = canChoose(tool) && !catalog.desktop?.bridgeIssue;
+    const chooser = canChoose(tool);
+    const readFolder = !enabled && t3 && chooser;
     body.hidden = true;
     details.hidden = false;
     const name = byId("tool-name");
     name.replaceChildren(icon(tool), tool.name);
-    byId("tool-explainer").textContent = tool.reads + ". " + (demo ? "No connection is required." :
-      t3 ? "Uses the project or connection set up on this device." :
-      "Reads the local session index. Open a screen to draft a follow-up.");
-    byId("tool-setup").textContent = enabled && ["ready", "detected"].includes(state(tool)) && tool.id !== "orca"
-      ? "" : tool.setup ?? "";
-    project.hidden = !canChoose(tool);
-    chooseProject.disabled = false;
-    if (!project.hidden) {
+    byId("tool-explainer").textContent = readFolder
+      ? "Choose a project folder known to the T3 CLI. Campus shows threads, their status and pending questions."
+      : tool.reads + ".";
+    byId("tool-access").textContent = demo ? "Fictional data · No connection required."
+      : reviewed ? "Prompt review is on. Check each session before sending." + (catalog.desktop ? " Copy drafts before you reload." : "")
+      : readFolder ? "Read-only · Thread summaries only. Messages stay in T3."
+      : !enabled ? "This tool is not connected."
+      : catalog.desktop?.bridgeIssue ? "Read-only · Check the configured prompt bridge and restart Campus."
+      : ["missing", "unreadable"].includes(available) ? "Read-only · Open a saved session before setting up prompts."
+      : !chooser && catalog.desktop ? "Read-only · Campus couldn’t find a compatible command-line tool for sending."
+      : chooser ? "Read-only · You can browse without enabling prompts."
+      : "Read-only · Sending is off for this connection.";
+    byId("tool-setup").textContent = (!readFolder && (!["ready", "detected"].includes(available) || tool.id === "orca"))
+      ? tool.setup ?? "" : "";
+    project.hidden = !canReview;
+    disable.hidden = !reviewed || !catalog.desktop;
+    chooseProject.disabled = browseProject.disabled = disable.disabled = false;
+    browseProject.hidden = !t3 || !chooser || !enabled;
+    if (canReview) {
       byId("project-note").textContent = t3
-        ? "Pick a trusted T3 project to read recent messages and review follow-ups. Only this window gets prompt access."
-        : "Choose a trusted folder for reviewed prompts. You can still browse sessions in other folders.";
-      if (t3) byId("tool-setup").textContent = "";
+        ? "Choose a trusted T3 project to read recent messages and review follow-ups before sending."
+        : "Choose a trusted folder for follow-ups. Sessions outside it stay read-only. Review each prompt before sending.";
+      chooseProject.textContent = reviewed ? "Choose another trusted folder…" : "Enable reviewed prompts…";
     }
-    command.hidden = enabled || !project.hidden;
-    command.textContent = enabled ? "" : t3 ? "campus --t3-project . --tool t3" : "campus --tool " + tool.id;
-    const same = tool.id === currentId;
-    result.textContent = enabled ? (same && connected ? coverage : "") : catalog.static
-      ? "Run this command on the computer with your tool after installing Campus." : "Enable this tool on your host to connect.";
-    if (!project.hidden && !enabled) result.textContent = "";
-    connect.hidden = !enabled;
-    connect.textContent = same && connected ? "Return to world" : demo ? "Open demo" : canChoose(tool) ? "Browse sessions" : "Connect";
-    connect.disabled = !enabled;
+    command.hidden = enabled || chooser;
+    command.textContent = command.hidden ? "" : t3 ? "campus --t3-project . --tool t3" : "campus --tool " + tool.id;
+    const same = tool.id === currentId && connected;
+    result.textContent = same ? coverage : readFolder ? "" :
+      available === "missing" ? "No local data found. Save a session on this host, then check again." :
+      available === "unreadable" ? "Check access to your saved sessions, then try again." :
+      enabled ? "" : catalog.static ? "Run this command on the computer with your tool after installing Campus."
+      : "Enable this tool on the Campus host to connect.";
+    connect.hidden = !enabled && !readFolder;
+    connect.textContent = same ? "Return to world" : demo ? "Open demo" : readFolder ? "Browse a T3 project…"
+      : ["missing", "unreadable"].includes(available) ? "Check again" : "Browse sessions";
+    connect.disabled = connect.hidden;
     dialog.scrollTop = 0;
     name.focus({ preventScroll: true });
   }
@@ -172,56 +201,95 @@ export function toolPicker(onCover) {
       if (!job.signal.aborted) status.textContent = "Can’t read the tool list. Check the connection and refresh.";
     }
   }
-  async function openProject() {
-    if (!selected || project.hidden || chooseProject.disabled || !canChoose(selected)) return;
+  function pending(value) {
+    chooseProject.disabled = browseProject.disabled = disable.disabled = value;
+    connect.disabled = value || connect.hidden;
+  }
+  async function openProject(access) {
+    if (!selected || chooseProject.disabled || (access === "off" ? disable.hidden
+      : !canChoose(selected) || (access === "review" && project.hidden))) return;
     const id = selected.id;
     request?.abort();
     const job = request = new AbortController();
-    connect.disabled = chooseProject.disabled = true;
-    result.textContent = "Choose the folder in your system window…";
+    pending(true);
+    result.textContent = access === "off" ? "Turning off sending…" : "Choose the folder in your system window…";
     try {
       const response = await fetch("/desktop/project", {
         method: "POST", redirect: "error", cache: "no-store", mode: "same-origin", signal: job.signal,
-        headers: { "X-Campus-Project": catalog.desktop.nonce, "X-Campus-Tool": id },
+        headers: { "X-Campus-Project": catalog.desktop.nonce, "X-Campus-Tool": id, "X-Campus-Access": access },
       });
       const data = await response.json();
       if (request !== job || !dialog.open || details.hidden) return;
+      if (response.ok && access === "off" && data.disabled) {
+        location.reload();
+        return;
+      }
       if (data?.cancelled) { result.textContent = "No folder selected."; return; }
-      if (!response.ok || !Number.isInteger(data.port) || data.port < 1 || data.port > 65535) throw new Error();
+      if (!response.ok) {
+        result.textContent = data.reason === "empty" ? "No saved sessions yet. Start one in " + selected.name + " or choose another project."
+          : data.reason === "picker" ? "No folder chooser found. On Linux, install Zenity or KDialog, then try again."
+          : data.reason === "sending" ? "A prompt is in progress. Wait for it to finish before turning off sending."
+          : response.status === 409 ? "Finish the open folder selection first."
+          : response.status === 429 ? "Close unused Campus windows, wait a moment and try again."
+          : response.status === 403 ? "This connection has expired. Reopen Campus and choose the tool again."
+          : id === "t3" ? "Couldn’t read this project. Open it in T3 Code and choose its project folder again."
+          : "Couldn’t open this project. Check access to the folder and open the tool on this device, then try again.";
+        return;
+      }
+      if (!Number.isInteger(data.port) || data.port < 1 || data.port > 65535) throw new Error();
       const target = new URL(toolAddress(location.href, id));
       target.port = data.port;
       target.searchParams.set("desktop", "1");
-      location.assign(target);
+      location.replace(target);
     } catch {
       if (request === job && !job.signal.aborted) {
-        result.textContent = "Couldn’t open the folder. Check the project, installed tool and system folder chooser.";
+        result.textContent = access === "off" ? "Check the connection and reload to verify sending is off."
+          : "Couldn’t open the folder. Check the project, installed tool and system folder chooser.";
       }
     } finally {
       if (request === job) {
-        chooseProject.disabled = false;
-        connect.disabled = state(selected) === "disabled";
+        pending(false);
       }
     }
   }
   async function choose() {
+    if (!selected || connect.disabled) return;
     if (selected.id === currentId && connected) return dialog.close();
+    if (state(selected) === "disabled") return openProject("read");
     request?.abort();
     const job = request = new AbortController();
-    connect.disabled = true;
+    pending(true);
     result.textContent = "Reading " + selected.name + "…";
+    let failure;
     const timeout = setTimeout(() => job.abort("timeout"), 20_000);
     try {
       const response = await fetch("/mundo?tool=" + encodeURIComponent(selected.id), { signal: job.signal, cache: "no-store" });
       if (!response.ok) throw new Error();
       const world = await response.json();
-      if (world.modo !== selected.id || !world.fontes?.some((f) => f.estado === "ok" && f.id !== "cota")) throw new Error();
+      if (job !== request || job.signal.aborted || !dialog.open || details.hidden) return;
+      const threads = world.fontes?.find((f) => f.id === "threads");
+      const okay = world.modo === selected.id && world.fontes?.some((f) => f.estado === "ok" && f.id !== "cota");
+      if (!okay || (threads && threads.estado !== "ok")) {
+        if (threads?.motivo === "No local store found." || (!threads?.motivo && state(selected) === "missing")) failure = "No local data found. Save a session on this host, then check again.";
+        else if (threads?.motivo === "The database is busy.") failure = "The session index is busy. Wait a moment and check again.";
+        else failure = "Can’t read this workspace. Check the tool’s connection and your access to its saved sessions.";
+        throw new Error();
+      }
+      if (capabilitiesFor(world).sessions && !world.totais?.threads && !world.totais?.arquivo) {
+        failure = threads?.coverage?.skipped ? "Some entries couldn’t be read. Check the session files and your access, then try again."
+          : "No saved sessions yet. Start one in " + selected.name + " on this host, then check again.";
+        throw new Error();
+      }
       if (!job.signal.aborted && dialog.open) location.assign(toolAddress(location.href, selected.id));
     } catch {
       if (job !== request || !dialog.open || details.hidden) return;
-      result.textContent = startup ? "Couldn’t connect. Check the tool on this host or choose another one." : "Couldn’t connect. Your current world is still open.";
+      result.textContent = (failure ?? (job.signal.reason === "timeout"
+        ? "The host took too long. Check your connection and try again."
+        : "Couldn’t connect. Check the tool on this host or choose another one.")) +
+        (currentId && connected ? " Your current world is still open." : "");
       byId("tool-setup").textContent = selected.setup ?? "";
       connect.textContent = "Try again";
-      connect.disabled = false;
+      pending(false);
     } finally { clearTimeout(timeout); }
   }
   function open(problem = "", inventory = null) {
@@ -282,7 +350,20 @@ export function toolPicker(onCover) {
   byId("tool-refresh").addEventListener("click", load);
   byId("tool-back").addEventListener("click", back);
   connect.addEventListener("click", choose);
-  chooseProject.addEventListener("click", openProject);
+  chooseProject.addEventListener("click", () => openProject("review"));
+  browseProject.addEventListener("click", () => openProject("read"));
+  disable.addEventListener("click", () => openProject("off"));
+  home.addEventListener("click", () => location.replace(toolAddress(location.href, "snapshot")));
+  addEventListener("pagehide", () => request?.abort());
+  addEventListener("pageshow", ({ persisted }) => {
+    if (!persisted || !dialog.open) return;
+    // A restored document may have a disabled button and an expired chooser
+    // nonce from the previous navigation. Reacquire the public catalog.
+    selected = lastFocus = null;
+    back();
+    filter.focus();
+    load();
+  });
   dialog.addEventListener("close", () => {
     // The browser queues close events. A fast reopen already owns a new
     // request and the input lock by the time an older close is delivered.
