@@ -47,7 +47,7 @@ Paths are defaults on the server. A tilde means the server user’s home directo
 | [Cursor](https://cursor.com/changelog/cli-feb-18-2026) · `cursor` | `~/.cursor/projects` or `CAMPUS_CURSOR_PROJECTS`, then project folders containing `agent-transcripts` | Local transcripts in flat or nested JSONL layouts. Encoded paths become anonymous project labels. Nested subagent files are skipped. |
 | [OpenCode](https://opencode.ai/docs/cli/) · `opencode` | `OPENCODE_DB` or `opencode/opencode.db` under `XDG_DATA_HOME`, default `~/.local/share` | Sessions by project, model, provider and archive flag if present. |
 | [Pi](https://docs.pi.dev/latest/session-format) · `pi` | `PI_CODING_AGENT_SESSION_DIR`, or `sessions` under `PI_CODING_AGENT_DIR`, default `~/.pi/agent` | Session headers, last observed model and provider, stop reasons. |
-| [Hermes Agent](https://github.com/NousResearch/hermes-agent/blob/main/website/docs/developer-guide/session-storage.md) · `hermes` | `state.db` under `HERMES_HOME`, default `~/.hermes` | Sessions, dates, model, message and tool counts when available. |
+| [Hermes Agent](https://hermesagent.com/docs/developer-guide/session-storage) · `hermes` | `state.db` under `HERMES_HOME`, default `~/.hermes` | Sessions, dates, model, message and tool counts when available. |
 | [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/session) · `dsh` | `sessions` under `DSH_HOME`, default `~/.dsh`. For custom storage, set `CAMPUS_DSH_SESSIONS` to the folder containing the workspace folders or `.segments/sessions.sqlite`. | Session headers and project metadata from SQLite or JSONL generations 0–4, including zstd headers. A newer unreadable generation keeps the older copy out of the map. |
 
 ## Reading a world

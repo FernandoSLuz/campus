@@ -66,7 +66,7 @@ panel.dispose();
 
 ## Bundlers and React
 
-Import `campus/embed` from your local package built from this checkout. The package looks for the static directory at `/campus/`. Override `assets` for other locations, such as `/editor/assets/campus/`. The direct static import resolves assets next to its own file. Always build the static directory and the host bundle from the **same version**. Importing the module during server rendering is safe. Mount only in a browser after the element is connected.
+[Install the released SDK](integration.md#install-the-sdk) in your project, then import `campus/embed`. Serve the matching viewer ZIP’s `campus/` directory at `/campus/`. Override `assets` for other locations, such as `/editor/assets/campus/`. The direct static import resolves assets next to its own file. Always build the static directory and the host bundle from the **same version**. Importing the module during server rendering is safe. Mount only in a browser after the element is connected.
 
 ```jsx
 import { useEffect, useRef } from "react";

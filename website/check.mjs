@@ -60,7 +60,7 @@ try {
   const url = "http://127.0.0.1:" + server.address().port + "/campus/";
   page = await abrirNavegador({ url, largura: 1440, altura: 900 });
   await wait("document.readyState==='complete' && document.querySelector('#copy:not([hidden])')");
-  assert.deepEqual(await read("Array.from(document.images).filter(i=>!i.complete||!i.naturalWidth).map(i=>i.src)"), []);
+  assert.deepEqual(await read("Array.from(document.images).filter(i=>i.loading!=='lazy'&&(!i.complete||!i.naturalWidth)).map(i=>i.src)"), []);
   const links = await read("Array.from(document.links,l=>l.href)");
   assert.equal(await read("document.querySelector('footer .credits strong')?.textContent ?? ''"), owner);
   assert.match(await read("document.querySelector('footer .credits').innerText"), /independent of T3 Code, Ping Labs/);
@@ -71,10 +71,18 @@ try {
   }
   const guides = links.filter(link => new URL(link).pathname.includes("/docs/"));
   const paths = ["install.md", "install.md#run-from-source", "embed.md", "embed.md#mount-a-panel",
-    "integration.md", "support.md", "tools.md", "prompts.md"];
+    "integration.md", "support.md", "tools.md#what-each-tool-supplies", "tools.md#host-and-privacy-settings", "prompts.md"];
   assert.deepEqual(new Set(guides), new Set(paths.map(path => `${source}main/docs/${path}`)),
     "Guide links must reach the maintained documentation, including post-release corrections");
-  assert.match(await read("document.querySelector('#integrate').innerText"), /Node\.js 24 or 26/);
+  const setup = await read("document.querySelector('#download').innerText");
+  for (const text of ["local server", "desktop browser", "WebGL 2", "session list"]) assert.ok(setup.includes(text), text);
+  const integration = await read("document.querySelector('#integrate').innerText");
+  assert.match(integration, /Node\.js 24 or 26/);
+  assert.match(integration, /Guide.*Buy Me a Coffee.*new tab/);
+  assert.equal(await read("document.querySelectorAll('.steps[role=list], .tools ul[role=list]').length"), 2);
+  assert.equal(await read("document.querySelectorAll('.shot img[loading=lazy]').length"), views.length - 1);
+  assert.ok(await read("document.querySelector('#view-isometric img[fetchpriority=high]:not([loading=lazy])') !== null"));
+  assert.ok(await read("[...document.querySelectorAll('.views label')].every(l=>l.htmlFor && l.control?.id===l.htmlFor)"));
   assert.equal(await read("document.querySelectorAll('.gallery a').length"), views.length);
   assert.equal(await read("document.querySelectorAll('.shot img[alt]').length"), views.length);
   assert.equal(await read("document.querySelectorAll('a[aria-label] img').length"), 0);
@@ -88,7 +96,15 @@ try {
   for (const link of links) {
     if (link.startsWith(url)) continue;
     const parts = new URL(link).pathname.match(/\/blob\/[^/]+\/(.+)$/);
-    if (parts) assert.ok(readFileSync(join(root, parts[1])).length > 0, link);
+    if (!parts) continue;
+    const text = readFileSync(join(root, parts[1]), "utf8");
+    assert.ok(text.length > 0, link);
+    const anchor = new URL(link).hash;
+    if (anchor) {
+      const headings = [...text.matchAll(/^#{1,6} (.+)$/gm)].map(([, title]) =>
+        "#" + title.trim().toLowerCase().replace(/[^a-z0-9 -]/g, "").replaceAll(" ", "-"));
+      assert.ok(headings.includes(anchor), link);
+    }
   }
   const urls = await read("performance.getEntriesByType('resource').map(entry=>entry.name)");
   assert.ok(urls.every(h => h.startsWith(url)), urls.join(" "));
@@ -98,6 +114,7 @@ try {
   await read("document.querySelector('input:checked').focus()");
   for (const name of views) {
     assert.deepEqual(await read(active), ["view-" + name]);
+    await wait(`document.querySelector('#view-${name} img').naturalWidth === 1260`);
     for (const type of ["rawKeyDown", "keyUp"]) {
       await send("Input.dispatchKeyEvent", { type, key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
     }
@@ -139,12 +156,41 @@ try {
     await wait(`location.search === "?device=${encodeURIComponent(ua)}" && document.readyState==="complete" && document.querySelector("#copy:not([hidden])")`);
     assert.deepEqual(await read("[...document.querySelectorAll('#platforms details[open]')].map(d=>d.id)"), target ? [target] : [], ua);
   }
+  // Simulate the clipboard without reading or changing the user's clipboard.
+  const results = await read(`(async () => {
+    const button = document.querySelector("#copy");
+    const status = document.querySelector("#copy-status");
+    const snippet = document.querySelector("#snippet").textContent;
+    let copied, finish;
+    const clipboard = { writeText: async text => { copied = text; } };
+    Object.defineProperty(navigator, "clipboard", { value: clipboard });
+    button.click();
+    await Promise.resolve();
+    const first = status.textContent;
+    button.click();
+    await Promise.resolve();
+    const second = status.textContent;
+    clipboard.writeText = () => new Promise(resolve => { finish = resolve; });
+    button.click();
+    clipboard.writeText = async () => { throw new Error("Access denied"); };
+    button.click();
+    await Promise.resolve();
+    finish();
+    await Promise.resolve();
+    return [copied === snippet, first, second, button.textContent, getSelection().toString() === snippet];
+  })()`);
+  assert.equal(results[0], true);
+  assert.match(results[1], /copied/i);
+  assert.match(results[2], /copied/i);
+  assert.notEqual(results[1], results[2]);
+  assert.deepEqual(results.slice(3), ["Copy manually", true], "An earlier copy must not overwrite the latest result");
   await send("Emulation.setScriptExecutionDisabled", { value: true });
   await send("Page.navigate", { url: url + "?noscript" });
   await wait("location.search==='?noscript' && document.readyState==='complete'");
   assert.equal(await read("document.getElementById('copy').hidden"), true);
   await read("document.querySelector('#linux summary').click(); document.querySelector('[value=flight]').click()");
   assert.deepEqual(await read(active), ["view-flight"]);
+  await wait("document.querySelector('#view-flight img').naturalWidth === 1260");
   assert.equal(await read("document.querySelectorAll('#linux[open] a').length"), 8);
   const linux = await read("document.getElementById('linux').innerText");
   for (const requirement of ["glibc 2.28", "xdg-open", "Zenity", "KDialog"]) assert.ok(linux.includes(requirement), requirement);

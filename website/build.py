@@ -45,13 +45,13 @@ def gallery():
     for mode, (name, caption, alt, icon) in VIEWS.items():
         checked = " checked" if mode == "isometric" else ""
         controls.append(
-            f'<label><input type="radio" name="view" value="{mode}"{checked}>'
+            f'<label for="show-{mode}"><input id="show-{mode}" type="radio" name="view" value="{mode}"{checked}>'
             f'<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="{icon}"/></svg>'
             f'{name}</label>')
-        priority = ' fetchpriority="high"' if checked else ' fetchpriority="low"'
+        loading = ' fetchpriority="high"' if checked else ' loading="lazy"'
         pictures.append(
             f'<figure id="view-{mode}"><div class="shot">'
-            f'<img src="{mode}.jpg" alt="{alt}" width="1260" height="713"{priority}></div>'
+            f'<img src="{mode}.jpg" alt="{alt}" width="1260" height="713"{loading}></div>'
             f'<figcaption>{caption} <a href="{mode}.jpg" aria-label="Full size {name} screenshot">Full size '
             '<span aria-hidden="true">↗</span></a></figcaption></figure>')
     return "\n".join(controls), "\n".join(pictures)
