@@ -67,20 +67,29 @@ def windows(chain, app, work, out, version, arches):
     for arch in arches:
         chain.runtime("win", arch, stage / "runtime")
         remove = work / "remove.nsh"
+        guard = work / "guard.nsh"
         # Deleting only manifest entries leaves user-created files untouched.
+        directories = []
         with remove.open("w") as script:
             for f in sorted(stage.rglob("*"), reverse=True):
                 rel = str(f.relative_to(stage)).replace("/", "\\")
                 if any(c in rel for c in '$"\n\r*?'):
                     raise ValueError("Invalid installer path")
+                if f.is_dir():
+                    directories.append(rel)
                 command = "Delete" if f.is_file() else "RMDir"
                 script.write(f'{command} "$INSTDIR\\{rel}"\n')
+        # Inspect parents before children and before the first deletion.
+        with guard.open("w") as script:
+            for rel in reversed(directories):
+                script.write(f'!insertmacro CheckDirectory "$INSTDIR\\{rel}"\n')
         flags = ["-DARM"] if arch == "arm64" else []
         compile_script(
             "setup.nsi",
             out / f"Campus-{version}-Windows-{arch}.exe",
             f"-DSTAGE={stage}",
             f"-DREMOVE={remove}",
+            f"-DGUARD={guard}",
             f"-DSIZE={kb(stage)}",
             *flags,
         )

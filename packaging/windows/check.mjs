@@ -2,7 +2,7 @@
 import { once } from "node:events";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, mkdirSync, rmdirSync, readdirSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import assert from "node:assert/strict";
@@ -88,6 +88,21 @@ try {
     running.kill();
     await done;
   }
+  // A directory swap must not redirect manifest deletions into another project.
+  const owned = join(folder, "app", "desktop");
+  const saved = join(root, "saved");
+  const foreign = join(root, "other project");
+  mkdirSync(foreign);
+  writeFileSync(join(foreign, "start.mjs"), "foreign");
+  renameSync(owned, saved);
+  symlinkSync(foreign, owned, "junction");
+  run(join(folder, "Uninstall.exe"), ["/S", "_?=" + folder], 5);
+  assert.equal(readFileSync(join(foreign, "start.mjs"), "utf8"), "foreign");
+  assert.ok(existsSync(node));
+  assert.ok(existsSync(join(folder, ".campus-install")));
+  rmSync(owned, { force: true });
+  renameSync(saved, owned);
+  rmSync(foreign, { recursive: true });
   // _?= runs in place and lets us wait until removal finishes.
   run(join(folder, "Uninstall.exe"), ["/S", "_?=" + folder]);
   assert.equal(readFileSync(ownFile, "utf8"), "Keep this");

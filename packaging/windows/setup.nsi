@@ -127,7 +127,27 @@ Section "Campus"
   installed:
 SectionEnd
 
+; Only remove through ordinary directories. Missing directories are safe
+; on a retry. Refuse a junction, symlink, non-directory or access failure.
+!macro CheckDirectory Path
+  System::Call 'kernel32::GetFileAttributesW(w "${Path}") i.r7 ?e'
+  Pop $8
+  ${If} $7 == -1
+    ${If} $8 != 2
+    ${AndIf} $8 != 3
+      Goto unsafeDirectory
+    ${EndIf}
+  ${Else}
+    IntOp $7 $7 & 0x410
+    ${If} $7 != 0x10
+      Goto unsafeDirectory
+    ${EndIf}
+  ${EndIf}
+!macroend
+
 Section "Uninstall"
+  !insertmacro CheckDirectory "$INSTDIR"
+  !include "${GUARD}"
   ClearErrors
   FileOpen $0 "$INSTDIR\.campus-install" r
   FileRead $0 $1
@@ -137,6 +157,10 @@ Section "Uninstall"
     MessageBox MB_ICONSTOP "Campus could not verify this program folder. No files were removed. See the recovery notes in the install guide." /SD IDOK
     SetErrorLevel 5
     Abort
+  ${EndIf}
+  ${If} $1 == "Campus desktop"
+    SetShellVarContext current
+    !insertmacro CheckDirectory "$SMPROGRAMS\Campus Desktop"
   ${EndIf}
   ; If the running app holds the runtime open, keep all registration and
   ; application files in place so the user can close it and try again.
@@ -160,4 +184,10 @@ Section "Uninstall"
   Delete "$INSTDIR\.campus-install"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
+  Goto removed
+  unsafeDirectory:
+    MessageBox MB_ICONSTOP "A Campus folder is redirected or inaccessible. No files were removed. Restore the original folders and try again." /SD IDOK
+    SetErrorLevel 5
+    Abort
+  removed:
 SectionEnd
