@@ -173,3 +173,9 @@
   .session-facts { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .session-facts dd { margin-bottom: 8px; }
 }
+
+#tool-project { margin-top: 18px; padding-block: 14px 4px; border-top: 1px solid var(--linha); }
+#tool-project h4 { font-size: var(--corpo); margin: 0; }
+#tool-project #project-note { margin: 6px 0 14px; color: var(--apagado); font-size: var(--acao); }
+#project-connect { width: 100%; min-height: 46px; background: #a0e9ce; border: 1px solid #549c8c; color: #10282b; font-weight: 650; }
+#project-connect:disabled { opacity: .6; cursor: wait; }

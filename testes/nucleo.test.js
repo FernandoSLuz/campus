@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -7,7 +7,7 @@ import test from "node:test";
 import { ler, partida } from "../adaptadores/contrato.js";
 import { FORMAS, adaptadoresDemo, gerar } from "../adaptadores/demo/gerador.js";
 import { TETO_DE_SALAS, compor, diferenca, noAndar, validar } from "../nucleo/mundo.js";
-import { abrirLivro, criarLivro } from "../nucleo/registro.js";
+import { abrirLivro, caminhoPadrao, criarLivro } from "../nucleo/registro.js";
 import { fraseDaSala, lista } from "../nucleo/texto.js";
 
 const AGORA = Date.UTC(2026, 0, 15, 15, 0, 0);
@@ -101,6 +101,23 @@ test("situação desconhecida não derruba nada: a sala fica parada e o rótulo 
   assert.equal(mundo.salas[0].estado, "parado");
   assert.deepEqual(mundo.genericos, [{ tipo: "situacao", rotulo: "hibernando", onde: "t1" }]);
   assert.deepEqual(validar(mundo), []);
+});
+
+test("new state lives in campus while existing room registries stay in use", (t) => {
+  const base = mkdtempSync(join(tmpdir(), "campus-state-"));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const env = { XDG_STATE_HOME: base };
+  const old = join(base, "t3-campus", "livro.json");
+  const current = join(base, "campus", "livro.json");
+  assert.equal(caminhoPadrao(env), current);
+  mkdirSync(join(base, "t3-campus"));
+  writeFileSync(old, "keep");
+  assert.equal(caminhoPadrao(env), old);
+  mkdirSync(join(base, "campus"));
+  writeFileSync(current, "new");
+  assert.equal(caminhoPadrao(env), current);
+  assert.equal(caminhoPadrao({ ...env, CAMPUS_ESTADO: base }), join(base, "livro.json"));
+  assert.equal(readFileSync(old, "utf8"), "keep");
 });
 
 test("nada muda de lugar: reiniciar, entrar e sair threads não move nem recolore ninguém", () => {

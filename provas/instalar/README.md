@@ -10,7 +10,7 @@ npm run prova:instalar
 
 The default image is `docker.io/library/node:24-slim`. Set `CAMPUS_NODE_IMAGE` to use another trusted Node image. If Chromium is elsewhere, set `CHROMIUM` to the executable path.
 
-1. The test runs `npx --yes --package=/in/t3-campus.tgz t3-campus --demo=small` inside the container and checks the resulting WebGL scene.
+1. The test runs `npx --yes --package=/in/campus.tgz campus --demo=small` inside the container and checks the resulting WebGL scene.
 2. It creates a new pack, changes the background from `#e6e6e6` to `#1d3557` and checks the actual corner pixels in a second frame.
 3. A separate package with the loader removed must fail the same check. A success here would mean the test missed a real packaging mistake.
 

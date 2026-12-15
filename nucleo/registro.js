@@ -7,7 +7,7 @@
 // Nada aqui sai da ordem de uma lista: o resultado depende só do que já estava escrito no livro.
 // O arquivo mora fora do repositório, na pasta de estado do usuário.
 
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -16,7 +16,10 @@ export const VERSAO_DO_LIVRO = 1;
 export function caminhoPadrao(env = process.env) {
   if (env.CAMPUS_ESTADO) return join(env.CAMPUS_ESTADO, "livro.json");
   const base = env.XDG_STATE_HOME || join(homedir(), ".local", "state");
-  return join(base, "t3-campus", "livro.json");
+  const current = join(base, "campus", "livro.json");
+  const legacy = join(base, "t3-campus", "livro.json");
+  // Keep existing room positions without moving or rewriting an old install.
+  return !existsSync(current) && existsSync(legacy) ? legacy : current;
 }
 
 /** Livro em memória. `salvo` é o que `exportar` devolveu numa execução anterior. */

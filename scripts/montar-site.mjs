@@ -20,6 +20,7 @@ const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const output = resolve(process.argv[2] ?? join(RAIZ, "dist-site"));
 
 const PAGINA_ARQUIVOS = [
+  "campus.svg",
   "estilo.css",
   "uso.css",
   "uso.js",

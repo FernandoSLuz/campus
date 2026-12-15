@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>Campus</title>
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/svg+xml" href="campus.svg">
 <link rel="stylesheet" href="estilo.css">
 <link rel="stylesheet" href="uso.css">
 <link rel="stylesheet" href="tela.css">
@@ -277,6 +277,11 @@ try {
     <code id="tool-command" hidden></code>
     <p role="status" id="tool-result"></p>
     <button type="button" id="tool-connect" disabled>Connect</button>
+    <div id="tool-project" hidden>
+      <h4>Work from a desk</h4>
+      <p id="project-note"></p>
+      <button type="button" id="project-connect" aria-describedby="project-note">Choose project folder…</button>
+    </div>
   </div>
 </dialog>
 <dialog class="folha" id="guia" aria-labelledby="guia-titulo">
@@ -293,6 +298,7 @@ try {
   <p id="guia-teclas"></p>
   <p>Press <kbd>/</kbd> or select Find to search all environments. Filter by type, use the arrow keys to move through matches and press Enter to select one.</p>
   <p data-texto="mapaTeclas"></p>
+  <p><a href="https://www.buymeacoffee.com/fernandosluz" target="_blank" rel="noopener noreferrer" aria-label="Support Campus on Buy Me a Coffee (opens in a new tab)">Support Campus on Buy Me a Coffee <span aria-hidden="true">↗</span></a></p>
   <p><a href="./licenses.txt" target="_blank" rel="noopener noreferrer" aria-label="Credits and licenses (opens in a new tab)">Credits and licenses <span aria-hidden="true">↗</span></a></p>
 </dialog>
 <dialog class="folha" id="archive" aria-labelledby="archive-title">

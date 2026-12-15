@@ -56,7 +56,7 @@ Keep the service on your machine. The defaults show project and thread names. **
 If you already have a read-only T3 session, point `T3_CAMPUS_TOKEN_FILE` at a file readable only by your user. Keep that file outside the repository. The following examples use a POSIX shell.
 
 ```sh
-export T3_CAMPUS_TOKEN_FILE="$HOME/.config/t3-campus/token"
+export T3_CAMPUS_TOKEN_FILE="$HOME/.config/campus/token"
 npm start -- --no-demo
 ```
 
@@ -69,8 +69,8 @@ Check `t3 auth session issue --help` against your installed CLI. The following e
 (
   umask 077
   set -C
-  mkdir -p "$HOME/.config/t3-campus" &&
-  t3 auth session issue --scope orchestration:read --subject mcp-client --ttl 1h --label campus --token-only > "$HOME/.config/t3-campus/token"
+  mkdir -p "$HOME/.config/campus" &&
+  t3 auth session issue --scope orchestration:read --subject mcp-client --ttl 1h --label campus --token-only > "$HOME/.config/campus/token"
 )
 ```
 
@@ -169,7 +169,7 @@ Campus checks each listed, reachable T3 link at most once a minute while the app
 The Starter pack implements the eight required hooks. Generate a local copy and preview it with fictional data.
 
 ```sh
-node bin/t3-campus.mjs new-pack ./my-pack
+node bin/campus.mjs new-pack ./my-pack
 npm run demo -- --pack ./my-pack
 ```
 

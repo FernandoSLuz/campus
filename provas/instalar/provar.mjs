@@ -134,7 +134,7 @@ function iniciarConteiner(nome, tgz, porta) {
     "run", "--rm", "--init", "-d",
     "--name", nome,
     "-p", `127.0.0.1:${porta}:${portaPonte}`,
-    "-v", `${tgz}:/in/t3-campus.tgz:ro`,
+    "-v", `${tgz}:/in/campus.tgz:ro`,
     "-w", "/tmp",
     IMAGEM,
     "node", "-e", ponteJs,
@@ -164,11 +164,11 @@ assert.ok(packInfo.files.some((entry) => entry.path === "docs/tools.md"), "Missi
 const porta = await portaLivre();
 const nomeConteiner = `campus-instalar-${process.pid}`;
 const c = iniciarConteiner(nomeConteiner, tgz, porta);
-const resultado = { quando: new Date().toISOString(), imagem: IMAGEM, comandoUnico: `npx --yes --package=/in/t3-campus.tgz t3-campus --demo=small --port ${porta}`, pack: { filename: packInfo.filename, entryCount: packInfo.entryCount, size: packInfo.size } };
+const resultado = { quando: new Date().toISOString(), imagem: IMAGEM, comandoUnico: `npx --yes --package=/in/campus.tgz campus --demo=small --port ${porta}`, pack: { filename: packInfo.filename, entryCount: packInfo.entryCount, size: packInfo.size } };
 
 try {
   // 1. Instalação e abertura em um único comando numa máquina limpa.
-  const passo1 = c.execBg(`setsid npx --yes --package=/in/t3-campus.tgz t3-campus --demo=small --port ${porta} & echo $! > /tmp/campus.pid; wait`);
+  const passo1 = c.execBg(`setsid npx --yes --package=/in/campus.tgz campus --demo=small --port ${porta} & echo $! > /tmp/campus.pid; wait`);
   await esperarHttp(`http://127.0.0.1:${porta}/pacote.json`, 120_000, passo1.logs);
   const notices = await fetch(`http://127.0.0.1:${porta}/licenses.txt`);
   const text = await notices.text();
@@ -185,10 +185,10 @@ try {
 
   // 2. No mesmo contêiner: new-pack, editar cor por sed, abrir com --pack e conferir a cor na foto.
   c.exec("kill -TERM -$(cat /tmp/campus.pid) 2>/dev/null || true; sleep 0.6");
-  const np = c.exec("npx --yes --package=/in/t3-campus.tgz t3-campus new-pack /tmp/meu-pacote");
+  const np = c.exec("npx --yes --package=/in/campus.tgz campus new-pack /tmp/meu-pacote");
   console.log("new-pack:", np.stdout.trim().replaceAll("\n", " | "));
   c.exec(`sed -i 's/${COR_ANTES}/${COR_DEPOIS}/' /tmp/meu-pacote/pack.js`);
-  const passo2 = c.execBg(`setsid npx --yes --package=/in/t3-campus.tgz t3-campus --demo=small --port ${porta} --pack /tmp/meu-pacote & echo $! > /tmp/campus.pid; wait`);
+  const passo2 = c.execBg(`setsid npx --yes --package=/in/campus.tgz campus --demo=small --port ${porta} --pack /tmp/meu-pacote & echo $! > /tmp/campus.pid; wait`);
   await esperarHttp(`http://127.0.0.1:${porta}/pacote.json`, 60_000, passo2.logs);
   const custom = await conferirPagina(`http://127.0.0.1:${porta}/`, { png: join(SAIDAS, "meu-pacote.png"), pacoteEsperado: "meu-pacote", corDeFundoRgb: COR_DEPOIS_RGB });
   resultado.custom = custom;
@@ -202,7 +202,7 @@ try {
 {"sessionId":"${sessionId}","type":"user","cwd":"/hidden/lab/Bridge","message":{"content":"private-message"}}
 {"sessionId":"${sessionId}","type":"assistant","timestamp":"2026-01-02T00:00:00Z","message":{"model":"claude-demo","stop_reason":"end_turn"}}
 JSON`);
-  const standalone = c.execBg(`CLAUDE_CONFIG_DIR=/tmp/sample setsid npx --yes --offline --package=/in/t3-campus.tgz t3-campus --tool claude --port ${porta}`);
+  const standalone = c.execBg(`CLAUDE_CONFIG_DIR=/tmp/sample setsid npx --yes --offline --package=/in/campus.tgz campus --tool claude --port ${porta}`);
   const base = `http://127.0.0.1:${porta}`;
   const catalog = await esperarHttp(base + "/tools.json", 30_000, standalone.logs);
   assert.equal(catalog.defaultId, "claude");
@@ -236,7 +236,7 @@ if (COM_ESTRAGO) {
   const portaE = await portaLivre();
   const ce = iniciarConteiner(`campus-estrago-${process.pid}`, tgzEstragado, portaE);
   try {
-    const passoE = ce.execBg(`setsid npx --yes --package=/in/t3-campus.tgz t3-campus --demo=small --port ${portaE}`);
+    const passoE = ce.execBg(`setsid npx --yes --package=/in/campus.tgz campus --demo=small --port ${portaE}`);
     await esperarHttp(`http://127.0.0.1:${portaE}/pacote.json`, 120_000, passoE.logs);
     const quebrado = await conferirPagina(`http://127.0.0.1:${portaE}/`, { png: null, pacoteEsperado: "escritorio-facetado" });
     resultado.estrago = { reprovouComoEsperado: quebrado.erros.length > 0, erros: quebrado.erros };

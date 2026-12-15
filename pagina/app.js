@@ -26,6 +26,15 @@ estado.nasceu = document.visibilityState;
 estado.ligouEm = null;
 const parametros = new URLSearchParams(location.search);
 bindResolution(el("resolution"), el("tela"));
+if (parametros.get("desktop") === "1" && !document.documentElement.dataset.staticDemo &&
+    location.hostname === "127.0.0.1") {
+  // Let brief disconnects recover. Close promptly on navigation, including BFCache.
+  let lease = new EventSource("/desktop/presence");
+  addEventListener("pagehide", () => lease.close());
+  addEventListener("pageshow", ({ persisted }) => {
+    if (persisted) lease = new EventSource("/desktop/presence");
+  });
+}
 // An explicit tool link already identifies a single source. With no source,
 // ask the host for capabilities only. A demo-only host keeps the original URL.
 let inventory = null;
@@ -784,7 +793,7 @@ function describeLocalTool(tool) {
   el("guide-source").hidden = false;
   el("guia-passos").hidden = mode === "isometric";
   descrever(el("guide-source"), [
-    [tool.name, tool.reads + ". Campus reads the local session index."],
+    [tool.name, tool.reads + ". Campus reads local metadata from the session index."],
     ["Explore", "Each project has its own floor. Open a screen to check session details, write a prompt or copy a resume command."],
     ["History", "Find older sessions and projects outside the map. Only entries marked archived were archived in the original tool."],
     ["Activity", "Only explicit activity signals count as running. Session files do not provide account limits."],

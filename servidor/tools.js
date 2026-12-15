@@ -98,7 +98,7 @@ function localSource(id, env, home, prompts) {
 // One immutable default per host, one independently cached world per tool.
 // The selection lives in the tab's URL. It never changes another visitor's
 // stream, room registry, screen, history or linked machine settings.
-export function createTools({ primary, initial, allowed, prompts = [], env = process.env, home = homedir() }) {
+export function createTools({ primary, initial, allowed, prompts = [], env = process.env, home = env.HOME || env.USERPROFILE || homedir() }) {
   const base = primary?.id;
   const defaultId = initial ?? base;
   const active = new Map(primary ? [[base, primary]] : []);

@@ -19,7 +19,7 @@ import { criarMundoVivo } from "../servidor/mundo-vivo.js";
 import { lerPacote, pastaDoPacote } from "../servidor/pacote.js";
 
 const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const BIN = join(RAIZ, "bin/t3-campus.mjs");
+const BIN = join(RAIZ, "bin/campus.mjs");
 const AGORA = Date.UTC(2026, 0, 15, 15, 0, 0);
 
 function pastaTemp(t, prefixo = "campus-pack-") {
@@ -237,7 +237,7 @@ test("linha de comando: bandeiras em inglês, sinônimos em português, --help, 
 
   const ver = spawnSync(process.execPath, [BIN, "--version"], { encoding: "utf8" });
   assert.equal(ver.status, 0);
-  assert.equal(ver.stdout.trim(), `t3-campus ${VERSAO}`);
+  assert.equal(ver.stdout.trim(), `Campus ${VERSAO}`);
 
   // campus.service sem sessão recusa subir; com arquivo de sessão chmod 600 sobe igual (em porta 0).
   const semSessao = await subirCli(t, ["--sem-demo", "--porta", "0", "--tela", "conteudo"]);
@@ -304,7 +304,7 @@ test("primeira execução sem sessão: abre na demonstração, ensina a pedir se
   assert.match(stdout, /--demo/);
 });
 
-test("t3-campus new-pack <pasta>: cria pacote mínimo válido pronto para editar e recusa pasta cheia", async (t) => {
+test("campus new-pack <pasta>: cria pacote mínimo válido pronto para editar e recusa pasta cheia", async (t) => {
   const dir = pastaTemp(t, "campus-new-");
   const destino = join(dir, "My Cool Pack");
   const r = spawnSync(process.execPath, [BIN, "new-pack", destino], { encoding: "utf8" });

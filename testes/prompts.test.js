@@ -71,7 +71,7 @@ test("prompt mode is explicit and separate from demo, third-party packs and priv
 
 test("prompt startup rejects local folders shadowing built-in pack aliases and IDs", (t) => {
   const cwd = temp(t);
-  const bin = fileURLToPath(new URL("../bin/t3-campus.mjs", import.meta.url));
+  const bin = fileURLToPath(new URL("../bin/campus.mjs", import.meta.url));
   for (const name of ["studio", "estacao-orbital", "starter"]) {
     mkdirSync(join(cwd, name));
     const result = spawnSync(process.execPath, [bin, "--tool", "pi", "--prompts", "pi", "--pack", name, "--port", "0"], {

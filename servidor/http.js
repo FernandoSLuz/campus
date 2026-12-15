@@ -72,7 +72,7 @@ function cabecalhoDaSala(sala, mundo) {
  * `pacote`: o pacote de conteúdo, como `lerPacote` (servidor/pacote.js) devolve; sem ele, o padrão. Pacote
  * com erro não derruba o servidor: /pacote.json diz o erro, a página o mostra, e a lista continua.
  */
-export function criarServidor({ vivo: primaryWorld, porta = 4317, aceitar = [], tela: primaryScreen = null, tools = null, prompts = null, onRequest = null, guardaTelaMs = 3000, sinalMs = 25000, relogio = () => Date.now(), provas = true, pacote = null }) {
+export function criarServidor({ vivo: primaryWorld, porta = 4317, aceitar = [], tela: primaryScreen = null, tools = null, prompts = null, desktop = null, guardaTelaMs = 3000, sinalMs = 25000, relogio = () => Date.now(), provas = true, pacote = null }) {
   pacote ??= padrao ??= lerPacote(join(PASTA_DOS_PACOTES, PACOTE_PADRAO), { sintaxe: false });
   const nomes = ["escritorio-facetado", "estacao-orbital"];
   const embutidos = new Map();
@@ -114,6 +114,10 @@ export function criarServidor({ vivo: primaryWorld, porta = 4317, aceitar = [], 
   const servidor = createServer(async (req, res) => {
     const responder = (status, corpo, tipo = "text/plain; charset=utf-8") => res.writeHead(status, { "content-type": tipo, "cache-control": "no-store", ...SEGURANCA }).end(corpo);
     if (!hospedeiros().has((req.headers.host ?? "").toLowerCase())) return responder(421, "address not accepted");
+    if (desktop && req.method === "POST" && req.url === "/desktop/project") {
+      const result = await desktop.connect(req, servidor.address().port);
+      return responder(result.status, JSON.stringify(result), TIPOS[".json"]);
+    }
     if (prompts && req.method === "POST" && req.url === "/prompt") {
       try {
         const { status, body } = await prompts.accept(req, servidor.address().port,
@@ -122,7 +126,9 @@ export function criarServidor({ vivo: primaryWorld, porta = 4317, aceitar = [], 
       } catch { return responder(503, "delivery unavailable"); }
     }
     if (req.method !== "GET" && req.method !== "HEAD") return responder(405, "read only");
-    onRequest?.(req, res);
+    if (desktop && req.method === "GET" && req.url === "/desktop/presence" && directRequest(req, servidor.address().port)) {
+      return desktop.view(res);
+    }
     let caminho, url;
     try {
       url = new URL(req.url, "http://x");
@@ -158,6 +164,7 @@ export function criarServidor({ vivo: primaryWorld, porta = 4317, aceitar = [], 
     if (caminho === "/tools.json") {
       const id = primaryWorld?.mundo?.modo ?? "demo";
       const catalog = tools?.list() ?? { defaultId: id, demoOnly: id === "demo", tools: [{ id, state: "ready" }] };
+      if (desktop && directRequest(req, servidor.address().port)) catalog.desktop = desktop.catalog();
       return responder(200, JSON.stringify(catalog), TIPOS[".json"]);
     }
     let source = primary;
@@ -297,6 +304,7 @@ export function criarServidor({ vivo: primaryWorld, porta = 4317, aceitar = [], 
     servidor,
     abrir: () => new Promise((ok, falha) => servidor.once("error", falha).listen(porta, "127.0.0.1", () => ok(servidor.address().port))),
     fechar: () => new Promise((ok) => {
+      desktop?.dispose();
       prompts?.close();
       servidor.closeAllConnections?.();
       tools?.close();

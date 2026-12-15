@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Campus: local read-only 3D world for T3 Code.
+// Campus: interactive worlds for local coding tools.
 //
-//   t3-campus                               reads local T3 Code (needs a read-only session in T3_CAMPUS_TOKEN_FILE)
-//   t3-campus --demo[=shape]                demo world with made-up data (small, real, full, campus)
-//   t3-campus new-pack <folder>             scaffolds a minimal content pack ready to edit
+//   campus                               reads local T3 Code (needs a read-only session in T3_CAMPUS_TOKEN_FILE)
+//   campus --demo[=shape]                demo world with made-up data (small, real, full, campus)
+//   campus new-pack <folder>             scaffolds a minimal content pack ready to edit
 //
 // All legacy Portuguese flags (--sem-demo, --porta, --tela, --cota, --aceitar-host) remain accepted as synonyms
 // so existing service units (e.g. --sem-demo --porta 8890 --tela conteudo) keep working unchanged.
@@ -63,20 +63,20 @@ export const MENSAGEM_SEM_SESSAO = [
   "  (",
   "    umask 077",
   "    set -C",
-  "    mkdir -p ~/.config/t3-campus &&",
-  `    ${COMANDO_SESSAO_T3} > ~/.config/t3-campus/token &&`,
-  "    chmod 600 ~/.config/t3-campus/token",
+  "    mkdir -p ~/.config/campus &&",
+  `    ${COMANDO_SESSAO_T3} > ~/.config/campus/token &&`,
+  "    chmod 600 ~/.config/campus/token",
   "  )",
-  "  T3_CAMPUS_TOKEN_FILE=~/.config/t3-campus/token t3-campus --no-demo",
+  "  T3_CAMPUS_TOKEN_FILE=~/.config/campus/token campus --no-demo",
   "Or pass --demo to start directly in demo mode.",
 ].join("\n");
 
 export const AJUDA = [
-  `t3-campus ${VERSAO} — a read-only 3D world for your coding tools`,
+  `Campus ${VERSAO} — interactive worlds for your coding tools`,
   "",
   "Usage:",
-  "  t3-campus [options]",
-  "  t3-campus new-pack <folder>",
+  "  campus [options]",
+  "  campus new-pack <folder>",
   "",
   "Options:",
   "  --tool <id>            Open this tool directly, without a T3 session for standalone tools",
@@ -113,7 +113,7 @@ export function argumentos(lista, env = {}) {
   if (lista[0] === "new-pack") {
     if (lista.includes("--help") || lista.includes("-h")) return { comando: "ajuda" };
     const destino = lista[1];
-    if (!destino || destino.startsWith("-")) throw new Error("usage: t3-campus new-pack <folder>");
+    if (!destino || destino.startsWith("-")) throw new Error("usage: campus new-pack <folder>");
     if (lista.length > 2) throw new Error(`unexpected argument for new-pack: ${lista[2]}`);
     return { comando: "new-pack", destino };
   }
@@ -226,21 +226,22 @@ function lerToken(env) {
   return token;
 }
 
-export async function principal(argv = process.argv.slice(2), env = process.env, { onRequest } = {}) {
+export async function principal(argv = process.argv.slice(2), env = process.env, { desktop = null, quiet = false } = {}) {
   const args = argumentos(argv, env);
+  const log = quiet ? () => {} : console.log;
   if (args.comando === "ajuda") {
-    console.log(AJUDA);
+    log(AJUDA);
     return;
   }
   if (args.comando === "versao") {
-    console.log(`t3-campus ${VERSAO}`);
+    log(`Campus ${VERSAO}`);
     return;
   }
   if (args.comando === "new-pack") {
     const criado = criarNovoPacote(args.destino);
-    console.log(`Created pack "${criado.nome}" in ${criado.pasta}`);
-    console.log(`Edit ${join(criado.pasta, "pack.js")} and preview it with:`);
-    console.log(`  t3-campus --demo --pack ${args.destino}`);
+    log(`Created pack "${criado.nome}" in ${criado.pasta}`);
+    log(`Edit ${join(criado.pasta, "pack.js")} and preview it with:`);
+    log(`  campus --demo --pack ${args.destino}`);
     return;
   }
 
@@ -260,7 +261,9 @@ export async function principal(argv = process.argv.slice(2), env = process.env,
     throw new Error(`no T3 session (T3_CAMPUS_TOKEN_FILE is not set).${args.semDemo ? " --no-demo requested." : ""}\nSee the README for private read-only session setup.`);
   }
 
-  const pacote = lerPacote(packFolder);
+  // Shipped styles are checked at build time. Avoid a subprocess per
+  // module each time a desktop window opens a project.
+  const pacote = lerPacote(packFolder, { sintaxe: !quiet || !!args.pack });
   if (!pacote.ok) {
     console.error(`Pack error: ${pacote.erro}`);
     console.error("The server will start with the text list. Fix the pack and reload.");
@@ -284,7 +287,7 @@ export async function principal(argv = process.argv.slice(2), env = process.env,
     const demo = adaptadoresDemo({ forma: args.demo ?? "real", agora: Date.now(), comOTempo: true, cenasDoCampus: true });
     const { fonte } = demo;
     const adaptadores = args.cota ? [...demo.adaptadores.filter((a) => a.id !== "cota"), criarAdaptadorCota(args.cota)] : demo.adaptadores;
-    const livro = abrirLivro(caminhoPadrao().replace(/livro\.json$/, "livro-demo.json"));
+    const livro = quiet ? criarLivro() : abrirLivro(caminhoPadrao(env).replace(/livro\.json$/, "livro-demo.json"));
     modo = "demo";
     vivo = criarMundoVivo({ adaptadores, fonte, livro, modo });
     tela = async (sala, mundo) => telaDemo(sala, { agora: mundo?.agora ?? Date.now() });
@@ -292,7 +295,7 @@ export async function principal(argv = process.argv.slice(2), env = process.env,
     const fonte = criarCliente({ token, ambientesVinculados: args.ambientesVinculados, url: env.T3_CAMPUS_URL || URL_PADRAO });
     if (args.tokenRate) {
       fonte.outputSampler = createOutputSampler();
-      console.log("Output rates enabled for local active runs (read-only)");
+      log("Output rates enabled for local active runs (read-only)");
     }
     modo = "t3";
     const doT3 = [...ADAPTADORES_T3, ...ADAPTADORES_SENSOR].map((a) =>
@@ -302,7 +305,7 @@ export async function principal(argv = process.argv.slice(2), env = process.env,
       doT3.push(discoverLinks(ssh ? withLinkedUsage(ssh) : vinculados));
     }
     const adaptadorCota = args.cota ? criarAdaptadorCota(args.cota) : args.cotaCache ? criarAdaptadorCotaCache() : null;
-    vivo = criarMundoVivo({ adaptadores: adaptadorCota ? [...doT3, adaptadorCota] : doT3, fonte, livro: abrirLivro(), modo });
+    vivo = criarMundoVivo({ adaptadores: adaptadorCota ? [...doT3, adaptadorCota] : doT3, fonte, livro: abrirLivro(caminhoPadrao(env)), modo });
     tela = args.ambientesVinculados
       ? (sala, mundo) => telaDoAmbiente(fonte, sala, mundo, args.tela)
       : (sala) => lerTela(fonte, sala.id, { nivel: args.tela, pedidoDe: sala.pedido?.de ?? null });
@@ -322,27 +325,42 @@ export async function principal(argv = process.argv.slice(2), env = process.env,
     const delivery = createDelivery({ allowed, t3Send, t3CLI: !!project, env,
       root: args.promptRoot ?? args.t3Project ?? env.CAMPUS_PROMPT_ROOT });
     prompts = createPrompts({ delivery });
-    console.log("Local prompt review enabled for " + allowed.map((id) => findTool(id).name).join(", "));
+    log("Local prompt review enabled for " + allowed.map((id) => findTool(id).name).join(", "));
   }
-  const { abrir, fechar, servidor } = criarServidor({ tools, prompts, onRequest, porta: args.porta, aceitar: args.aceitar, provas: false, pacote });
+  // Keep the picker open if this project cannot be read. Avoid switching
+  // the browser to an empty window or leaking an unused local server.
+  if (desktop && args.tool) {
+    try {
+      const selected = tools.source(args.tool);
+      const world = await selected.vivo.atual();
+      if (selected.vivo.emFalha || !world.fontes?.some((f) => f.id === "threads" && f.estado === "ok")) {
+        throw new Error("Unreadable project");
+      }
+    } catch {
+      prompts?.close();
+      tools.close();
+      throw new Error("Check the selected project and its installed tool.");
+    }
+  }
+  const { abrir, fechar, servidor } = criarServidor({ tools, prompts, desktop, porta: args.porta, aceitar: args.aceitar, provas: false, pacote });
   const porta = await abrir();
   const opening = tools.defaultId;
-  console.log(`Campus at http://127.0.0.1:${porta}/ · ${opening === "demo" ? "demo mode (made-up data)" : "reading local " + findTool(opening).name + (prompts ? " (prompt review)" : " (read-only)")}`);
-  if (plan.allowed.some((id) => id !== "t3")) console.log(`Choose a tool at http://127.0.0.1:${porta}/?view=tools`);
+  log(`Campus at http://127.0.0.1:${porta}/ · ${opening === "demo" ? "demo mode (made-up data)" : "reading local " + findTool(opening).name + (prompts ? " (prompt review)" : " (read-only)")}`);
+  if (plan.allowed.some((id) => id !== "t3")) log(`Choose a tool at http://127.0.0.1:${porta}/?view=tools`);
   if (pacote.ok) {
     const style = builtInStyle(pacote.manifesto.name);
     const label = style && pacote.raiz === join(PASTA_DOS_PACOTES, style.id) ? style.label : pacote.manifesto.name;
-    console.log(`Pack: ${label} ${pacote.manifesto.version}`);
+    log(`Pack: ${label} ${pacote.manifesto.version}`);
   }
-  if (modo === "t3") console.log(`Thread screen: ${args.tela === "resumo" ? "summary (no chat text)" : "content (with chat text)"}`);
-  if (modo === "t3" && args.ambientesVinculados) console.log("Linked environments enabled (read-only)");
-  if (args.cota) console.log(`Usage: ${origemParaLog(args.cota)}`);
+  if (modo === "t3") log(`Thread screen: ${args.tela === "resumo" ? "summary (no chat text)" : "content (with chat text)"}`);
+  if (modo === "t3" && args.ambientesVinculados) log("Linked environments enabled (read-only)");
+  if (args.cota) log(`Usage: ${origemParaLog(args.cota)}`);
   else if (args.cotaCache && modo === "t3") {
-    console.log("Usage: local T3 cache (~/.t3/caches, opt-in)");
-    if (args.ambientesVinculados && env.T3_CAMPUS_USAGE_SSH?.trim()) console.log("Usage: selected linked caches over SSH (read-only)");
+    log("Usage: local T3 cache (~/.t3/caches, opt-in)");
+    if (args.ambientesVinculados && env.T3_CAMPUS_USAGE_SSH?.trim()) log("Usage: selected linked caches over SSH (read-only)");
   }
-  if (args.aceitar.length) console.log(`Allowed extra hosts: ${args.aceitar.join(", ")}`);
-  if (modo === "demo" && !args.demo) console.log(MENSAGEM_SEM_SESSAO);
+  if (args.aceitar.length) log(`Allowed extra hosts: ${args.aceitar.join(", ")}`);
+  if (modo === "demo" && !args.demo) log(MENSAGEM_SEM_SESSAO);
   const stop = () => fechar().then(() => process.exit(0));
   for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, stop);
   servidor.once("close", () => {

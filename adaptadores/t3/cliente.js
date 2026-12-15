@@ -7,6 +7,9 @@
 //  - as ferramentas de leitura aceitam `environmentId` quando o T3 suporta escopo por ambiente;
 //  - o token entra por parâmetro, vive na memória e nunca vai para log, erro ou resposta.
 
+import metadata from "../../package.json" with { type: "json" };
+
+const clientInfo = { name: "campus", version: metadata.version };
 export const URL_PADRAO = "http://127.0.0.1:3773/mcp";
 const PROTOCOLO = "2025-06-18";
 
@@ -121,7 +124,7 @@ function transport({ token, url = URL_PADRAO, fetch = globalThis.fetch, prazoMs 
   }
 
   async function apresentar(canal) {
-    const r = await rpc(canal, "initialize", { protocolVersion: PROTOCOLO, capabilities: {}, clientInfo: { name: "t3-campus", version: "0" } });
+    const r = await rpc(canal, "initialize", { protocolVersion: PROTOCOLO, capabilities: {}, clientInfo });
     await rpc(canal, "notifications/initialized", undefined, { notificacao: true });
     canal.serverInfo = r.serverInfo;
     return canal;
@@ -151,7 +154,7 @@ function transport({ token, url = URL_PADRAO, fetch = globalThis.fetch, prazoMs 
       _meta: {
         "io.modelcontextprotocol/protocolVersion": PROTOCOLO_DE_EVENTOS,
         "io.modelcontextprotocol/clientCapabilities": { extensions: { "io.modelcontextprotocol/events": {} } },
-        "io.modelcontextprotocol/clientInfo": { name: "t3-campus", version: "0" },
+        "io.modelcontextprotocol/clientInfo": clientInfo,
       },
     };
     const cabecalhos = { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": PROTOCOLO_DE_EVENTOS, "mcp-method": "events/poll", "mcp-name": nome, authorization: `Bearer ${token}` };

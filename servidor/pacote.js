@@ -134,7 +134,7 @@ function arquivosJs(raiz) {
 
 /** O erro de sintaxe de um arquivo, numa linha (ou null). Só analisa: `node --check` não roda o código. */
 function erroDeSintaxe(arquivo) {
-  const r = spawnSync(process.execPath, ["--check", arquivo], { encoding: "utf8", timeout: 15_000 });
+  const r = spawnSync(process.execPath, ["--check", arquivo], { encoding: "utf8", timeout: 15_000, windowsHide: true });
   if (r.status === 0) return null;
   const linhas = `${r.stderr ?? ""}`.split("\n");
   const onde = linhas.find((l) => l.startsWith(arquivo))?.slice(arquivo.length) ?? "";
@@ -159,7 +159,7 @@ export function lerPacote(pasta, { sintaxe = true } = {}) {
   const arquivoDoManifesto = join(raiz, "pack.json");
   let manifestoReal;
   try {
-    if (!existsSync(arquivoDoManifesto)) return falha(`${pasta} has no pack.json (create one with: t3-campus new-pack <folder>)`);
+    if (!existsSync(arquivoDoManifesto)) return falha(`${pasta} has no pack.json (create one with: campus new-pack <folder>)`);
     manifestoReal = realpathSync(arquivoDoManifesto);
     if (!dentro(raiz, manifestoReal)) return falha(`pack.json in ${pasta} points outside the pack folder`);
     if (!statSync(manifestoReal).isFile()) return falha(`pack.json in ${pasta} is not a file`);

@@ -34,11 +34,15 @@ export function toolPicker(onCover) {
   const dialog = byId("tool-picker"), opener = byId("choose-tool"), list = byId("tool-list");
   const body = dialog.querySelector(".tool-body"), details = byId("tool-detail");
   const status = byId("tool-status"), filter = byId("tool-filter"), connect = byId("tool-connect");
+  const project = byId("tool-project"), chooseProject = byId("project-connect");
   const result = byId("tool-result"), command = byId("tool-command"), current = byId("current-tool");
   let catalog, selected, currentId, request, lastFocus, invalid, coverage;
   const startup = document.documentElement.dataset.startup === "true";
   let connected = false;
 
+  function canChoose(tool) {
+    return catalog?.desktop?.tools?.includes(tool.id) && (tool.id === "t3" || ["ready", "detected"].includes(state(tool)));
+  }
   function state(tool) {
     return catalog?.tools.find((item) => item.id === tool.id)?.state ?? "disabled";
   }
@@ -57,7 +61,7 @@ export function toolPicker(onCover) {
     if (state(DEMO) === "ready") candidates.push(DEMO);
     for (const tool of candidates) {
       if (![tool.name, tool.id, tool.group, tool.reads].join(" ").toLowerCase().includes(query)) continue;
-      const section = tool.id === currentId || ["ready", "detected"].includes(state(tool))
+      const section = tool.id === currentId || canChoose(tool) || ["ready", "detected"].includes(state(tool))
         ? "Detected on this host" : "Ready to set up";
       if (!group.has(section)) group.set(section, []);
       group.get(section).push(tool);
@@ -81,7 +85,7 @@ export function toolPicker(onCover) {
         button.dataset.state = state(tool);
         const copy = tag("span", "", "tool-copy");
         copy.append(tag("strong", tool.name), tag("span", tool.group || "Sample world"));
-        button.append(icon(tool), copy, tag("span", active ? "Current" : labels[state(tool)], "tool-state"));
+        button.append(icon(tool), copy, tag("span", active ? "Current" : canChoose(tool) && state(tool) === "disabled" ? "CLI found" : labels[state(tool)], "tool-state"));
         button.addEventListener("click", () => {
           lastFocus = button;
           showDetail(tool);
@@ -125,13 +129,22 @@ export function toolPicker(onCover) {
       "Reads the local session index. Open a screen to draft a follow-up.");
     byId("tool-setup").textContent = enabled && ["ready", "detected"].includes(state(tool)) && tool.id !== "orca"
       ? "" : tool.setup ?? "";
-    command.hidden = enabled;
+    project.hidden = !canChoose(tool);
+    chooseProject.disabled = false;
+    if (!project.hidden) {
+      byId("project-note").textContent = t3
+        ? "Pick a trusted T3 project to read recent messages and review follow-ups. Only this window gets prompt access."
+        : "Choose a trusted folder for reviewed prompts. You can still browse sessions in other folders.";
+      if (t3) byId("tool-setup").textContent = "";
+    }
+    command.hidden = enabled || !project.hidden;
     command.textContent = enabled ? "" : t3 ? "campus --t3-project . --tool t3" : "campus --tool " + tool.id;
     const same = tool.id === currentId;
     result.textContent = enabled ? (same && connected ? coverage : "") : catalog.static
       ? "Run this command on the computer with your tool after installing Campus." : "Enable this tool on your host to connect.";
+    if (!project.hidden && !enabled) result.textContent = "";
     connect.hidden = !enabled;
-    connect.textContent = same && connected ? "Return to world" : demo ? "Open demo" : "Connect";
+    connect.textContent = same && connected ? "Return to world" : demo ? "Open demo" : canChoose(tool) ? "Browse sessions" : "Connect";
     connect.disabled = !enabled;
     dialog.scrollTop = 0;
     name.focus({ preventScroll: true });
@@ -157,6 +170,37 @@ export function toolPicker(onCover) {
       render();
     } catch {
       if (!job.signal.aborted) status.textContent = "Can’t read the tool list. Check the connection and refresh.";
+    }
+  }
+  async function openProject() {
+    if (!selected || project.hidden || chooseProject.disabled || !canChoose(selected)) return;
+    const id = selected.id;
+    request?.abort();
+    const job = request = new AbortController();
+    connect.disabled = chooseProject.disabled = true;
+    result.textContent = "Choose the folder in your system window…";
+    try {
+      const response = await fetch("/desktop/project", {
+        method: "POST", redirect: "error", cache: "no-store", mode: "same-origin", signal: job.signal,
+        headers: { "X-Campus-Project": catalog.desktop.nonce, "X-Campus-Tool": id },
+      });
+      const data = await response.json();
+      if (request !== job || !dialog.open || details.hidden) return;
+      if (data?.cancelled) { result.textContent = "No folder selected."; return; }
+      if (!response.ok || !Number.isInteger(data.port) || data.port < 1 || data.port > 65535) throw new Error();
+      const target = new URL(toolAddress(location.href, id));
+      target.port = data.port;
+      target.searchParams.set("desktop", "1");
+      location.assign(target);
+    } catch {
+      if (request === job && !job.signal.aborted) {
+        result.textContent = "Couldn’t open the folder. Check the project, installed tool and system folder chooser.";
+      }
+    } finally {
+      if (request === job) {
+        chooseProject.disabled = false;
+        connect.disabled = state(selected) === "disabled";
+      }
     }
   }
   async function choose() {
@@ -227,6 +271,7 @@ export function toolPicker(onCover) {
   byId("tool-refresh").addEventListener("click", load);
   byId("tool-back").addEventListener("click", back);
   connect.addEventListener("click", choose);
+  chooseProject.addEventListener("click", openProject);
   dialog.addEventListener("close", () => {
     // The browser queues close events. A fast reopen already owns a new
     // request and the input lock by the time an older close is delivered.

@@ -9,7 +9,7 @@ A content pack replaces the entire 3D world (floors, rooms, actors, lighting, pa
 From a checkout with `npm ci` complete, scaffold a pack with the eight required hooks.
 
 ```sh
-node bin/t3-campus.mjs new-pack ./my-pack
+node bin/campus.mjs new-pack ./my-pack
 npm run demo -- --pack ./my-pack
 ```
 

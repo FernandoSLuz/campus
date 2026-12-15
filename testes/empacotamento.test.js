@@ -107,17 +107,20 @@ function auditarLista(arquivos, necessarios) {
 test("npm pack ships the complete runtime and only explicitly listed files", () => {
   const pkg = JSON.parse(readFileSync(join(RAIZ, "package.json"), "utf8"));
   assert.equal(pkg.private, true, "publication is a separate decision");
+  assert.equal(pkg.name, "campus");
+  assert.equal(pkg.bin?.campus, "./bin/campus.mjs");
   assert.equal(pkg.bin?.["t3-campus"], "./bin/t3-campus.mjs");
 
   const arquivos = listarTarball();
   // npm includes ignored or untracked files below a directory glob, even
   // local databases. List literal runtime paths and verify what npm ships.
   for (const file of pkg.files) {
-    assert.match(file, /^[a-zA-Z0-9_./-]+\.(?:m?js|json|css|html|md)$|^LICENSE$/, file);
+    assert.match(file, /^[a-zA-Z0-9_./-]+\.(?:m?js|json|css|html|md|svg)$|^LICENSE$/, file);
     assert.doesNotMatch(file, /(?:^|\/)\.{1,2}(?:\/|$)/);
   }
   assert.deepEqual([...arquivos].sort(), ["package.json", ...pkg.files].sort());
   const necessarios = dependenciasLocais([
+    "desktop/start.mjs",
     "bin/t3-campus.mjs",
     "adaptadores/t3/usage-snapshot.mjs", // Sent over stdin, not imported as a module.
     "pagina/index.html",
