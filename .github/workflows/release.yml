@@ -46,6 +46,7 @@ jobs:
           export CHROMIUM="$(command -v google-chrome || command -v chromium)"
           test -x "$CHROMIUM"
           npm run test:browser
+          node website/check.mjs
           npm run test:tool-views
           npm run offline
           npm run test:offline
@@ -57,6 +58,8 @@ jobs:
         run: |
           export CHROMIUM="$(command -v google-chrome || command -v chromium)"
           python3 packaging/check-kits.py
+      - name: Match the static product page to the verified downloads
+        run: python3 -B website/build.py dist/product --release dist/release
       - id: inventory
         name: Record the verified inventory before upload
         run: |
@@ -171,7 +174,7 @@ jobs:
           cat > notes.md <<EOF
           Explore coding sessions in Isometric, Explore, Platform and Flight. Choose one tool and a trusted folder to review a prompt from a desk.
 
-          [Installation and checksums](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/install.md) · [Tool support](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/prompts.md) · [Buy Fernando a coffee](https://www.buymeacoffee.com/fernandosluz)
+          [Installation and checksums](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/install.md) · [Tool support](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/support.md) · [Buy Fernando a coffee](https://www.buymeacoffee.com/fernandosluz)
 
           **For tool developers** · Use the [SDK tarball](https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/Campus-$VERSION-SDK.tgz) for the [Snapshot API](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/integration.md). Or unzip the [example host](https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/Campus-$VERSION-Embed-Example.zip), then serve the [production embed](https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/Campus-$VERSION-Embed.zip) from your app's own origin using the [embed guide](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/embed.md).
 

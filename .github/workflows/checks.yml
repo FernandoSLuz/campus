@@ -55,5 +55,6 @@ jobs:
           browser="$(command -v google-chrome || command -v chromium)"
           test -x "$browser"
           CHROMIUM="$browser" npm run test:browser
+          CHROMIUM="$browser" node website/check.mjs
       - name: Check for unexpected changes
         run: test -z "$(git status --porcelain)"
