@@ -69,9 +69,10 @@ export function projectReader(folder, { env = process.env, level = "resumo" } = 
   function targetFor(room) {
     const row = index.get(room.id);
     if (!row || row.settled || row.archived || row.readOnly || row.waitingForInput || row.pendingRequestCount > 0 ||
-        row.projectId !== room.projeto || row.relationshipToParent === "subagent" ||
+        row.projectId !== room.projeto || row.relationshipToParent === "subagent" || row.delegatedFrom?.threadId ||
+        row.pendingQuestionRequestIds?.length ||
         !["completed", "failed", "idle", "interrupted", "cancelled", "rolled_back", "running", "queued", "starting", "preparing", "waiting"].includes(row.status)) return null;
-    return { session: row.threadId, project: row.projectId, cwd: directory, updated: row.latestRunId ?? row.updatedAt, allowQueue: true };
+    return { session: row.threadId, project: row.projectId, cwd: directory, updated: row.activeRunId ?? row.latestRunId ?? row.updatedAt, allowQueue: true };
   }
   async function tela(room) {
     const row = index.get(room.id);
@@ -84,5 +85,5 @@ export function projectReader(folder, { env = process.env, level = "resumo" } = 
     }));
     return lerTela({ chamar: async () => ({ thread: result.thread, items }) }, room.id, { nivel: level });
   }
-  return { adapter, targetFor, tela };
+  return { adapter, targetFor, tela, restrict() { level = "resumo"; } };
 }

@@ -100,6 +100,9 @@ export function criarServidor({ vivo: primaryWorld, porta = 4317, aceitar = [], 
       const result = await desktop.connect(req, servidor.address().port, (tool) => {
         if (!prompts?.reviewTools?.includes(tool)) return { status: 403 };
         if (prompts.sending) return { status: 409, reason: "sending" };
+        const source = tools?.source(tool);
+        source?.restrict?.();
+        screens.delete(source);
         prompts.close();
         prompts = null;
         return { status: 200, disabled: true };
@@ -207,11 +210,14 @@ export function criarServidor({ vivo: primaryWorld, porta = 4317, aceitar = [], 
       const sala = (mundo?.salas ?? []).find((s) => s.id === id && !s.arquivada);
       if (!sala) return json(404, JSON.stringify({ erro: "not a thread on the floor" }));
       try {
+        const access = prompts;
         const body = await lerTela(sala, mundo, source);
         // Never cache a capability with the shared conversation snapshot.
-        if (prompts && req.method === "GET" && directRequest(req, servidor.address().port)) {
-          return json(200, JSON.stringify({ ...JSON.parse(body), prompt: prompts.offer(source, sala, mundo) }));
-        }
+        const prompt = access && req.method === "GET" && directRequest(req, servidor.address().port)
+          ? await access.offer(source, sala, mundo) : null;
+        // An old content request can finish after the desktop switched to read-only.
+        if (access !== prompts) return json(409, JSON.stringify({ erro: "Access changed. Reload the screen." }));
+        if (prompt) return json(200, JSON.stringify({ ...JSON.parse(body), prompt }));
         return json(200, body);
       } catch (erro) {
         return json(503, JSON.stringify({ erro: String(erro?.message ?? erro).slice(0, 200) }));

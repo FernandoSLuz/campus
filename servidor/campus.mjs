@@ -22,7 +22,7 @@ import { withLinkedUsage } from "../adaptadores/t3/linked-usage.js";
 import { criarAdaptadorCotaCache } from "../adaptadores/t3/cota-cache.js";
 import { createOutputSampler } from "../adaptadores/t3/output-rate.js";
 import { ADAPTADORES_SENSOR } from "../adaptadores/t3/sensor.js";
-import { discoverLinks, telaDoAmbiente, threadTarget, vinculados } from "../adaptadores/t3/vinculados.js";
+import { discoverLinks, telaDoAmbiente, verifiedThreadTarget, vinculados } from "../adaptadores/t3/vinculados.js";
 import { NIVEIS, lerTela } from "../adaptadores/t3/tela.js";
 import { abrirLivro, caminhoPadrao, criarLivro } from "../nucleo/registro.js";
 import { builtInStyle } from "../pagina/pacote.js";
@@ -294,6 +294,7 @@ export async function principal(argv = process.argv.slice(2), env = process.env,
   let vivo;
   let modo;
   let tela;
+  let targetFor;
   if (project) {
     modo = "t3";
     const adaptadores = [project.adapter];
@@ -301,6 +302,7 @@ export async function principal(argv = process.argv.slice(2), env = process.env,
     if (args.cotaCache) adaptadores.push(criarAdaptadorCotaCache());
     vivo = criarMundoVivo({ adaptadores, fonte: {}, livro: criarLivro(), modo, intervaloMs: 15_000 });
     tela = project.tela;
+    targetFor = project.targetFor;
   } else if (plan.initial && plan.initial !== "demo" && !token) {
     modo = plan.initial;
   } else if (args.demo || !token) {
@@ -313,6 +315,7 @@ export async function principal(argv = process.argv.slice(2), env = process.env,
     tela = async (sala, mundo) => telaDemo(sala, { agora: mundo?.agora ?? Date.now() });
   } else {
     const fonte = criarCliente({ token, ambientesVinculados: args.ambientesVinculados, url: env.T3_CAMPUS_URL || URL_PADRAO });
+    targetFor = verifiedThreadTarget(fonte);
     if (args.tokenRate) {
       fonte.outputSampler = createOutputSampler();
       log("Output rates enabled for local active runs (read-only)");
@@ -331,7 +334,7 @@ export async function principal(argv = process.argv.slice(2), env = process.env,
       : (sala) => lerTela(fonte, sala.id, { nivel: args.tela, pedidoDe: sala.pedido?.de ?? null });
   }
 
-  const primary = vivo ? { id: modo, vivo, tela, ...(modo === "t3" ? { targetFor: project?.targetFor ?? threadTarget } : {}) } : null;
+  const primary = vivo ? { id: modo, vivo, tela, targetFor, restrict: project?.restrict } : null;
   const tools = createTools({ primary, ...plan, prompts: args.prompts, env });
   let prompts;
   if (args.prompts) {
@@ -342,6 +345,11 @@ export async function principal(argv = process.argv.slice(2), env = process.env,
     if (operation && operation === token) throw new Error("Choose a separate T3 send session");
     const url = env.T3_CAMPUS_URL || URL_PADRAO;
     const t3Send = operation && createThreadSender({ token: operation, url, ambientesVinculados: args.ambientesVinculados });
+    if (allowed.includes("t3") && !operation && !project && !env.CAMPUS_PROMPT_BRIDGE) {
+      if (allowed.length === 1) throw new Error("Full T3 prompt review needs CAMPUS_T3_SEND_TOKEN_FILE or CAMPUS_PROMPT_BRIDGE.");
+      allowed.splice(allowed.indexOf("t3"), 1);
+      log("T3 stays read-only without a separate send session or bridge.");
+    }
     const delivery = createDelivery({ allowed, t3Send, t3CLI: !!project, env,
       root: args.promptRoot ?? args.t3Project ?? env.CAMPUS_PROMPT_ROOT });
     prompts = createPrompts({ delivery, reviewTools: allowed });
@@ -370,7 +378,7 @@ export async function principal(argv = process.argv.slice(2), env = process.env,
   const porta = await abrir();
   const opening = tools.defaultId;
   const address = args.tool || project ? `?tool=${opening}` : "";
-  log(`Campus at http://127.0.0.1:${porta}/${address} · ${opening === "demo" ? "demo mode (made-up data)" : "reading local " + findTool(opening).name + (prompts ? " (prompt review)" : " (read-only)")}`);
+  log(`Campus at http://127.0.0.1:${porta}/${address} · ${opening === "demo" ? "demo mode (made-up data)" : "reading local " + findTool(opening).name + (prompts?.reviewTools.includes(opening) ? " (prompt review)" : " (read-only)")}`);
   if (plan.allowed.some((id) => id !== "t3")) log(`Choose a tool at http://127.0.0.1:${porta}/?view=tools`);
   if (pacote.ok) {
     const style = builtInStyle(pacote.manifesto.name);
@@ -378,7 +386,8 @@ export async function principal(argv = process.argv.slice(2), env = process.env,
     log(`Pack: ${label} ${pacote.manifesto.version}`);
   }
   if (modo === "t3") log(`Thread screen: ${args.tela === "resumo" ? "summary (no chat text)" : "content (with chat text)"}`);
-  if (modo === "t3" && args.ambientesVinculados) log("Linked environments enabled (read-only)");
+  if (modo === "t3" && args.ambientesVinculados) log(prompts?.reviewTools.includes("t3")
+    ? "Linked environments enabled (review before sending)" : "Linked environments enabled (read-only)");
   if (args.cota) log(`Usage: ${origemParaLog(args.cota)}`);
   else if (args.cotaCache && modo === "t3") {
     log("Usage: local T3 cache (~/.t3/caches, opt-in)");

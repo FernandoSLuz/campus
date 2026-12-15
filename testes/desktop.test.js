@@ -224,6 +224,16 @@ test("a T3 project needs an explicit access choice and browsing never enables pr
     } else {
       assert.match(JSON.stringify(screen), /a fictional reply/);
       assert.ok(screen.prompt?.ticket);
+      const off = await fetch(base + "/desktop/project", { method: "POST", headers: {
+        origin: base, "x-campus-access": "off", "x-campus-tool": "t3", "x-campus-project": catalog.desktop.nonce,
+      } });
+      assert.equal(off.status, 200);
+      const after = await fetch(base + "/tela/" + SESSION + "?tool=t3").then(r => r.json());
+      assert.equal(after.nivel, "resumo");
+      assert.equal(after.prompt, undefined);
+      assert.doesNotMatch(JSON.stringify(after), /a fictional reply/);
+      assert.equal((await fetch(base + "/tools.json").then(r => r.json())).reviewTools, undefined);
+      assert.equal((await fetch(base + "/prompt", { method: "POST" })).status, 405);
     }
     assert.ok(!JSON.stringify(catalog).includes(f.home));
   }

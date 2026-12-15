@@ -33,16 +33,21 @@ export function createPrompts({ delivery, reviewTools = [], now = Date.now }) {
   const active = new Map();
   let closed = false;
 
-  function destination(source, room, world) {
+  async function destination(source, room, world) {
+    if (reviewTools.length && !reviewTools.includes(source.id)) return { reason: "Sending is off for this tool." };
     if (closed || !room || source.vivo.emFalha || source.id !== world.modo || source.id === "demo" ||
         room.arquivada || room.estado === "encerrada" || world.loadingLinked) return null;
     const host = world.ambientes.find((item) => item.id === room.ambiente);
     const project = world.projetos.find((item) => item.id === room.projeto && item.ambiente === host?.id);
-    if (!host || !project || host.alcancavel === false || host.conversasLidas === false ||
+    if (!host || !project || project.arquivado || host.alcancavel === false || host.conversasLidas === false ||
         (!host.local && (!host.alcancavel || !host.conversasLidas ||
           (host.vinculo?.expiraEm != null && host.vinculo.expiraEm <= now())))) return null;
     if (room.pedido || room.estado === "precisa-de-voce") return { reason: "Answer requests in the original tool." };
-    const record = source.targetFor?.(room, world);
+    let record;
+    try { record = await source.targetFor?.(room, world); }
+    catch { return { reason: "The destination could not be verified." }; }
+    if (closed || source.vivo.emFalha) return null;
+    if (record?.reason) return { reason: record.reason };
     const running = room.estado === "trabalhando";
     if (running && !record?.allowQueue) return { reason: "This session is busy. Keep writing while it finishes." };
     if (!record?.session) return null;
@@ -56,8 +61,8 @@ export function createPrompts({ delivery, reviewTools = [], now = Date.now }) {
     return { key, binding, handler, label, running };
   }
 
-  function offer(source, room, world) {
-    const route = destination(source, room, world);
+  async function offer(source, room, world) {
+    const route = await destination(source, room, world);
     if (!route?.handler) return route ?? { reason: "No live destination for this screen." };
     if (active.has(route.key)) return { reason: "A message is in progress." };
     for (const [id, ticket] of tickets) if (ticket.expires <= now()) tickets.delete(id);
@@ -93,8 +98,8 @@ export function createPrompts({ delivery, reviewTools = [], now = Date.now }) {
     try {
       const world = await source.vivo.atualizar();
       const room = world.salas.find((item) => item.id === roomId);
-      const route = destination(source, room, world);
-      if (req.socket.destroyed || entry.expires <= now() || !route?.handler || route.binding !== entry.binding) return stale;
+      const route = await destination(source, room, world);
+      if (closed || controller.signal.aborted || req.socket.destroyed || entry.expires <= now() || !route?.handler || route.binding !== entry.binding) return stale;
       sending = true;
       const body = await route.handler.send(payload.message, randomUUID(), controller.signal);
       return { status: 200, body };

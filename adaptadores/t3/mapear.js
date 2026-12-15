@@ -135,7 +135,7 @@ export function thread(t, idDoAmbiente) {
     // A queued thread or a parent waiting on a tool still owns a desk.
     // Only a running task can be doing work at the provider.
     ...(SITUACAO[t.status] === "trabalhando" && (t.status !== "running" || t.blockedOnThreadWait === true) ? { processing: false } : {}),
-    encerrada: Boolean(t.settled),
+    encerrada: Boolean(t.settled || t.archived),
     encerradaEm: t.settledAt ?? null,
     ...(t.snoozed ? { paused: true } : {}),
     adiadaAte: t.snoozed ? (t.snoozedUntil ?? null) : null,

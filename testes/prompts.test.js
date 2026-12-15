@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createThreadSender, criarCliente } from "../adaptadores/t3/cliente.js";
-import { prefixo, threadTarget } from "../adaptadores/t3/vinculados.js";
+import { prefixo, threadTarget, verifiedThreadTarget } from "../adaptadores/t3/vinculados.js";
 import { createDelivery } from "../adaptadores/tools/delivery.js";
 import { readTool } from "../adaptadores/tools/reader.js";
 import { projectSessions } from "../adaptadores/tools/normalize.js";
@@ -54,7 +54,7 @@ async function fixture(t, run = () => ({ status: "submitted" })) {
   }), () => clock.ms);
   const screen = () => fetch(base + "/tela/" + encodeURIComponent(room.id)).then(json);
   const ticket = async () => (await screen()).prompt.ticket;
-  return { room, host, world, vivo, project, clock, base, calls, screen, ticket };
+  return { room, host, world, vivo, primary, project, clock, base, calls, screen, ticket };
 }
 
 test("prompt mode is explicit and separate from demo, third-party packs and private proxy servers", async (t) => {
@@ -503,4 +503,146 @@ test("a wrapper and a native tab cannot send into the same conversation concurre
     done.resolve({ status: "submitted" });
     assert.equal((await first).status, 200);
   }
+});
+
+async function fullConnection(t, remote = false) {
+  const f = await fixture(t);
+  const row = { threadId: id, projectId: "proj", title: "A room", status: "running", model: "model", providerInstanceId: "driver",
+    activeRunId: "current", latestRunId: "current", pendingRequestCount: 0, archived: false, settled: false };
+  Object.assign(f.room, { estado: "trabalhando", modelo: row.model, provedor: row.providerInstanceId, atualizadaEm: 100 });
+  const project = { id: row.projectId, title: f.project.nome };
+  const link = { environmentId: "branch", label: "Cloud", status: "reachable", access: "approval-required",
+    expiresAt: new Date(400000).toISOString() };
+  if (remote) {
+    f.world.ambientes.push({ id: "branch", nome: "Cloud", local: false, alcancavel: true, conversasLidas: true,
+      vinculo: { expiraEm: 400000, acesso: link.access } });
+    f.room.id = prefixo("branch") + id;
+    f.room.provedor = prefixo("branch") + row.providerInstanceId;
+    f.project.id = f.room.projeto = prefixo("branch") + "proj";
+    f.room.ambiente = f.project.ambiente = "branch";
+  }
+  const reads = [];
+  const source = { async chamar(name, args) {
+    reads.push({ name, args });
+    if (name === "t3_environment_links") return { environmentId: "host", links: [{ ...link }] };
+    if (name === "t3_environment_read") return { environmentId: args.environmentId ?? "host", label: "Local" };
+    if (name === "t3_project_list") return { projects: [{ ...project }] };
+    if (name === "t3_thread_read") return { thread: { ...row }, items: [] };
+    throw new Error("Unexpected call");
+  } };
+  f.primary.targetFor = verifiedThreadTarget(source, () => f.clock.ms);
+  return { ...f, row, reads, link, projectRow: project, source };
+}
+
+test("full T3 checks this exact thread at review and dispatch even outside the activity sample", async t => {
+  const f = await fullConnection(t);
+  for (const [object, field, next] of [
+    ...Object.entries({ pendingRequestCount: 1, pendingQuestionRequestIds: ["q"], waitingForInput: true, readOnly: true,
+      archived: true, settled: true, projectId: "new", threadId: "another", relationshipToParent: "subagent",
+      delegatedFrom: { threadId: "parent" }, activeRunId: "new", status: "unknown", providerInstanceId: "other", model: "other",
+      title: "Moved" }).map(([key, value]) => [f.row, key, value]),
+    [f.row, "pendingRequestCount", undefined], [f.projectRow, "archivedAt", "now"], [f.projectRow, "deletedAt", "now"],
+    [f.projectRow, "title", "Changed"], [f.world, "fontes", [{ id: "atividade", estado: "em-obras" }]],
+    [f.world, "fontes", [{ id: "threads", estado: "em-obras" }]], [f.source, "chamar", () => { throw new Error(SECRET); }],
+  ]) {
+    const token = await f.ticket();
+    assert.ok(token, field);
+    const saved = object[field];
+    object[field] = next;
+    assert.equal((await send(f.base, token)).status, 409, field);
+    if (field !== "activeRunId") assert.equal(await f.ticket(), undefined, field);
+    object[field] = saved;
+  }
+  assert.equal(f.calls.length, 0);
+  const before = f.reads.length;
+  const ticket = await f.ticket();
+  f.room.atualizadaEm++;
+  assert.equal((await send(f.base, ticket)).status, 200);
+  assert.equal(f.calls.length, 1);
+  const checks = f.reads.slice(before).filter(read => read.name === "t3_thread_read");
+  assert.equal(checks.length, 2);
+  assert.ok(checks.every(({ args }) => args.threadId === id && !args.environmentId && args.limit === 1));
+});
+
+test("a refreshed linked route must still be reachable, writable, scoped and unexpired", async t => {
+  const f = await fullConnection(t, true);
+  for (const change of [{ status: "unreachable" }, { access: "read-only" }, { access: "full-access" },
+    { expiresAt: "invalid" }, { expiresAt: new Date(0).toISOString() }, { environmentId: "moved" }]) {
+    const ticket = await f.ticket();
+    assert.ok(ticket);
+    const original = { ...f.link };
+    Object.assign(f.link, change);
+    assert.equal((await send(f.base, ticket)).status, 409);
+    Object.assign(f.link, original);
+  }
+  assert.equal(f.calls.length, 0);
+  assert.equal((await send(f.base, await f.ticket())).status, 200);
+  assert.equal(f.calls[0].target.environment, "branch");
+  assert.equal(f.calls[0].target.session, id);
+  assert.ok(f.reads.filter(r => r.name === "t3_thread_read" || r.name === "t3_project_list")
+    .every(({ args }) => args.environmentId === "branch"));
+});
+
+test("disabling desktop access drops cached screens and discards an in-flight content response", async t => {
+  const gate = Promise.withResolvers(), started = Promise.withResolvers();
+  const room = { id, projeto: "proj", ambiente: "host", estado: "parado" };
+  const world = { modo: "t3", salas: [room], ambientes: [{ id: "host", local: true }], projetos: [], provedores: [] };
+  let level = "conteudo";
+  const primary = { id: "t3", vivo: { atual: () => world }, restrict() { level = "resumo"; },
+    async tela() {
+      if (level === "resumo") return { nivel: level };
+      started.resolve();
+      await gate.promise;
+      return { nivel: "conteudo", message: SECRET };
+    } };
+  const server = criarServidor({ porta: 0, tools: createTools({ primary, allowed: ["t3"] }),
+    desktop: { connect: (_, port, stop) => stop("t3"), dispose() {} },
+    prompts: createPrompts({ delivery: () => ({}), reviewTools: ["t3"] }) });
+  const base = "http://127.0.0.1:" + await server.abrir();
+  t.after(server.fechar);
+  const pending = fetch(base + "/tela/" + id).then(json);
+  await Promise.race([started.promise, pending.then(() => assert.fail("missing screen"))]);
+  const off = await fetch(base + "/desktop/project", { method: "POST" });
+  gate.resolve();
+  assert.equal(off.status, 200);
+  assert.doesNotMatch(JSON.stringify(await pending), new RegExp(SECRET));
+  assert.deepEqual((await fetch(base + "/tela/" + id).then(json)).nivel, "resumo");
+});
+
+test("a cancellation reaches an in-flight T3 operation without retry", async t => {
+  const started = Promise.withResolvers();
+  const controller = new AbortController();
+  let signal, sends = 0;
+  const t3Send = createThreadSender({ token: "fake", prazoMs: 1200, async fetch(_, init) {
+    const { method } = JSON.parse(init.body);
+    if (method === "initialize") return Response.json({ result: {} });
+    if (method === "notifications/initialized") return new Response(null, { status: 202 });
+    sends++;
+    signal = init.signal;
+    started.resolve();
+    return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+  } });
+  const route = createDelivery({ allowed: ["t3"], env: {}, t3Send })({ tool: "t3", session: id, local: true });
+  const request = route.send(message, "test", controller.signal);
+  await started.promise;
+  controller.abort();
+  assert.equal(signal.aborted, true);
+  await assert.rejects(request);
+  await assert.rejects(route.send(message, "test2", controller.signal));
+  assert.equal(sends, 1);
+});
+
+test("full T3 needs a separate delivery transport, including in a mixed picker", async t => {
+  const root = temp(t);
+  const file = join(root, "fictional");
+  writeFileSync(file, "fictional-reader", { mode: 0o600 });
+  const env = { T3_CAMPUS_TOKEN_FILE: file, T3_CAMPUS_URL: "http://127.0.0.1:1/mcp", HOME: root };
+  const options = { quiet: true };
+  const args = ["--tool", "t3", "--prompts", "t3", "--port", "0"];
+  await assert.rejects(principal(args, env, options), /CAMPUS_T3_SEND_TOKEN_FILE/);
+  await assert.rejects(principal(args, { ...env, CAMPUS_T3_SEND_TOKEN_FILE: file }, options), /separate/);
+  const service = await principal(["--tools", "t3,pi", "--prompts", "t3,pi", "--port", "0"], env, options);
+  t.after(service.close);
+  const catalog = await fetch("http://127.0.0.1:" + service.port + "/tools.json").then(json);
+  assert.deepEqual(catalog.reviewTools, ["pi"]);
 });
