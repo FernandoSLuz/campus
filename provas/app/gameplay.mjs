@@ -374,7 +374,15 @@ try {
       await wait(`${game}.player.vz === 0 && document.querySelector('.stop-marker[data-target="archive"]:not([hidden])')`);
       assert.ok(await read(() => {
         const sign = document.querySelector('.stop-marker[data-target="archive"]');
-        return sign.textContent === "Archived chats" && sign.scrollWidth <= sign.clientWidth;
+        const label = sign.querySelector("bdi") ?? sign;
+        const fits = () => sign.textContent === "Archived chats" && sign.offsetHeight === 44 &&
+          sign.scrollWidth <= sign.clientWidth && sign.scrollHeight <= sign.clientHeight &&
+          label.scrollWidth <= label.clientWidth && label.scrollHeight <= label.clientHeight;
+        if (!fits()) return false;
+        // Reproduce wider system fonts even on machines with narrow defaults.
+        sign.style.letterSpacing = ".12em";
+        try { return fits(); }
+        finally { sign.style.removeProperty("letter-spacing"); }
       }), "The full archive sign fits at 320px");
       await nav.enviar("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
       await wait("innerWidth === 390 && document.querySelector('#tela').clientWidth === 390");

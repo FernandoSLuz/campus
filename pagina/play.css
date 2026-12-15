@@ -35,11 +35,15 @@
 .play-signs span[data-status=done] { border-color: var(--concluido); }
 .play-signs span[data-status=error] { border-color: var(--erro); }
 .play-hud .stop-marker:not([hidden]) {
-  position: absolute; display: block; font-size: var(--apoio); line-height: 1.35;
+  position: absolute; display: block; font-size: var(--apoio); line-height: 1.3;
   top: 0; left: 0; width: var(--sign-width, 172px); box-sizing: border-box;
-  padding: 5px 25px 5px 11px; color: var(--ink); min-width: 44px; text-align: start;
-  border-radius: 11px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  padding: 3px 22px 3px 8px; color: var(--ink); min-width: 44px; text-align: start;
+  border-radius: 11px; overflow: hidden;
   border-left: 4px solid var(--ink); direction: ltr;
+}
+.stop-marker bdi {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  max-block-size: 2.6em; overflow: hidden; overflow-wrap: anywhere; white-space: normal;
 }
 .stop-marker::after {
   content: ""; position: absolute; right: 11px; top: calc(50% - 4px);

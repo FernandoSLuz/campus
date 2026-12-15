@@ -93,7 +93,7 @@ export function createHUD(canvas, { platform, wake, go }) {
           mark.className = "stop-marker";
           mark.dataset.target = place.id;
           mark.hidden = true;
-          mark.dir = "auto";
+          mark.append(document.createElement("bdi"));
           mark.addEventListener("click", () => {
             if (current?.id === mark.dataset.target) action.click();
             else go(mark.dataset.target);
@@ -102,7 +102,8 @@ export function createHUD(canvas, { platform, wake, go }) {
         }
         existing.delete(place.id);
         mark.dataset.status = place.status;
-        if (mark.textContent !== place.label) mark.textContent = place.label;
+        const label = mark.firstElementChild;
+        if (label.textContent !== place.label) label.textContent = place.label;
         return mark;
       });
       for (const [id, button] of existing) {
@@ -117,13 +118,14 @@ export function createHUD(canvas, { platform, wake, go }) {
       if (reticle) reticle.classList.toggle("engaged", Boolean(nearby));
       const placed = [], next = new Set(), candidates = new Set();
       // Two signs can share a row with 8px at each edge and a 16px gap.
-      // Use that space on compact screens so "Archived chats" fits at 320px.
+      // Labels can use two lines so the same width works with wider system fonts.
       const size = Math.max(44, Math.min(172, Math.floor(width / 2) - 16));
       if (size !== markerWidth) {
         markerWidth = size;
         marks.style.setProperty("--sign-width", `${size}px`);
       }
-      const h = Math.max(44, Math.ceil(16 + controls.rem * .9 * 1.42));
+      // Match two lines at .8125rem × 1.3, plus padding and borders.
+      const h = Math.max(44, Math.ceil(8 + 2 * controls.rem * .8125 * 1.3));
       // Give a visible sign a small lead over a newly approaching neighbour.
       // Retain the same button on arrival. Its action changes from travel to
       // opening the stop without an intervening frame of empty space.
