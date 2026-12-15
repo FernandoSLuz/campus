@@ -1,6 +1,7 @@
 #!/bin/bash
 # System registration is exercised only on a clean, ephemeral hosted runner.
 set -euo pipefail
+shopt -s nullglob
 test "${GITHUB_ACTIONS:-}" = true
 test "${RUNNER_ENVIRONMENT:-}" = github-hosted
 case "$RUNNER_OS" in

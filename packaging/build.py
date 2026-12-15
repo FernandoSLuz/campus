@@ -60,16 +60,20 @@ def web(out, site):
                 write_zip(target, browser_files(kind, tree))
 
 
+def check_host(targets):
+    if targets != ["web"] and (platform.system(), platform.machine()) != (
+        "Linux",
+        "x86_64",
+    ):
+        raise RuntimeError("Use Linux x86-64 to build or inspect native packages.")
+
+
 def build(args):
     os.chdir(ROOT)
     os.umask(0o022)
     DIST.mkdir(exist_ok=True)
     targets = TARGETS if args.target == "all" else [args.target]
-    if targets != ["web"] and (platform.system(), platform.machine()) != (
-        "Linux",
-        "x86_64",
-    ):
-        raise RuntimeError("Use the Linux x86-64 builder for native packages.")
+    check_host(targets)
     with tempfile.TemporaryDirectory(dir=DIST, prefix="campus-") as tmp:
         temp = Path(tmp)
         site = build_site(temp)

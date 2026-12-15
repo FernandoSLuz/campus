@@ -2,9 +2,10 @@
 import { once } from "node:events";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, mkdirSync, rmdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import assert from "node:assert/strict";
 
 const [file, expected, fixture, registered] = process.argv.slice(2);
@@ -15,7 +16,8 @@ assert.equal(createHash("sha256").update(readFileSync(installer)).digest("hex"),
 const root = mkdtempSync(join(tmpdir(), "Campus install test "));
 const folder = join(root, "Campus desktop");
 const registry = () => spawnSync("reg.exe", ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\CampusDesktop"], { encoding: "utf8", windowsHide: true }).stdout;
-const startMenu = () => existsSync(join(process.env.APPDATA, "Microsoft", "Windows", "Start Menu", "Programs", "Campus Desktop", "Campus.lnk"));
+const shortcuts = join(process.env.APPDATA, "Microsoft", "Windows", "Start Menu", "Programs", "Campus Desktop");
+const startMenu = () => existsSync(shortcuts) ? readdirSync(shortcuts).sort() : null;
 const previous = [registry(), startMenu()];
 const run = (file, args, code = 0) => {
   console.log("Testing", file.split("\\").at(-1), "expected exit", code);
@@ -26,6 +28,21 @@ const run = (file, args, code = 0) => {
 const setup = (code, executable = installer) => run(executable, ["/S", "/ISOLATED", "/D=" + folder], code);
 const ownFile = join(folder, "notes.txt");
 try {
+  if (registered === "--test-registration") {
+    assert.equal(process.env.GITHUB_ACTIONS, "true");
+    assert.equal(process.env.RUNNER_ENVIRONMENT, "github-hosted");
+    assert.ok(["x64", "arm64"].includes(process.arch));
+    const other = process.arch === "arm64" ? "x64" : "arm64";
+    const name = `Campus-${next}-Windows-${other}.exe`;
+    const wrong = join(dirname(installer), name);
+    const digest = createHash("sha256").update(readFileSync(wrong)).digest("hex");
+    const sums = readFileSync(join(dirname(installer), "SHA256SUMS"), "utf8").split(/\r?\n/);
+    assert.ok(sums.includes(digest + "  " + name));
+    setup(2, wrong);
+    assert.equal(existsSync(folder), false);
+    assert.deepEqual([registry(), startMenu()], previous);
+    console.log("PASS rejected the", other, "installer without installing or registering");
+  }
   // Start from an absent location, including before an upgrade rehearsal.
   setup(0);
   assert.equal(JSON.parse(readFileSync(join(folder, "app", "package.json"), "utf8")).version, next);
@@ -131,34 +148,36 @@ if (registered === "--test-registration") {
   };
   const clean = () => {
     assert.equal(query(), null);
-    assert.equal(startMenu(), false);
+    assert.equal(startMenu(), null);
     assert.equal(existsSync(program), false);
   };
   const registeredSetup = (exe, version) => {
     run(exe, ["/S"]);
     const values = query();
     assert.ok(values?.includes(program) && values.includes(version), "Missing installer registration");
-    assert.equal(startMenu(), true);
+    assert.deepEqual(startMenu(), ["Campus.lnk", "Uninstall Campus.lnk"]);
+    const command = '"' + join(program, "Uninstall.exe") + '"';
+    const entries = values.split(/\r?\n/).map(line => line.trim().split(/\s+REG_SZ\s+/));
+    const entry = name => entries.find(([key]) => key === name)?.[1];
+    assert.equal(entry("UninstallString"), command);
+    assert.equal(entry("QuietUninstallString"), command + " /S");
     assert.equal(JSON.parse(readFileSync(join(program, "app/package.json"), "utf8")).version, version);
     run(join(program, "Campus.exe"), ["--self-test"]);
   };
-  const remove = () => {
-    run(join(program, "Uninstall.exe"), ["/S", "_?=" + program]);
-    assert.equal(query(), null);
-    assert.equal(startMenu(), false);
-    if (!existsSync(program)) return;
-    assert.deepEqual(readdirSync(program).filter(name => name !== "Uninstall.exe"), []);
-    rmSync(join(program, "Uninstall.exe"), { force:true });
-    rmdirSync(program);
+  const remove = async () => {
+    // The registered command copies NSIS to TEMP. Its first process can
+    // exit before the second process has removed the installed files.
+    run(join(program, "Uninstall.exe"), ["/S"]);
+    const deadline = performance.now() + 60_000;
+    while (existsSync(program) && performance.now() < deadline) await delay(200);
+    clean();
   };
   clean();
   registeredSetup(installer, next);
-  remove();
-  clean();
+  await remove();
   // The isolated run above verifies this exact fixture's digest first.
   registeredSetup(resolve(fixture), "0.1.0-rc.2");
   registeredSetup(installer, next);
-  remove();
-  clean();
+  await remove();
   console.log("PASS registered install, upgrade, launcher, Start menu, HKCU and removal");
 }
