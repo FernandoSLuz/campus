@@ -120,9 +120,14 @@ test("new state lives in campus while existing room registries stay in use", (t)
   assert.equal(readFileSync(old, "utf8"), "keep");
 });
 
-test("nada muda de lugar: reiniciar, entrar e sair threads não move nem recolore ninguém", () => {
-  const pasta = mkdtempSync(join(tmpdir(), "campus-livro-"));
-  const caminho = join(pasta, "livro.json");
+function temporaryRegistry(t) {
+  const folder = mkdtempSync(join(tmpdir(), "campus-livro-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  return join(folder, "livro.json");
+}
+
+test("restarting and changing the thread list preserves positions and colors", (t) => {
+  const caminho = temporaryRegistry(t);
   const threads = ["d", "b", "a", "c", "e"].map((id) => th(id));
   const extra = { ambientes: [{ id: "a1", nome: "A" }, { id: "a0", nome: "Z" }], projetos: [{ id: "p1", ambiente: "a1", nome: "P" }, { id: "p0", ambiente: "a0", nome: "Q" }] };
 
@@ -166,8 +171,8 @@ test("nada muda de lugar: reiniciar, entrar e sair threads não move nem recolor
   assert.doesNotMatch(readFileSync(caminho, "utf8"), /Conversa|Projeto|Ambiente/);
 });
 
-test("livro estragado é erro, não recomeço silencioso", () => {
-  const caminho = join(mkdtempSync(join(tmpdir(), "campus-livro-")), "livro.json");
+test("a damaged registry raises an error instead of silently starting over", (t) => {
+  const caminho = temporaryRegistry(t);
   writeFileSync(caminho, "{ meio arquivo");
   assert.throws(() => abrirLivro(caminho), /could not read the room registry/);
 });
