@@ -222,7 +222,7 @@ test("native delivery routes each driver to exact arguments, folders and input, 
     import { readFileSync } from "node:fs";
     const args = process.argv.slice(2);
     const content = args.includes("--prompt-file") ? readFileSync(args.at(-1), "utf8")
-      : args[0] === "agent" ? args.at(-1) : readFileSync(0, "utf8");
+      : args[0] === "agent" ? args.at(-1).slice("--text=".length) : readFileSync(0, "utf8");
     if (content !== ${JSON.stringify(message)} || process.env.T3_CAMPUS_TOKEN_FILE ||
         process.env.API_KEY || process.env.NODE_OPTIONS || args.some((a) => /--allow-all|bypass|--yolo/.test(a))) process.exit(4);
     if (!args.some((s) => s.includes("${id}"))) process.exit(3);
@@ -231,13 +231,18 @@ test("native delivery routes each driver to exact arguments, folders and input, 
     if (args.includes("--prompt-file")) {
       if (!args.includes("--json") || !args.includes("--no-wait") || args[args.indexOf("--behavior") + 1] !== "queue") process.exit(5);
       console.log(JSON.stringify({ agentId: args[2], status: "sent" }));
+    } else if (args[0] === "agent") {
+      if (!args.includes("--json") || !args.at(-1).startsWith("--text=") || args.includes("--")) process.exit(7);
+      console.log(JSON.stringify({ ok: true, result: { status: "accepted", receipt: {
+        v: 1, kind: "chat", orcaSessionId: "${id}", requestId: "test", delivery: "admitted_submitted",
+      } } }));
     } else console.log(args.includes("--json") ? JSON.stringify({ ok: true }) : "ack");
   `);
   const env = { HOME: root, NODE_OPTIONS: "--unknown", API_KEY: SECRET, T3_CAMPUS_TOKEN_FILE: SECRET };
   for (const tool of all) env["CAMPUS_" + tool.toUpperCase() + "_BIN"] = file;
   const delivery = createDelivery({ allowed: all, root, env, t3CLI: true });
   for (const tool of all) {
-    const target = { tool, session: id, cwd: root, local: true, kind: tool === "orca" ? "Agent" : "CLI", live: true,
+    const target = { tool, session: id, cwd: root, local: true, kind: tool === "orca" ? "Chat" : "CLI", live: true,
       agent: id, file: join(root, id + ".jsonl"), driver: "codex", linkedSession: id };
     const handler = delivery(target);
     assert.ok(handler.send, tool + " " + (handler.reason ?? ""));
@@ -255,6 +260,29 @@ test("native delivery routes each driver to exact arguments, folders and input, 
   if (process.platform !== "win32") {
     symlinkSync(tmpdir(), join(root, "escape"));
     assert.equal(delivery({ tool: "claude", cwd: join(root, "escape"), session: id }).send, undefined);
+  }
+});
+
+test("Orca sends flag-like text literally to a live chat and validates the nested receipt", async (t) => {
+  const root = temp(t);
+  const file = join(root, "orca.mjs");
+  const target = { tool: "orca", session: "tree/" + id, cwd: root, local: true, kind: "Chat", live: true, agent: id };
+  const example = "--now\n--environment test";
+  const receipt = { v: 1, kind: "chat", requestId: "fake", orcaSessionId: id, delivery: "admitted_queued" };
+  function respond(changes = {}) {
+    writeFileSync(file, `const args = process.argv.slice(2);
+      if (args.at(-1) !== ${JSON.stringify("--text=" + example)} || !args.includes("orca_session_id:${id}")) process.exit(7);
+      console.log(JSON.stringify(${JSON.stringify({ ok: true, result: { status: "accepted", receipt: { ...receipt, ...changes } } })}));`);
+  }
+  respond();
+  const resolve = createDelivery({ root, allowed: ["orca"], env: { CAMPUS_ORCA_BIN: file } });
+  for (const wrong of [{ kind: "Agent" }, { kind: "Worktree" }, { live: false }]) {
+    assert.equal(resolve({ ...target, ...wrong }).send, undefined);
+  }
+  assert.deepEqual(await resolve(target).send(example), { status: "queued" });
+  for (const change of [{ kind: "terminal" }, { orcaSessionId: "another" }, { delivery: "pending" }, { requestId: "" }]) {
+    respond(change);
+    await assert.rejects(resolve(target).send(example));
   }
 });
 

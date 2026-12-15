@@ -2,7 +2,7 @@
 // stay on the server. A tool owns a workspace, a provider runs a model.
 export const TOOLS = [
   { id: "t3", name: "T3 Code", group: "Workspaces", reads: "Live threads, requests, links and provider limits", setup: "Use a read-only T3 session on the Campus host." },
-  { id: "orca", name: "Orca", group: "Workspaces", reads: "Worktrees and current agent status", setup: "Open Orca and enable its CLI on the Campus host. Campus calls orca worktree ps --json." },
+  { id: "orca", name: "Orca", group: "Workspaces", reads: "Worktrees and current agent status", setup: "Open Orca and register its CLI in Settings. Use orca-ide on Linux and orca on macOS or Windows." },
   { id: "paseo", name: "Paseo", group: "Workspaces", reads: "Saved agents by working directory", setup: "Start a Paseo agent on this host. Use PASEO_HOME for a custom profile." },
   { id: "emdash", name: "Emdash", group: "Workspaces", reads: "Projects, tasks and local conversations", setup: "Open an Emdash project or set EMDASH_DB_FILE on the Campus host." },
   { id: "claude", name: "Claude Code", group: "Coding tools", reads: "Project sessions and reported models", setup: "Save a Claude Code session here or set CLAUDE_CONFIG_DIR on the host." },

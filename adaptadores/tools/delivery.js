@@ -5,9 +5,10 @@ import { accessSync, constants, readdirSync, readFileSync, realpathSync, statSyn
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { orcaName } from "./locations.js";
 
 const binary = {
-  t3: "t3", orca: "orca", paseo: "paseo", claude: "claude", copilot: "copilot",
+  t3: "t3", orca: orcaName(), paseo: "paseo", claude: "claude", copilot: "copilot",
   codex: "codex", antigravity: "agy", cursor: "cursor-agent", opencode: "opencode",
   hermes: "hermes", pi: "pi", dsh: "dsh",
 };
@@ -99,9 +100,10 @@ function windowsClient(tool, env) {
 export function findProgram(tool, env, platform = process.platform) {
   const override = env["CAMPUS_" + tool.toUpperCase() + "_BIN"];
   if (override) return executable(override);
+  const name = tool === "orca" ? orcaName(platform) : binary[tool];
   for (const dir of (env.PATH ?? env.Path ?? "").split(delimiter)) {
     if (!isAbsolute(dir)) continue;
-    const program = executable(join(dir, binary[tool] + (platform === "win32" ? ".exe" : "")));
+    const program = executable(join(dir, name + (platform === "win32" ? ".exe" : "")));
     if (program) return program;
     if (platform === "win32") {
       const npm = installedScript(dir, tool);
@@ -130,8 +132,8 @@ function native(tool, target) {
     return { args: ["thread", "send", id, "-", "--json"], receipt: true };
   }
   if (tool === "orca") {
-    if (!target.live || target.kind !== "Agent" || !safe(target.agent)) return null;
-    return { args: ["agent", "send", "orca_session_id:" + target.agent, "--json", "--"], positional: true, receipt: true };
+    if (!target.live || target.kind !== "Chat" || !safe(target.agent)) return null;
+    return { args: ["agent", "send", "--id", "orca_session_id:" + target.agent, "--json"], textFlag: true, receipt: true };
   }
   if (!safe(id)) return null;
   switch (tool) {
@@ -238,7 +240,7 @@ export function createDelivery({ env = process.env, root, allowed, t3Send, t3CLI
     if (!program) return { reason: "The session CLI is missing on this host." };
     const cwd = tool === "t3" ? target.cwd ?? process.cwd() : canonicalDirectory(directory, target.cwd);
     if (!cwd) return { reason: "This workspace needs a trusted prompt folder on the host." };
-    const note = command.positional ? "Orca puts the prompt in the local process list."
+    const note = command.textFlag ? "Orca puts the prompt in the local process list."
       : command.file ? "Paseo reads the prompt from a temporary local file."
       : !target.cwd && tool !== "t3" ? "This tool uses the selected host folder." : undefined;
     return {
@@ -252,8 +254,8 @@ export function createDelivery({ env = process.env, root, allowed, t3Send, t3CLI
             const path = join(tmp, "prompt.txt");
             await writeFile(path, message, { mode: 0o600, flag: "wx" });
             args.push(path);
-          } else if (command.positional) args.push(message);
-          const raw = await run(program, args, command.file || command.positional ? "" : message,
+          } else if (command.textFlag) args.push("--text=" + message);
+          const raw = await run(program, args, command.file || command.textFlag ? "" : message,
             { cwd, env: childEnv, timeoutMs, signal });
           if (command.receipt) {
             const receipt = JSON.parse(raw);
@@ -262,8 +264,17 @@ export function createDelivery({ env = process.env, root, allowed, t3Send, t3CLI
                 ["error", "failed", "rejected", "permission", "timeout", "cancelled"].includes(receipt.status) ||
                 (driver === "paseo" && (receipt.agentId !== target.session || !["queued", "sent"].includes(receipt.status))) ||
                 (driver === "t3" && receipt.threadId && receipt.threadId !== target.session) ||
-                (driver === "orca" && receipt.orcaSessionId && receipt.orcaSessionId !== target.agent) ||
                 !Object.keys(receipt).length) throw new Error("Invalid submission receipt");
+            if (driver === "orca") {
+              const accepted = receipt.result?.receipt;
+              if (receipt.ok !== true || receipt.result?.status !== "accepted" ||
+                  accepted?.v !== 1 || accepted.kind !== "chat" || accepted.orcaSessionId !== target.agent ||
+                  typeof accepted.requestId !== "string" || !accepted.requestId ||
+                  !["admitted_queued", "admitted_submitted"].includes(accepted.delivery)) {
+                throw new Error("Invalid Orca receipt");
+              }
+              return { status: accepted.delivery === "admitted_queued" ? "queued" : "submitted" };
+            }
             const queued = receipt.delivery === "queued" || receipt.status === "queued";
             return { status: queued ? "queued" : "submitted" };
           }

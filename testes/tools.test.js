@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { zstdCompressSync } from "node:zlib";
 import test from "node:test";
 import { locate } from "../adaptadores/tools/locations.js";
+import { findProgram } from "../adaptadores/tools/delivery.js";
 import { projectSessions } from "../adaptadores/tools/normalize.js";
 import { readTool } from "../adaptadores/tools/reader.js";
 import { compor, validar } from "../nucleo/mundo.js";
@@ -203,16 +204,34 @@ test("Paseo keeps both layouts, current model and workspace identity without int
   clean([result.data, [...result.profiles]]);
 });
 
+test("Linux reads and sends with orca-ide and ignores the orca screen reader", { skip: process.platform === "win32" }, (t) => {
+  const s = setup(t);
+  const env = { PATH: s.path("bin") };
+  const other = s.write("bin/orca", "#!/bin/sh\nexit 1\n");
+  chmodSync(other, 0o755);
+  assert.equal(locate("orca", env, s.home, "linux"), null);
+  assert.equal(findProgram("orca", env, "linux"), null);
+  const cli = s.write("server/bin/orca-ide", "#!/bin/sh\nexit 1\n");
+  chmodSync(cli, 0o755);
+  symlinkSync(cli, s.path("bin/orca-ide"));
+  assert.equal(locate("orca", env, s.home, "linux").command, cli);
+  assert.deepEqual(findProgram("orca", env, "linux"), [cli]);
+  assert.equal(locate("orca", env, s.home, "darwin").command, other);
+  assert.deepEqual(findProgram("orca", env, "darwin"), [other]);
+});
+
 test("Orca's read-only command has fixed arguments, never a shell and never receives API keys", { skip: process.platform === "win32" }, (t) => {
   const s = setup(t);
   const file = s.write("cli/with spaces/orca", `#!/bin/sh
 [ "$*" = "worktree ps --json" ] || exit 2
 [ -z "$FAKE_CREDENTIAL" ] || exit 3
-printf '%s' '{"result":{"worktrees":[{"worktreeId":"w","repo":"Atlas","agents":[{"state":"working","paneKey":"one","agentType":"codex","prompt":"${SECRET}"}]}]}}'
+printf '%s' '{"result":{"worktrees":[{"worktreeId":"w","repo":"Atlas","agents":[{"state":"working","paneKey":"one","agentType":"codex","prompt":"${SECRET}"},{"state":"done","orcaSessionId":"chat-one","structuredHostOwned":true,"lastAssistantMessage":"${SECRET}"},{"state":"done","orcaSessionId":"terminal-two"}]}]}}'
 `);
   chmodSync(file, 0o700);
-  const result = readTool("orca", { home: s.home, env: { CAMPUS_ORCA_BIN: file, FAKE_CREDENTIAL: SECRET } });
+  const targets = new Map();
+  const result = readTool("orca", { home: s.home, targets, env: { CAMPUS_ORCA_BIN: file, FAKE_CREDENTIAL: SECRET } });
   assert.equal(result.data.threads[0].situacao, "trabalhando");
+  assert.deepEqual([...targets.values()].filter((x) => x.kind === "Chat").map((x) => x.agent), ["chat-one"]);
   clean(result.data);
 });
 

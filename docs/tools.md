@@ -64,7 +64,7 @@ Standalone readers run on demand in isolated workers. The server checks the sele
 
 Project labels, session identifiers, dates, model names and counts can still be sensitive. Session titles, text bodies and full working directories are excluded from standalone responses. T3 screen settings are independent. Keep real profiles, resume commands and snapshots out of public material. Use `npm run demo` or the static build for a recording.
 
-**Orca** can run the fixed command `orca worktree ps --json` on the host. It requires a working Orca CLI and application. If a launcher is a symbolic link, point `CAMPUS_ORCA_BIN` at the absolute path of the trusted executable. A private JSON snapshot at `CAMPUS_ORCA_FILE` takes precedence and avoids launching a program. Regenerate it to update the view. The raw report may contain private data.
+**Orca** uses the fixed command `orca-ide worktree ps --json` on Linux and `orca worktree ps --json` on macOS and Windows. Register the CLI in Orca’s settings and keep its runtime open. On Linux the name `orca` can belong to a screen reader. Use `CAMPUS_ORCA_BIN` for an absolute path to a trusted installation outside your search path. A private JSON snapshot at `CAMPUS_ORCA_FILE` takes precedence and avoids launching a program. Regenerate it to update the view. The raw report may contain private data.
 
 ## Why these tools
 

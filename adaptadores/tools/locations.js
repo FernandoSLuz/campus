@@ -1,10 +1,13 @@
 import { homedir } from "node:os";
+import { accessSync, constants, realpathSync } from "node:fs";
 import { delimiter, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { entries, info } from "./files.js";
 
 const sql = (base, names) => names.map((name) => join(base, name)).find((file) => info(file)?.isFile());
 const directory = (path) => info(path)?.isDirectory() ? path : null;
 const config = (value, fallback) => resolve(value || fallback);
+// On Linux the bare "orca" binary belongs to the GNOME screen reader.
+export const orcaName = (platform = process.platform) => platform === "linux" ? "orca-ide" : "orca";
 
 // Check just the nominated tool's public storage locations. Discovery does
 // not start clients, enumerate the contents of sessions or open a database.
@@ -72,11 +75,19 @@ function findStore(id, env, home, platform) {
     case "orca": {
       if (env.CAMPUS_ORCA_FILE) return database(resolve(env.CAMPUS_ORCA_FILE));
       // Resolve only from absolute PATH entries, never the project or cwd.
-      const program = platform === "win32" ? "orca.exe" : "orca";
+      const program = platform === "win32" ? "orca.exe" : orcaName(platform);
       const options = env.CAMPUS_ORCA_BIN ? [env.CAMPUS_ORCA_BIN]
         : (env.PATH ?? "").split(delimiter).filter(isAbsolute).map((dir) => join(dir, program));
-      const command = options.find((path) => isAbsolute(path) && info(path)?.isFile());
-      return command && { command };
+      for (const path of options) {
+        if (!isAbsolute(path)) continue;
+        try {
+          const command = realpathSync(path);
+          if (!info(command)?.isFile() || (platform === "win32" && !/\.exe$/i.test(command))) continue;
+          accessSync(command, constants.X_OK);
+          return { command };
+        } catch { /* Skip stale registrations and non-executable entries. */ }
+      }
+      return null;
     }
     default: return null;
   }

@@ -31,7 +31,9 @@ export function readOrca({ file, command }, env = process.env) {
         provider: agent?.agentType, updated: agent?.updatedAt ?? tree.lastActivityAt ?? tree.createdAt,
         archived: !!tree.isArchived, created: tree.createdAt,
         state: state === "done" ? "done" : live && state === "working" ? "running" : "idle",
-        live, agent: agent?.orcaSessionId, kind: agent ? "Agent" : "Worktree",
+        // Only host-owned chats accept "agent send". A terminal agent can
+        // have its own session ID and still has no chat destination.
+        live, agent: agent?.orcaSessionId, kind: !agent ? "Worktree" : agent.structuredHostOwned === true ? "Chat" : "Agent",
       });
     }
   }
