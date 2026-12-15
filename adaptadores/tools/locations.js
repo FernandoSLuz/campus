@@ -54,9 +54,9 @@ function findStore(id, env, home, platform) {
     case "hermes": return database(join(config(env.HERMES_HOME, local(".hermes")), "state.db"));
     case "paseo": return sessions(join(config(env.PASEO_HOME, local(".paseo")), "agents"));
     case "dsh": {
-      // DSH profiles can mount either backend at a user-defined root.
-      if (!env.CAMPUS_DSH_SESSIONS) return null;
-      const dir = resolve(env.CAMPUS_DSH_SESSIONS);
+      // The shipped profiles share this store. A custom profile can mount
+      // either backend elsewhere. Never fall back from an explicit root.
+      const dir = config(env.CAMPUS_DSH_SESSIONS, join(config(env.DSH_HOME, local(".dsh")), "sessions"));
       if (!directory(dir)) return null;
       const sqlDir = directory(join(dir, ".segments"));
       const file = sqlDir && sql(sqlDir, ["sessions.sqlite"]);

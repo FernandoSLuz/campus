@@ -26,9 +26,9 @@ Each line starts its own server. Use one at a time or give each a different `--p
 | Claude Code | [Claude Code](https://code.claude.com/docs/en/cli-reference) resumes the recorded UUID in plan mode, with slash commands off. |
 | GitHub Copilot | [Copilot CLI](https://docs.github.com/en/copilot/reference/cli-command-reference) uses the stored CLI session UUID in plan mode. |
 | Pi | [Pi](https://pi.dev/) uses the stored session file with tools, extensions, skills and templates disabled. |
-| DeepSeek Harness | The [headless profile](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/cli-help.md) must have access to that same persisted session. |
+| DeepSeek Harness | The [headless profile](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/cli-help.md) must have access to that same persisted session. A custom `CAMPUS_DSH_SESSIONS` changes only the reader. Configure the headless profile to use the same store. |
 | OpenCode | [OpenCode](https://opencode.ai/docs/cli/) runs against the indexed session in its working directory. |
-| Hermes Agent | [Hermes](https://hermes-agent.nousresearch.com/docs/user-guide/cli/) resumes the session with its query on standard input. |
+| Hermes Agent | [Hermes](https://hermes-agent.nousresearch.com/docs/user-guide/cli/) reads the query from standard input. The CLI needs `--quiet` and `--no-restore-cwd` so only the reply appears and the selected working folder stays in effect. |
 | Antigravity | `agy` resumes a CLI conversation in plan mode. IDE-only records need a bridge. The selected root is the working directory when the index omits it. |
 | Cursor | `cursor-agent` resumes a saved local chat in ask mode, using the selected root where the transcript has no directory. |
 | Paseo | [Paseo](https://github.com/getpaseo/paseo/blob/main/packages/cli/src/commands/agent/send.ts) queues a follow-up for an existing agent. Its CLI reads a short-lived private prompt file, removed when it exits. |

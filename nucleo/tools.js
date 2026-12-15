@@ -13,7 +13,7 @@ export const TOOLS = [
   { id: "opencode", name: "OpenCode", group: "Coding tools", reads: "Sessions, providers and models", setup: "Open a project in OpenCode or set OPENCODE_DB on the host." },
   { id: "hermes", name: "Hermes Agent", group: "Agent frameworks", reads: "Saved sessions, models and tool counts", setup: "Save a Hermes session here or set HERMES_HOME on the host." },
   { id: "pi", name: "Pi", group: "Agent frameworks", reads: "Sessions and model changes by project", setup: "Start a saved Pi coding session on this host." },
-  { id: "dsh", name: "DeepSeek Harness", group: "Agent frameworks", reads: "Local session headers and projects", setup: "Set CAMPUS_DSH_SESSIONS to your profile’s session storage root on the host." },
+  { id: "dsh", name: "DeepSeek Harness", group: "Agent frameworks", reads: "Local session headers and projects", setup: "Save a session in DeepSeek Harness. For custom storage, set CAMPUS_DSH_SESSIONS on the host." },
 ];
 export const DEMO = { id: "demo", name: "Demo", reads: "Explore a fictional workspace" };
 export const findTool = (id) => id === "demo" ? DEMO : TOOLS.find((tool) => tool.id === id);

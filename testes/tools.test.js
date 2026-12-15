@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import { zstdCompressSync } from "node:zlib";
 import test from "node:test";
 import { locate } from "../adaptadores/tools/locations.js";
 import { projectSessions } from "../adaptadores/tools/normalize.js";
@@ -60,6 +61,36 @@ test("all standalone tools share the world contract and exclude chat bodies, tit
   const agy = [...readTool("antigravity", stores).profiles.values()];
   assert.equal(agy.filter((p) => !!p.command).length, 1);
   assert.equal(agy.find((p) => p.steps === 2).command, "agy --conversation " + SESSION);
+});
+
+test("DeepSeek Harness discovers default and named profiles and reads the newest v4 header only", async (t) => {
+  const stores = setup(t);
+  const { home, write, path, lines } = stores;
+  const session = "session-" + SESSION;
+  const header = { type: "session", version: 4, id: session, cwd: "/private/Delta", createdAt: STAMP,
+    isSeeded: false, delegationDepth: 0 };
+  const location = "--demo--/" + session + "/session.v4.jsonl.zstd";
+  const archive = zstdCompressSync(lines(header, { text: SECRET }));
+  write(".dsh/sessions/" + location, archive);
+  write("profile two/sessions/" + location, archive);
+  write("local/sessions/--private--/one/session.v4.jsonl.zstd", archive);
+  for (const env of [{ HOME: home }, { HOME: home, DSH_HOME: path("profile two") }, stores.env]) {
+    const targets = new Map();
+    const read = readTool("dsh", { env, home, targets });
+    assert.equal(read.data.threads.length, 1);
+    assert.equal(read.data.projetos[0].nome, "Delta");
+    assert.equal([...targets.values()][0].session, session);
+    clean([read.data, [...read.profiles]]);
+  }
+  // The background worker receives the named profile. Never substitute the default profile.
+  rmSync(path(".dsh"), { recursive: true });
+  const tools = createTools({ initial: "dsh", allowed: ["dsh"], home, env: { HOME: home, DSH_HOME: path("profile two") } });
+  t.after(() => tools.close());
+  const source = tools.source("dsh");
+  assert.equal((await source.vivo.atual()).projetos[0].nome, "Delta");
+  assert.equal(locate("dsh", { CAMPUS_DSH_SESSIONS: path("missing"), DSH_HOME: path("profile two") }, home), null);
+  write("local/sessions/--private--/one/session.v5.jsonl", lines({ ...header, version: 5 }));
+  assert.throws(() => readTool("dsh", stores), /unreadable/);
 });
 
 test("SQLite reads see the current WAL, preserve closed databases and handle different schemas", (t) => {

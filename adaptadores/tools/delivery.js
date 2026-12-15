@@ -35,8 +35,8 @@ function executable(path) {
 const npmPackages = {
   codex: ["@openai/codex"], claude: ["@anthropic-ai/claude-code"], copilot: ["@github/copilot"],
   pi: ["@earendil-works/pi-coding-agent", "@mariozechner/pi-coding-agent"],
-  opencode: ["opencode-ai", "@opencode/cli"], paseo: ["@getpaseo/cli", "paseo"],
-  t3: ["t3", "@t3tools/cli"], dsh: ["deepseek-harness"],
+  opencode: ["opencode-ai", "@opencode/cli"], paseo: ["@getpaseo/cli"],
+  t3: ["t3"], dsh: ["@deepseek-ai/dsh"],
 };
 function installedScript(dir, tool) {
   for (const name of npmPackages[tool] ?? []) {
@@ -44,9 +44,19 @@ function installedScript(dir, tool) {
       const root = realpathSync(join(dir, "node_modules", name));
       const meta = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
       const script = typeof meta.bin === "string" ? meta.bin : meta.bin?.[binary[tool]];
-      if (meta.name !== name || typeof script !== "string" || !scripts.test(script)) continue;
+      if (meta.name !== name || typeof script !== "string") continue;
       const file = realpathSync(join(root, script));
-      if (file.startsWith(root + sep) && scripts.test(file)) return executable(file);
+      if (!file.startsWith(root + sep)) continue;
+      if (scripts.test(file) || /\.exe$/i.test(file)) return executable(file);
+      // Some CLIs ship a short, extensionless Node entry. Never run it
+      // through a shell, or treat a batch launcher as JavaScript.
+      if (file === join(root, "bin", binary[tool])) {
+        const stat = statSync(file);
+        if (stat.isFile() && stat.size <= 64 * 1024 &&
+            /^#!\/usr\/bin\/env (?:-S )?node(?: [^\r\n]*)?\r?\n/.test(readFileSync(file, "utf8"))) {
+          return [process.execPath, file];
+        }
+      }
     } catch { /* Not installed in this prefix. */ }
   }
   return null;
@@ -133,7 +143,8 @@ function native(tool, target) {
       { args: ["--conversation", id, "--print", "--mode", "plan", "--disable-slash-commands"] };
     case "cursor": return { args: ["--resume", id, "--print", "--mode", "ask"] };
     case "opencode": return { args: ["run", "--session", id] };
-    case "hermes": return { args: ["chat", "--resume", id, "--query-file", "-"] };
+    case "hermes": return id.toLowerCase() !== "latest" &&
+      { args: ["chat", "--resume", id, "--quiet", "--no-restore-cwd", "--query-file", "-"] };
     case "pi": return target.file && isAbsolute(target.file) &&
       { args: ["--session", target.file, "--print", "--no-extensions", "--no-tools", "--no-skills", "--no-prompt-templates"] };
     case "dsh": return { args: ["--profile", "headless", "--session-id", id, "-"] };

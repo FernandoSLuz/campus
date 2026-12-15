@@ -30,6 +30,27 @@ test("Windows shims resolve only a matching installed entry inside its npm packa
   }
 });
 
+test("Windows recognizes the published Harness, Paseo and OpenCode launchers without executing batch scripts", (t) => {
+  const f = fixtures();
+  t.after(f.close);
+  const env = { PATH: f.home };
+  for (const [id, name, file, content] of [
+    ["dsh", "@deepseek-ai/dsh", "lib/bin.js", "// entry"],
+    ["paseo", "@getpaseo/cli", "bin/paseo", "#!/usr/bin/env -S node --disable-warning=DEP0040\nimport '../dist/index.js'\n"],
+    ["opencode", "opencode-ai", "bin/opencode.exe", "MZ"],
+  ]) {
+    const dir = "node_modules/" + name + "/";
+    f.write(dir + "package.json", JSON.stringify({ name, bin: { [id]: file } }));
+    const entry = f.write(dir + file, content);
+    chmodSync(entry, 0o755);
+    assert.deepEqual(findProgram(id, env, "win32"), file.endsWith(".exe") ? [entry] : [process.execPath, entry]);
+    if (id === "paseo") {
+      f.write(dir + file, "#!/bin/sh\nexit 0");
+      assert.equal(findProgram(id, env, "win32"), null);
+    }
+  }
+});
+
 test("desktop opens a separate loopback project only after native selection, then exits when the last window closes", async (t) => {
   const stores = fixtures();
   t.after(stores.close);

@@ -226,6 +226,8 @@ test("native delivery routes each driver to exact arguments, folders and input, 
     if (content !== ${JSON.stringify(message)} || process.env.T3_CAMPUS_TOKEN_FILE ||
         process.env.API_KEY || process.env.NODE_OPTIONS || args.some((a) => /--allow-all|bypass|--yolo/.test(a))) process.exit(4);
     if (!args.some((s) => s.includes("${id}"))) process.exit(3);
+    if (args[0] === "chat" && (!args.includes("--quiet") || !args.includes("--no-restore-cwd") ||
+        args.at(-2) !== "--query-file" || args.at(-1) !== "-")) process.exit(6);
     if (args.includes("--prompt-file")) {
       if (!args.includes("--json") || !args.includes("--no-wait") || args[args.indexOf("--behavior") + 1] !== "queue") process.exit(5);
       console.log(JSON.stringify({ agentId: args[2], status: "sent" }));
@@ -247,6 +249,7 @@ test("native delivery routes each driver to exact arguments, folders and input, 
   }
   assert.equal(delivery({ tool: "t3", local: false, session: id }).send, undefined);
   assert.equal(delivery({ tool: "pi", cwd: root, session: id }).send, undefined);
+  assert.equal(delivery({ tool: "hermes", cwd: root, session: "latest" }).send, undefined);
   assert.equal(delivery({ tool: "antigravity", kind: "IDE", cwd: root, session: id }).send, undefined);
   assert.equal(delivery({ tool: "claude", cwd: tmpdir(), session: id }).send, undefined);
   if (process.platform !== "win32") {

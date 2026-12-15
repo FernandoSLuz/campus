@@ -25,8 +25,10 @@ function* candidates(tool, dir, scope) {
   for (const project of folders(dir, scope)) {
     if (tool === "dsh") {
       for (const folder of folders(project, scope)) {
-        const generations = entries(folder, false, (name) => /^session(?:\.v[1-3])?\.jsonl(?:\.zstd)?$/.test(name), scope);
-        const latest = generations.sort().at(-1);
+        // Pick the newest generation before checking support. A future
+        // format must never silently re-enable an obsolete session.
+        const generations = entries(folder, false, (name) => /^session(?:\.v[1-9]\d*)?\.jsonl(?:\.zstd)?$/.test(name), scope);
+        const latest = generations.sort((a, b) => a.localeCompare(b, "en", { numeric: true })).at(-1);
         if (latest) yield { path: join(folder, latest) };
       }
     } else if (tool === "copilot") {
@@ -97,7 +99,9 @@ function codex(file, rows) {
 function parse(tool, file) {
   if (tool === "dsh") {
     const header = sessionHeader(file.path);
-    if (header?.type !== "session" || !header.id || ![0, 1, 2, 3].includes(header.version)) return null;
+    if (header?.type !== "session" || !header.id || ![0, 1, 2, 3, 4].includes(header.version)) return null;
+    const generation = /^session\.v(\d+)\./.exec(basename(file.path));
+    if (generation && Number(generation[1]) !== header.version) return null;
     return { id: header.id, cwd: header.cwd, created: header.createdAt };
   }
   if (tool === "paseo") {
