@@ -2,7 +2,7 @@
 
 Choose the tool that saved the session. A Codex conversation in T3 Code belongs to **T3 Code**. A conversation started in the Codex CLI belongs to **Codex**. The picker opens one source per tab. It does not combine copies of the same conversation from different tools.
 
-All four views use the same source. **History** includes older sessions outside the map. **Archive** in the table means the reader also recognizes a source archive flag. A **command** is a copyable resume hint for an eligible ID. Run it in the original directory with the same profile. A link opens the original tool only if that tool registered its protocol.
+All four views use the same source. **History** includes older sessions outside the map. **Archive** in the table means the reader also recognizes a source archive flag. A **command** is a copyable resume hint for an eligible ID. Run it in the original directory with the same profile. T3 links open in the browser. Campus converts a matching T3 app link to its web address. You may need to sign in there.
 
 ## Where to start
 
@@ -21,8 +21,9 @@ All four views use the same source. **History** includes older sessions outside 
 | Orca | Worktrees, agent state and archive | Use the original app | Isolated CLI test · live host chat only. Snapshots and terminal panes stay draft-only. |
 | Antigravity | CLI and IDE indexes | Command for CLI only | Signed-out failure checked. Authenticated CLI sends unverified. IDE-only entries need a bridge. |
 | Cursor | Local agent transcripts | Command | Signed-out failure checked. Authenticated sends unverified. |
-| Emdash | Project tasks, conversations and archive | Use the original app | Experimental provider links. Fictional Emdash records exercised four isolated CLIs. No Emdash desktop send verified. |
-| Snapshot API or embed | Sessions, requests and history supplied by the host | Host callback if implemented | Read-only. The host owns actions and permissions. |
+| Emdash | Current conversation records, or legacy projects with task archives | Use the original app | Experimental links to Codex, Claude Code, Copilot, OpenCode or Cursor. Four CLIs tested with fictional links. Signed-in Cursor and Emdash desktop sends are unverified. Legacy projects require a bridge. |
+| Snapshot API | Sessions, requests and history supplied by the host | Standalone viewer only | Read-only |
+| Embed | Host snapshots in an existing interface | Optional host callback | Read-only. The host owns actions and permissions. |
 
 **Usage limits** require a report from the source. The full T3 connection supports provider reports and optional usage inputs. A T3 project opened through its CLI does not report balances by itself. Snapshot hosts can supply their own limits. The standalone session readers do not infer quota percentages from model names, message counts or token throughput. For reporting windows and resets, see [Data centers](../README.md#data-centers).
 

@@ -161,6 +161,8 @@ export function toolPicker(onCover) {
       byId("project-note").textContent = t3
         ? "Choose a trusted T3 project to read recent messages and review follow-ups before sending."
         : "Choose a trusted folder for follow-ups. Sessions outside it stay read-only. Review each prompt before sending.";
+      if (tool.id === "emdash") byId("project-note").textContent += " Provider links are experimental.";
+      if (["cursor", "antigravity"].includes(tool.id)) byId("project-note").textContent += " Signed-in delivery is unverified.";
       chooseProject.textContent = reviewed ? "Choose another trusted folder…" : "Enable reviewed prompts…";
     }
     command.hidden = enabled || chooser;

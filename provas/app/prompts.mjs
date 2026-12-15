@@ -13,8 +13,10 @@ import { fixtures, SESSION } from "./tool-fixtures.mjs";
 const stores = fixtures();
 const tools = createTools({ initial: "codex", allowed: ["codex", "pi"], prompts: ["codex"], ...stores });
 const deliveries = [];
+let note, clockSkew = 0;
 const prompts = createPrompts({
-  delivery: (target) => ({ route: "codex", async send(message) {
+  now: () => Date.now() + clockSkew,
+  delivery: (target) => ({ route: "codex", note, async send(message) {
     deliveries.push({ target, message });
     return { status: "completed", reply: "Received <img src=x> & <script>plain text</script>" };
   } }),
@@ -74,6 +76,21 @@ try {
   await wait(input + ".readOnly");
   assert.equal(deliveries.length, 0);
   assert.equal(await read('document.activeElement.textContent'), "Edit");
+  const reviewTime = await read('document.querySelector(".tl-atualizado").textContent');
+  await wait(`document.querySelector(".tl-atualizado").textContent !== ${JSON.stringify(reviewTime)}`);
+  assert.ok(await read(input + ".readOnly"), "passive polling preserves the reviewed ticket");
+  note = "This will queue behind the active turn.";
+  await wait("!" + input + ".readOnly");
+  assert.equal(await read(input + ".value"), draft);
+  assert.equal(deliveries.length, 0);
+  await click(".tl-submit:not([hidden])");
+  assert.ok(await read("document.querySelector('.tl-write').textContent.includes('queue behind')"));
+  clockSkew = 181000;
+  await wait("!" + input + ".readOnly");
+  assert.equal(await read(input + ".value"), draft);
+  assert.equal(deliveries.length, 0);
+  await click(".tl-submit:not([hidden])");
+  assert.ok(await read(input + ".readOnly"));
   await viewport(390, 844);
   await shot("mobile-review");
   await viewport(320, 568);
@@ -98,7 +115,7 @@ try {
   assert.equal(await read('document.querySelectorAll(".tl-submit:not([hidden])").length'), 0);
   assert.equal(deliveries.length, 1);
   await shot("mobile-draft");
-  console.log("Prompt editor OK. Stable focus, review, room isolation, mobile sizes, draft-only access and one verified receipt.");
+  console.log("Prompt editor OK. Stable focus, queue changes, expired reviews, room isolation, mobile sizes, draft-only access and one verified receipt.");
 } finally {
   await browser?.fechar();
   await server.fechar();

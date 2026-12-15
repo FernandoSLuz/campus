@@ -646,3 +646,33 @@ test("full T3 needs a separate delivery transport, including in a mixed picker",
   const catalog = await fetch("http://127.0.0.1:" + service.port + "/tools.json").then(json);
   assert.deepEqual(catalog.reviewTools, ["pi"]);
 });
+
+test("screen polling cannot evict a reviewed prompt, extend its lifetime or change its route", async t => {
+  const f = await fixture(t);
+  const offer = (screen = id) => fetch(f.base + "/tela/" + id, { headers: { "X-Campus-Screen": screen } }).then(json).then(r => r.prompt);
+  const first = await offer();
+  const sibling = await offer(SESSION);
+  assert.ok(first.ticket);
+  assert.notEqual(first.ticket, sibling.ticket);
+  for (let i = 0; i < 270; i++) {
+    const active = await offer();
+    assert.equal(active.ticket, first.ticket);
+    assert.equal(active.expiresAt, first.expiresAt);
+  }
+  assert.equal((await send(f.base, sibling.ticket)).status, 200);
+  assert.equal((await send(f.base, first.ticket)).status, 409);
+  const busy = await offer();
+  f.room.estado = "trabalhando";
+  const queued = await offer();
+  assert.notEqual(busy.ticket, queued.ticket);
+  assert.match(queued.note, /queue/);
+  f.room.estado = "parado";
+  assert.equal((await send(f.base, busy.ticket)).status, 409);
+  const last = await offer();
+  f.clock.ms += 180000;
+  const next = await offer();
+  assert.notEqual(last.ticket, next.ticket);
+  assert.equal(next.expiresAt, f.clock.ms + 180000);
+  assert.equal((await send(f.base, last.ticket)).status, 409);
+  assert.equal(f.calls.length, 1);
+});

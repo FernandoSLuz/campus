@@ -32,6 +32,7 @@ export function createPrompts({ delivery, reviewTools = [], now = Date.now }) {
   const tickets = new Map();
   const active = new Map();
   let closed = false;
+  let revision = 0;
 
   async function destination(source, room, world) {
     if (reviewTools.length && !reviewTools.includes(source.id)) return { reason: "Sending is off for this tool." };
@@ -57,19 +58,35 @@ export function createPrompts({ delivery, reviewTools = [], now = Date.now }) {
     if (!handler?.send) return { reason: handler?.reason ?? "Sending is unavailable." };
     const key = JSON.stringify([target.local ? null : host.id, handler.identity ?? [tool, record.session]]);
     const label = [findTool(tool).name, host.nome, project.nome, room.nome].filter((s, i, a) => s && a.indexOf(s) === i).join(" / ");
-    const binding = JSON.stringify([target, room.id, running, running && record.updated ? record.updated : room.atualizadaEm, room.modelo, room.provedor, label, handler.route]);
+    const binding = JSON.stringify([target, room.id, running, running && record.updated ? record.updated : room.atualizadaEm, room.modelo, room.provedor, label, handler.route, handler.note, key]);
     return { key, binding, handler, label, running };
   }
 
-  async function offer(source, room, world) {
+  async function offer(source, room, world, screen) {
+    const before = revision;
     const route = await destination(source, room, world);
+    if (closed || revision !== before) return { reason: "Refresh the destination before sending." };
+    // A random per-monitor id only groups reads. It never supplies a route
+    // or authorizes a write. Polling does not renew, mint or evict tickets.
+    const view = typeof screen === "string" && /^[a-f0-9-]{36}$/i.test(screen) ? screen : null;
+    const time = now();
+    let ticket;
+    for (const [id, entry] of tickets) {
+      if (entry.expires <= time) tickets.delete(id);
+      else if (view && entry.view === view && entry.source === source) {
+        if (route?.handler && entry.binding === route.binding) ticket = id;
+        else tickets.delete(id);
+      }
+    }
     if (!route?.handler) return route ?? { reason: "No live destination for this screen." };
     if (active.has(route.key)) return { reason: "A message is in progress." };
-    for (const [id, ticket] of tickets) if (ticket.expires <= now()) tickets.delete(id);
-    while (tickets.size >= 256) tickets.delete(tickets.keys().next().value);
-    const ticket = randomUUID();
-    tickets.set(ticket, { source, roomId: room.id, key: route.key, binding: route.binding, expires: now() + LIFETIME });
-    return { ticket, label: route.label, route: route.handler.route, note: route.running ? "This will queue behind the active turn." : route.handler.note };
+    if (!ticket) {
+      if (tickets.size >= 256) return { reason: "Too many open reviews. Try again in a few minutes." };
+      ticket = randomUUID();
+      tickets.set(ticket, { source, view, roomId: room.id, key: route.key, binding: route.binding, expires: time + LIFETIME });
+    }
+    return { ticket, expiresAt: tickets.get(ticket).expires, label: route.label, route: route.handler.route,
+      note: route.running ? "This will queue behind the active turn." : route.handler.note };
   }
 
   async function accept(req, port, invalidate) {
@@ -92,6 +109,7 @@ export function createPrompts({ delivery, reviewTools = [], now = Date.now }) {
     if (active.size >= 3) return { status: 429, body: { error: "Other sends are in progress. Please wait." } };
     const { source, roomId, key } = entry;
     const controller = new AbortController();
+    revision++;
     active.set(key, controller);
     for (const [id, ticket] of tickets) if (ticket.key === key) tickets.delete(id);
     let sending = false;

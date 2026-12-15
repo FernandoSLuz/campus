@@ -244,6 +244,7 @@ export function criarTela({ readSession = null, compose = false, aoFechar = () =
   let temporizador = null;
   let controlador = null;
   let geracao = 0;
+  const screenId = composer && globalThis.crypto?.randomUUID?.();
 
   const parar = () => {
     clearTimeout(temporizador);
@@ -326,7 +327,10 @@ export function criarTela({ readSession = null, compose = false, aoFechar = () =
     controlador?.abort();
     controlador = new AbortController();
     try {
-      const resposta = await buscar(sourcePath(`/tela/${encodeURIComponent(sala)}`), { signal: controlador.signal, cache: "no-store" });
+      const resposta = await buscar(sourcePath(`/tela/${encodeURIComponent(sala)}`), {
+        signal: controlador.signal, cache: "no-store",
+        ...(screenId && { headers: { "X-Campus-Screen": screenId } }),
+      });
       if (minha !== geracao) return;
       if (resposta.status === 404) {
         mostrarAviso(P.semSala);

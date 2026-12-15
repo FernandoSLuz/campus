@@ -214,7 +214,7 @@ export function criarServidor({ vivo: primaryWorld, porta = 4317, aceitar = [], 
         const body = await lerTela(sala, mundo, source);
         // Never cache a capability with the shared conversation snapshot.
         const prompt = access && req.method === "GET" && directRequest(req, servidor.address().port)
-          ? await access.offer(source, sala, mundo) : null;
+          ? await access.offer(source, sala, mundo, req.headers["x-campus-screen"]) : null;
         // An old content request can finish after the desktop switched to read-only.
         if (access !== prompts) return json(409, JSON.stringify({ erro: "Access changed. Reload the screen." }));
         if (prompt) return json(200, JSON.stringify({ ...JSON.parse(body), prompt }));
