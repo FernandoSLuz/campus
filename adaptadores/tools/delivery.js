@@ -5,6 +5,7 @@ import { accessSync, constants, readdirSync, readFileSync, realpathSync, statSyn
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { deliveryIdentity } from "./identity.js";
 import { orcaName } from "./locations.js";
 
 const binary = {
@@ -156,34 +157,56 @@ function native(tool, target) {
 
 // Keep CLI output private to the sending tab. An exit, invalid receipt, lost
 // response or timeout is never treated as permission to retry a prompt.
-function run(program, args, input, { cwd, env, timeoutMs, signal }) {
+function run(program, args, input, { cwd, env, timeoutMs, signal, text = false }) {
   return new Promise((resolve, reject) => {
+    signal?.throwIfAborted();
     const [file, ...prefix] = program;
     const child = spawn(file, [...prefix, ...args], {
       cwd, env, windowsHide: true, shell: false, stdio: ["pipe", "pipe", "ignore"],
     });
     const buffers = [];
     let bytes = 0;
+    let aborted = false;
+    let truncated = false;
+    let fallback;
     function stop() {
+      if (aborted) return;
+      aborted = true;
+      // Keep the destination locked until close. An inherited pipe in a
+      // descendant may outlive the receiver, so bound the final drain.
+      fallback = setTimeout(() => {
+        child.stdout.destroy();
+        child.stdin.destroy();
+        finish(false);
+      }, 2000);
       child.kill("SIGKILL");
-      finish(false);
     }
     const timer = setTimeout(stop, timeoutMs);
     function finish(ok) {
       clearTimeout(timer);
+      clearTimeout(fallback);
       signal?.removeEventListener("abort", stop);
-      if (ok) resolve(Buffer.concat(buffers).toString("utf8"));
-      else reject(new Error("The tool did not confirm delivery"));
+      if (!ok || aborted) return reject(new Error("The tool did not confirm delivery"));
+      const data = Buffer.concat(buffers);
+      if (!truncated) return resolve(data.toString("utf8"));
+      // Keep incomplete trailing code points out of the preview.
+      const preview = new TextDecoder().decode(data, { stream: true });
+      resolve(preview + "\n\n[Reply truncated. Open the original session for the full text.]");
     }
-    child.on("error", () => finish(false));
+    child.on("error", stop);
     child.stdin.on("error", () => {}); // A tool can exit before reading its pipe.
+    child.stdout.on("error", stop);
     child.stdout.on("data", (chunk) => {
-      bytes += chunk.length;
-      if (bytes > limit) return stop();
+      if (aborted || truncated) return;
+      if (bytes + chunk.length > limit) {
+        if (!text) return stop();
+        truncated = true;
+        chunk = chunk.subarray(0, limit - bytes);
+      }
       buffers.push(chunk);
+      bytes += chunk.length;
     });
-    child.on("close", (code) => finish(code === 0));
-    if (signal?.aborted) return stop();
+    child.once("close", (code) => finish(code === 0));
     signal?.addEventListener("abort", stop, { once: true });
     child.stdin.end(input);
   });
@@ -210,13 +233,14 @@ export function createDelivery({ env = process.env, root, allowed, t3Send, t3CLI
   const childEnv = toolEnvironment(env);
   return function resolveDelivery(target) {
     const { tool } = target;
+    const identity = deliveryIdentity(tool, target);
     if (!allowed.includes(tool)) return { reason: "Sending is off for this tool." };
     if (bridge) {
       if (directory && target.local && target.cwd && !canonicalDirectory(directory, target.cwd)) {
         return { reason: "Choose the trusted folder for this session." };
       }
       return {
-        route: "bridge",
+        route: "bridge", identity,
         async send(message, requestId, signal) {
           const { environment, local, project, session, workspace, cwd, kind } = target;
           const data = { version: 1, requestId, tool, environment, local, project, session, workspace, cwd, kind, message };
@@ -233,8 +257,8 @@ export function createDelivery({ env = process.env, root, allowed, t3Send, t3CLI
       };
     }
     if (tool === "t3" && t3Send) return {
-      route: "T3 connection",
-      send: (message, requestId) => t3Send({ ...target, message, requestId }),
+      route: "T3 connection", identity,
+      send: (message, requestId, signal) => t3Send({ ...target, message, requestId, signal }),
     };
     if (tool === "t3" && (!t3CLI || !target.local)) return { reason: "This environment needs a separate T3 send connection." };
     const driver = tool === "emdash" ? target.driver : tool;
@@ -246,11 +270,14 @@ export function createDelivery({ env = process.env, root, allowed, t3Send, t3CLI
     if (!cwd) return { reason: directory
       ? "This session is outside the trusted folder or its working directory is unavailable."
       : "This workspace needs a trusted prompt folder on the host." };
-    const note = command.textFlag ? "Orca puts the prompt in the local process list."
+    const detail = command.textFlag ? "Orca puts the prompt in the local process list."
       : command.file ? "Paseo reads the prompt from a temporary local file."
       : !target.cwd && tool !== "t3" ? "This tool uses the selected host folder." : undefined;
+    const review = tool === "emdash" ? "Experimental provider link. Check the session in Emdash first."
+      : ["cursor", "antigravity"].includes(tool) ? "Signed-in delivery is unverified for this tool." : "";
+    const note = [detail, review].filter(Boolean).join(" ") || undefined;
     return {
-      route: binary[driver], note,
+      route: binary[driver], note, identity,
       async send(message, requestId, signal) {
         let tmp;
         try {
@@ -262,14 +289,17 @@ export function createDelivery({ env = process.env, root, allowed, t3Send, t3CLI
             args.push(path);
           } else if (command.textFlag) args.push("--text=" + message);
           const raw = await run(program, args, command.file || command.textFlag ? "" : message,
-            { cwd, env: childEnv, timeoutMs, signal });
+            { cwd, env: childEnv, timeoutMs, signal, text: !command.receipt });
           if (command.receipt) {
             const receipt = JSON.parse(raw);
             if (!receipt || typeof receipt !== "object" || Array.isArray(receipt) ||
                 receipt.error || receipt.ok === false || receipt.success === false || receipt.accepted === false ||
                 ["error", "failed", "rejected", "permission", "timeout", "cancelled"].includes(receipt.status) ||
                 (driver === "paseo" && (receipt.agentId !== target.session || !["queued", "sent"].includes(receipt.status))) ||
-                (driver === "t3" && receipt.threadId && receipt.threadId !== target.session) ||
+                (driver === "t3" && (receipt.threadId !== target.session ||
+                  !["started", "queued", "steered", "restarted"].includes(receipt.delivery) ||
+                  typeof receipt.messageId !== "string" || !receipt.messageId.trim() ||
+                  (receipt.status != null && !["preparing", "queued", "starting", "running", "waiting", "completed"].includes(receipt.status)))) ||
                 !Object.keys(receipt).length) throw new Error("Invalid submission receipt");
             if (driver === "orca") {
               const accepted = receipt.result?.receipt;

@@ -35,10 +35,12 @@ function columns(db, table, required) {
   if (!required.every((key) => names.has(key))) throw new Error("unsupported");
   return names;
 }
-function select(db, table, keys, order, optional = []) {
+function select(db, table, keys, order, optional = [], parent) {
   const names = columns(db, table, keys);
   const fields = [...keys, ...optional.filter((key) => names.has(key))];
-  return db.prepare(`SELECT ${fields.join(", ")} FROM ${table} ORDER BY ${order} DESC, id LIMIT ?`).all(MAX_ROWS + 1);
+  // Apply the filter before the row limit so child sessions cannot evict their parent.
+  const filter = parent && names.has(parent) ? ` WHERE ${parent} IS NULL` : "";
+  return db.prepare(`SELECT ${fields.join(", ")} FROM ${table}${filter} ORDER BY ${order} DESC, id LIMIT ?`).all(MAX_ROWS + 1);
 }
 
 function codex(db) {
@@ -51,18 +53,18 @@ function codex(db) {
 }
 function opencode(db) {
   return select(db, "session", ["id", "directory", "time_updated"], "time_updated",
-    ["model", "time_created", "time_archived", "parent_id"]).map((row) => {
+    ["model", "time_created", "time_archived"], "parent_id").map((row) => {
     const model = json(row.model);
     return { id: row.id, cwd: row.directory, provider: model?.providerID,
       model: model?.id ?? model?.modelID ?? (model === null ? row.model : null),
-      created: row.time_created, updated: row.time_updated, archived: !!row.time_archived, parent: row.parent_id };
+      created: row.time_created, updated: row.time_updated, archived: !!row.time_archived };
   });
 }
 function hermes(db) {
   return select(db, "sessions", ["id", "started_at"], "started_at",
-    ["cwd", "model", "ended_at", "message_count", "tool_call_count", "archived", "parent_session_id"]).map((row) => ({
+    ["cwd", "model", "ended_at", "message_count", "tool_call_count", "archived"], "parent_session_id").map((row) => ({
     id: row.id, cwd: row.cwd, model: row.model, created: row.started_at, updated: row.ended_at ?? row.started_at,
-    archived: !!row.archived, parent: row.parent_session_id, messages: row.message_count, calls: row.tool_call_count,
+    archived: !!row.archived, messages: row.message_count, calls: row.tool_call_count,
   }));
 }
 
@@ -91,7 +93,7 @@ function emdash(db) {
     chats.has("deletion_tombstone") && "c.deletion_tombstone IS NULL",
     projects.has("deleted_at") && "p.deleted_at IS NULL",
   ].filter(Boolean).join(" AND ");
-  const rows = db.prepare(`SELECT c.id, c.updated_at AS updated, p.name AS cwd, p.id AS projectId,
+  const rows = db.prepare(`SELECT c.id, c.updated_at AS updated, p.name AS project, p.id AS projectId,
       ${chats.has("provider") ? "c.provider" : "NULL"} AS provider,
       ${tasks.has("archived_at") ? "t.archived_at" : "NULL"} AS archived
     FROM conversations c LEFT JOIN tasks t ON t.id = c.task_id

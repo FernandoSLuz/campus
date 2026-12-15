@@ -236,7 +236,7 @@ test("native delivery routes each driver to exact arguments, folders and input, 
       console.log(JSON.stringify({ ok: true, result: { status: "accepted", receipt: {
         v: 1, kind: "chat", orcaSessionId: "${id}", requestId: "test", delivery: "admitted_submitted",
       } } }));
-    } else console.log(args.includes("--json") ? JSON.stringify({ ok: true }) : "ack");
+    } else console.log(args.includes("--json") ? JSON.stringify({ threadId: args[2], messageId: "m1", delivery: "started" }) : "ack");
   `);
   const env = { HOME: root, NODE_OPTIONS: "--unknown", API_KEY: SECRET, T3_CAMPUS_TOKEN_FILE: SECRET };
   for (const tool of all) env["CAMPUS_" + tool.toUpperCase() + "_BIN"] = file;
@@ -246,6 +246,7 @@ test("native delivery routes each driver to exact arguments, folders and input, 
       agent: id, file: join(root, id + ".jsonl"), driver: "codex", linkedSession: id };
     const handler = delivery(target);
     assert.ok(handler.send, tool + " " + (handler.reason ?? ""));
+    if (["cursor", "antigravity", "emdash"].includes(tool)) assert.match(handler.note, /unverified|Experimental/);
     const result = await handler.send(message, "example");
     assert.equal(result.status, ["t3", "paseo", "orca"].includes(tool) ? "submitted" : "completed");
     if (result.status === "completed") assert.equal(result.reply, "ack");
@@ -338,7 +339,7 @@ test("project-mode T3 uses only its CLI, projects chat safely and queues on the 
     else if (args[1] === "show" && args[2] === thread.threadId) console.log(JSON.stringify({thread, messages: [
       {role:"assistant", text:"fictional reply", runId:"abc"}, {role:"system", text:"${SECRET}"}]}));
     else if (args[1] === "send" && args[2] === thread.threadId && args[3] === "-" &&
-      readFileSync(0, "utf8") === ${JSON.stringify(message)}) console.log('{"ok":true}');
+      readFileSync(0, "utf8") === ${JSON.stringify(message)}) console.log(JSON.stringify({ threadId: thread.threadId, delivery: "queued", messageId: "m1" }));
     else process.exit(3);
   `);
   const service = await principal(["--tool", "t3", "--t3-project", root, "--port", "0", "--screen", "content", "--prompts", "t3"],
@@ -379,10 +380,127 @@ test("a bridge respects a selected local folder and a CLI cannot acknowledge a d
   assert.ok(bridge(target).send);
   assert.equal(bridge({ ...target, cwd: tmpdir() }).send, undefined);
   const local = createDelivery({ allowed: all, env: { CAMPUS_T3_BIN: path }, t3CLI: true });
-  for (const json of [{}, { ok: false }, { error: "failed" }, { threadId: "other" }]) {
+  for (const json of [{}, { ok: false }, { error: "failed" }, { threadId: "other" },
+    { foo: "bar" }, { delivery: "queued" }, { threadId: id }, { threadId: id, messageId: "m", delivery: "unknown" },
+    { threadId: id, delivery: "queued", status: "cancelled" }, { threadId: id, delivery: "failed" }]) {
     writeFileSync(path, `console.log(${JSON.stringify(JSON.stringify(json))})`);
     await assert.rejects(local(target).send("test", "request"));
   }
-  writeFileSync(path, 'console.log(JSON.stringify({ delivery: "queued" }))');
+  writeFileSync(path, `console.log(JSON.stringify({ threadId: "${id}", delivery: "queued", messageId: "m" }))`);
   assert.deepEqual(await local(target).send("test", "request"), { status: "queued" });
+});
+
+test("two visible wrappers, or a hidden one, may not share a delivery target", () => {
+  for (const [tool, pointer] of [
+    ["emdash", { driver: "codex", linkedSession: id }],
+    ["orca", { agent: id, live: true, kind: "Chat" }],
+  ]) {
+    for (const conflict of [{}, { archived: true }, { state: "running", live: true }]) {
+      const targets = new Map();
+      const rows = [{ id: "first", ...pointer }, { id: "second", ...pointer, ...conflict }];
+      const projected = projectSessions(tool, { rows }, { targets });
+      assert.equal(projected.data.threads.length, 2);
+      assert.equal(targets.size, 0, tool);
+      assert.doesNotMatch(JSON.stringify(projected.data), new RegExp(id));
+    }
+    const targets = new Map();
+    projectSessions(tool, { rows: [{ id: "first", ...pointer }] }, { targets });
+    assert.equal(targets.size, 1);
+  }
+  const targets = new Map();
+  projectSessions("emdash", { rows: [
+    { id: "one", driver: "codex", linkedSession: id },
+    { id: "two", driver: "codex", linkedSession: id.toUpperCase() },
+    { id: "three", driver: "claude", linkedSession: id },
+  ] }, { targets });
+  assert.deepEqual([...targets.values()].map(t => t.session), ["three"]);
+});
+
+test("a legacy project label stays a label when the host chooses a trusted bridge folder", (t) => {
+  const f = fixtures();
+  t.after(f.close);
+  const targets = new Map();
+  const read = readTool("emdash", { ...f, targets });
+  assert.equal(read.data.projetos[0].nome, "Luna");
+  const [row] = targets.values();
+  assert.equal(row.cwd, undefined);
+  const bridge = f.write("bridge.mjs", "process.exit(1)");
+  const delivery = createDelivery({ root: f.home, allowed: ["emdash"], env: { CAMPUS_PROMPT_BRIDGE: bridge } });
+  assert.equal(delivery({ ...row, tool: "emdash", local: true }).route, "bridge");
+});
+
+test("a child session cannot replace a parent in the directory or receive a direct prompt", (t) => {
+  const f = fixtures();
+  t.after(f.close);
+  f.env.OPENCODE_DB = f.db("children/open.db", `CREATE TABLE session(id TEXT, directory TEXT, time_updated INTEGER, parent_id TEXT);
+    INSERT INTO session VALUES ('parent', '/home/Atlas', 1, NULL), ('child', '/home/Atlas', 2, 'parent');`);
+  f.env.HERMES_HOME = f.path("children");
+  f.db("children/state.db", `CREATE TABLE sessions(id TEXT, started_at INTEGER, parent_session_id TEXT);
+    INSERT INTO sessions VALUES ('parent', 1, NULL), ('child', 2, 'parent');`);
+  for (const tool of ["opencode", "hermes"]) {
+    const targets = new Map();
+    const read = readTool(tool, { ...f, targets });
+    assert.equal(read.data.threads.length, 1, tool);
+    assert.deepEqual([...targets.values()].map(t => t.session), ["parent"]);
+  }
+});
+
+test("a long successful text reply is drained, capped and marked, while receipts must fit in full", async (t) => {
+  const root = temp(t);
+  const script = join(root, "receiver.mjs");
+  writeFileSync(script, 'process.stdin.resume(); process.stdout.write("☀".repeat(300000));');
+  const env = { CAMPUS_CODEX_BIN: script, CAMPUS_T3_BIN: script };
+  const local = createDelivery({ allowed: all, root, env, t3CLI: true });
+  const target = { local: true, session: id, cwd: root };
+  const reply = await local({ ...target, tool: "codex" }).send(message);
+  assert.equal(reply.status, "completed");
+  assert.ok(reply.reply.startsWith("☀"));
+  assert.doesNotMatch(reply.reply, /�/);
+  assert.match(reply.reply, /truncated/i);
+  assert.ok(Buffer.byteLength(reply.reply) < 66000);
+  await assert.rejects(local({ ...target, tool: "t3" }).send(message));
+});
+
+test("an already cancelled request cannot start a receiver", async (t) => {
+  const root = temp(t);
+  const script = join(root, "receiver.mjs");
+  writeFileSync(script, 'console.log("ok")');
+  const local = createDelivery({ allowed: all, root, env: { CAMPUS_CODEX_BIN: script } });
+  await assert.rejects(local({ tool: "codex", session: id, cwd: root }).send(message, id, AbortSignal.abort()), { name: "AbortError" });
+});
+
+test("a wrapper and a native tab cannot send into the same conversation concurrently", async (t) => {
+  const root = temp(t);
+  const receiver = join(root, "receiver.mjs");
+  writeFileSync(receiver, "process.exit(1)");
+  const deliver = createDelivery({ root, allowed: all, env: { CAMPUS_CODEX_BIN: receiver } });
+  const started = Promise.withResolvers();
+  const done = Promise.withResolvers();
+  t.after(() => done.resolve({ status: "submitted" }));
+  const sources = new Map();
+  for (const tool of ["codex", "emdash"]) {
+    const room = { id: tool + "-one", projeto: "one", ambiente: tool + "-local", estado: "parado" };
+    const world = { modo: tool, salas: [room], ambientes: [{ id: room.ambiente, local: true }],
+      projetos: [{ id: room.projeto, ambiente: room.ambiente }], provedores: [] };
+    sources.set(tool, { id: tool, vivo: { atual: () => world, atualizar: () => world }, tela: () => ({}),
+      targetFor: () => ({ session: tool === "codex" ? id : "wrapper", driver: "codex", linkedSession: id, cwd: root }) });
+  }
+  const base = await start(t, { source: tool => sources.get(tool), close() {} }, target => {
+    const route = deliver(target);
+    assert.ok(route.send);
+    return { ...route, send: () => { started.resolve(); return done.promise; } };
+  });
+  const offer = async tool => (await fetch(base + "/tela/" + tool + "-one?tool=" + tool).then(json)).prompt;
+  const one = await offer("codex");
+  const two = await offer("emdash");
+  assert.ok(one?.ticket && two?.ticket);
+  const first = send(base, one.ticket);
+  try {
+    await Promise.race([started.promise, first.then(() => assert.fail("sender never started"))]);
+    assert.equal((await offer("emdash")).ticket, undefined);
+    assert.equal((await send(base, two.ticket)).status, 409);
+  } finally {
+    done.resolve({ status: "submitted" });
+    assert.equal((await first).status, 200);
+  }
 });

@@ -50,7 +50,7 @@ export function createPrompts({ delivery, reviewTools = [], now = Date.now }) {
     const target = { ...record, tool, environment: host.id, local: !!host.local };
     const handler = delivery(target);
     if (!handler?.send) return { reason: handler?.reason ?? "Sending is unavailable." };
-    const key = JSON.stringify([tool, host.id, record.session]);
+    const key = JSON.stringify([target.local ? null : host.id, handler.identity ?? [tool, record.session]]);
     const label = [findTool(tool).name, host.nome, project.nome, room.nome].filter((s, i, a) => s && a.indexOf(s) === i).join(" / ");
     const binding = JSON.stringify([target, room.id, running, running && record.updated ? record.updated : room.atualizadaEm, room.modelo, room.provedor, label, handler.route]);
     return { key, binding, handler, label, running };
