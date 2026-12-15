@@ -1,6 +1,6 @@
 # Campus
 
-[![Campus checks](https://github.com/FernandoSLuz/campus/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/FernandoSLuz/campus/actions/workflows/checks.yml) · [Downloads](https://github.com/FernandoSLuz/campus/releases) · [MIT license](LICENSE) · [Contribute](CONTRIBUTING.md) · [Buy me a coffee](https://www.buymeacoffee.com/fernandosluz)
+[![Campus checks](https://github.com/FernandoSLuz/campus/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/FernandoSLuz/campus/actions/workflows/checks.yml) · [Get Campus](https://fernandosluz.github.io/campus/) · [All releases](https://github.com/FernandoSLuz/campus/releases) · [MIT license](LICENSE) · [Contribute](CONTRIBUTING.md) · [Buy me a coffee](https://www.buymeacoffee.com/fernandosluz)
 
 **Explore your coding sessions as a world.** Each room holds a conversation. Find the agent waiting for an answer, check which provider is running low, or open a desk to review a follow-up.
 

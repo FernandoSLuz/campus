@@ -7,6 +7,10 @@ import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { abrirNavegador } from "../provas/app/navegador.mjs";
 
+const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url)));
+const owner = readFileSync(new URL("../LICENSE", import.meta.url), "utf8").match(/^Copyright \(c\) \d{4} (.+)$/m)?.[1];
+assert.ok(owner, "Missing project credit in LICENSE");
+
 const root = fileURLToPath(new URL("..", import.meta.url));
 const temp = mkdtempSync(join(tmpdir(), "campus-page-"));
 const folder = join(temp, "campus");
@@ -41,7 +45,7 @@ async function viewport(width, height) {
   await read("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))");
 }
 async function checkWidth() {
-  const overflow = await read(`[...document.querySelectorAll("body,main,header,footer,.wrap,.views,.files,.downloads,pre,summary,figcaption")].filter(
+  const overflow = await read(`[...document.querySelectorAll("body,main,header,footer,.wrap,.views,.files,.downloads,pre,summary,figcaption,footer .links,footer .links a,.credits,.credits p")].filter(
     el=>el.scrollWidth>el.clientWidth+1).map(el => [el.tagName,el.className, el.scrollWidth, el.clientWidth])`);
   assert.deepEqual(overflow, []);
 }
@@ -58,6 +62,11 @@ try {
   await wait("document.readyState==='complete' && document.querySelector('#copy:not([hidden])')");
   assert.deepEqual(await read("Array.from(document.images).filter(i=>!i.complete||!i.naturalWidth).map(i=>i.src)"), []);
   const links = await read("Array.from(document.links,l=>l.href)");
+  assert.equal(await read("document.querySelector('footer .credits strong')?.textContent ?? ''"), owner);
+  assert.match(await read("document.querySelector('footer .credits').innerText"), /independent of T3 Code, Ping Labs/);
+  const notices = await read(`document.querySelector('footer a[href$="/THIRD_PARTY_NOTICES.md"]')?.href`);
+  assert.ok(notices?.endsWith(`/blob/v${version}/THIRD_PARTY_NOTICES.md`), "Missing versioned notices");
+  assert.match(await read("document.querySelector('#integrate').innerText"), /Node\.js 24 or 26/);
   assert.equal(await read("document.querySelectorAll('.gallery a').length"), views.length);
   assert.equal(await read("document.querySelectorAll('.shot img[alt]').length"), views.length);
   assert.equal(await read("document.querySelectorAll('a[aria-label] img').length"), 0);
@@ -103,6 +112,9 @@ try {
     if ([1440, 390].includes(width)) await shot("downloads-" + width);
     await read("document.getElementById('integrate').scrollIntoView({block:'center'})");
     if ([1440, 390].includes(width)) await shot("developer-" + width);
+    await read("document.querySelector('footer').scrollIntoView({block:'end'})");
+    assert.ok(await read("[...document.querySelectorAll('footer .links a')].every(el=>el.getBoundingClientRect().height>=43)"));
+    if ([1440, 390, 320].includes(width)) await shot("credits-" + width);
     await read("document.querySelector('input').click()");
     console.log("No clipping in all four screenshots and expanded downloads at", width);
   }
@@ -126,6 +138,9 @@ try {
   await read("document.querySelector('#linux summary').click(); document.querySelector('[value=flight]').click()");
   assert.deepEqual(await read(active), ["view-flight"]);
   assert.equal(await read("document.querySelectorAll('#linux[open] a').length"), 8);
+  const linux = await read("document.getElementById('linux').innerText");
+  for (const requirement of ["glibc 2.28", "xdg-open", "Zenity", "KDialog"]) assert.ok(linux.includes(requirement), requirement);
+  assert.equal(await read("document.querySelector('footer .credits strong').innerText"), owner);
   assert.deepEqual(unknown, []);
   console.log("Passed nested path, static-only policy, assets, keyboard, platform suggestions and no-script navigation");
 } finally {
