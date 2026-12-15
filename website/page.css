@@ -238,6 +238,17 @@ footer .brand { font-size: 1.35rem; }
   .steps li { padding-left: 2.6rem; }
   .steps li::before { width: 1.9rem; height: 1.9rem; }
 }
+/* Keep touch targets and text at the user's chosen size on narrow screens. */
+@media (max-width: 18em) {
+  figcaption { flex-wrap: wrap; row-gap: 0; }
+  .downloads, .notice { padding: .65rem; }
+  #platforms summary {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .1rem .4rem;
+  }
+  #platforms summary small { grid-area: 2 / 1; }
+  #platforms summary::after { grid-area: 1 / 2 / 3; }
+  .files a { padding-inline: .5rem; gap: .4rem; }
+}
 @media (forced-colors: active) {
   .notice { border: 1px solid CanvasText; }
   .views label:has(:checked), .primary, .files a { border: 2px solid ButtonText; }
