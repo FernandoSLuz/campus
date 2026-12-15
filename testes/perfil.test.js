@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ehDeSoftware, perfilDeDesenho, RITMO_DE_PLACA, RITMO_DE_SOFTWARE } from "../pagina/perfil.js";
+import { pixelDensity, ehDeSoftware, perfilDeDesenho, RITMO_DE_PLACA, RITMO_DE_SOFTWARE } from "../pagina/perfil.js";
 
 const SOFTWARE = [
   "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
@@ -39,4 +39,15 @@ test("a URL vence a escolha, nos dois sentidos, e o ritmo fica entre 1 e o teto"
   assert.equal(perfilDeDesenho({ renderizador: PLACA[0], ritmo: 4 }).ritmo, 4);
   assert.equal(perfilDeDesenho({ renderizador: PLACA[0], ritmo: 60 }).ritmo, 12);
   assert.equal(perfilDeDesenho({ renderizador: PLACA[0], ritmo: 0.2 }).ritmo, 1);
+});
+
+test("resolution overrides share one idle budget across all views and preserve Light mode", () => {
+  assert.equal(pixelDensity(390, 840, 3, false), 1.5);
+  assert.equal(pixelDensity(390, 840, 3, false, 2), 2);
+  assert.equal(pixelDensity(390, 840, 3, true, 2, "detail"), 1);
+  assert.equal(pixelDensity(390, 840, 3, false, 1.5, "detail"), 2);
+  assert.equal(pixelDensity(1280, 720, 1, false, 1.5, "detail"), 1.25);
+  assert.ok(pixelDensity(1920, 1080, 2, false, 1.5, "economy") < .7);
+  assert.ok(pixelDensity(1920, 1080, 2, false, 1.5, "detail") ** 2 * 1920 * 1080 <= 5_000_001);
+  assert.equal(pixelDensity(3840, 2160, 2, false, 2, "detail"), 1);
 });

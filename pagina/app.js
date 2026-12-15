@@ -8,6 +8,7 @@ import { nomeDoCentro } from "/nucleo/uso.js";
 import { desenharLista, ligarTeclas, marcarAtual } from "./lista.js";
 import { andarEmFoco, andares, baiasDesenhadas, entradasESaidas, planoDeLonge, salasNoAndar } from "./mundo-para-cena.js";
 import { noAndar } from "/nucleo/mundo.js";
+import { bindResolution } from "./perfil.js";
 import { criarTela } from "./tela.js";
 import { conversationLink, createArchive, threadLink } from "./archive.js";
 import { criarPainelDeUso, exibirOpcao, identificarCentro } from "./uso.js";
@@ -24,6 +25,7 @@ const estado = { mundo: null, atual: null, andar: null, cena: null, erroDaCena: 
 estado.nasceu = document.visibilityState;
 estado.ligouEm = null;
 const parametros = new URLSearchParams(location.search);
+bindResolution(el("resolution"), el("tela"));
 // An explicit tool link already identifies a single source. With no source,
 // ask the host for capabilities only. A demo-only host keeps the original URL.
 let inventory = null;
@@ -199,7 +201,7 @@ el("acao-local").addEventListener("click", () => {
 const ajustes = el("ajustes");
 if (ajustes && "showPopover" in ajustes && globalThis.matchMedia) {
   // The static demo also has a World picker. Keep location and navigation readable.
-  const width = el("demo-world") ? 99 : 87;
+  const width = el("demo-world") ? 116 : 105;
   const compacta = matchMedia(`(max-width: ${width}em), (max-height: 510px)`);
   function disporAjustes() {
     if (ajustes.matches(":popover-open")) ajustes.hidePopover();

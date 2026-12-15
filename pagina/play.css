@@ -336,3 +336,6 @@
   [data-gameplay=flight] .play-tools { flex-wrap: wrap; max-width: calc(100% - 72px); }
   [data-gameplay=flight] .play-tools button { padding-inline: 6px; font-size: var(--apoio); }
 }
+#resolution-choice { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--apagado); margin: 8px 0; }
+#ajustes[popover] #resolution { font-size: 1rem; min-height: 44px; min-width: 125px; }
+#ajustes:not([popover]) #resolution-choice { margin: 0; gap: 4px; }

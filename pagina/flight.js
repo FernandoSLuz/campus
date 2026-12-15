@@ -5,7 +5,7 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { controls } from "./play-controls.js";
 import { roomKey, providerKey, projectKey, environmentKey } from "./play-directory.js";
-import { movementBudget, nomeDoRenderizador, perfilDeDesenho, watchViewport } from "./perfil.js";
+import { pixelDensity, movementBudget, nomeDoRenderizador, perfilDeDesenho, watchViewport } from "./perfil.js";
 import { buildAtlas, planetKey, moonKey, nearestPlanet, orbitalScene, inPlanetShadow, bearingTo } from "./flight-data.js";
 import { advance, approach, chaseLift, dockable, flightBounds, upcomingDock } from "./flight-pilot.js";
 import { sky, createPlanets, createJumpLanes, SUN_DIR } from "./flight-sky.js";
@@ -135,10 +135,11 @@ export function start(canvas, host, { theme }) {
     width = canvas.clientWidth;
     height = canvas.clientHeight;
     if (!width || !height) return;
-    renderer.setDrawingBufferSize(width, height, light ? 1 : Math.min(1.5, devicePixelRatio));
+    renderer.setDrawingBufferSize(width, height, pixelDensity(width, height, devicePixelRatio, light));
     configureComposer();
     wake();
   }
+  canvas.addEventListener("campus:resolution", resize, { signal });
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   const unwatch = watchViewport(canvas, (hidden) => {
@@ -546,7 +547,7 @@ export function start(canvas, host, { theme }) {
         rollAngle,
       });
 
-      const native = light ? 1 : Math.min(1.5, devicePixelRatio);
+      const native = pixelDensity(width, height, devicePixelRatio, light);
       const density = budget(width, height, native, light, moving, last && now - last);
       if (renderer.getPixelRatio() !== density) {
         renderer.setDrawingBufferSize(width, height, density);

@@ -219,7 +219,7 @@ for (const pack of ["escritorio-facetado", "estacao-orbital"]) {
       p.ambiente = andar.ambiente;
       campus.receber({ mundo: m, mudancas: [{ tipo: "tudo" }] });
     });
-    for (const [width, height] of [[844, 390], [812, 375], [568, 320], [320, 568], [390, 844], [1440, 908]]) {
+    for (const [width, height] of [[844, 390], [812, 375], [568, 320], [320, 568], [390, 844], [1440, 908], [1920, 1080]]) {
       await nav.enviar("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: width < 800 ? 2 : 1, mobile: width < 900 });
       await avaliar(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))));
       if (width < 760) await avaliar(() => document.querySelector("[data-rack=codex]").scrollIntoView());
@@ -283,7 +283,16 @@ for (const pack of ["escritorio-facetado", "estacao-orbital"]) {
         await nav.esperarPor('document.getElementById("ajustes").matches(":popover-open")');
       }
       if (width === 1440) {
+        // The resolution control shares the compact menu with motion on
+        // laptops. Preserve room for the current session and its location.
+        assert.ok(await avaliar(() => document.querySelector("#onde").clientWidth >= 180));
+        assert.ok(await avaliar(() => document.getElementById("ajustes").hasAttribute("popover")));
+        await avaliar(() => document.getElementById("ajustes").showPopover());
+        assert.ok(await avaliar(() => ["movimento", "resolution", "gameplay"].every(id => document.getElementById(id).offsetWidth > 0)));
+      }
+      if (width === 1920) {
         assert.equal(await avaliar(() => document.getElementById("ajustes").hasAttribute("popover")), false);
+        assert.ok(await avaliar(() => document.getElementById("resolution").offsetWidth > 0));
         assert.ok(await avaliar(() => document.getElementById("movimento").offsetWidth > 0));
       }
     }

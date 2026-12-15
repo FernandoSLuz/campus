@@ -23,7 +23,7 @@ import { ajustarCartazesSoltos, fatiar, indexarFrentes, juntar, juntarSala, norm
 import { criarSinalizacao } from "./sinalizacao.js";
 import { createSteam } from "./steam.js";
 import { criarEixos, ligarGestos, voltaCurta } from "./orbita.js";
-import { motionDensity, nomeDoRenderizador, perfilDeDesenho, watchViewport } from "./perfil.js";
+import { pixelDensity, motionDensity, nomeDoRenderizador, perfilDeDesenho, watchViewport } from "./perfil.js";
 import { T } from "/nucleo/textos.js";
 import { historyCount, isSessionView } from "/nucleo/tools.js";
 import { andarEmFoco, arrumarSensor, baiasDesenhadas, campusDoMundo, coresDosModelos, dadosDoAndar, plantaDoAndar, salasNoAndar, PONTE, DURACAO_DA_PASSAGEM } from "./mundo-para-cena.js";
@@ -107,7 +107,7 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
   let inteirica = false;
   const renderizador = new THREE.WebGLRenderer({ canvas, antialias: perfil.antialias, powerPreference: "low-power", preserveDrawingBuffer: true });
   // Modo leve: densidade de pixel 1 (o resto do modo leve está em `definirLeve`).
-  const densidade = (leve) => (leve ? 1 : Math.min(globalThis.devicePixelRatio || 1, 2));
+  const densidade = (leve) => pixelDensity(canvas.clientWidth, canvas.clientHeight, globalThis.devicePixelRatio, leve, 2);
   const tamanho = new THREE.Vector2();
   renderizador.setClearColor(estilo.fundo);
   renderizador.autoClear = false;
@@ -345,6 +345,8 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
     if (mudou) pedirQuadro();
   }
   observarEscala();
+  const changeResolution = () => pedirQuadro();
+  canvas.addEventListener("campus:resolution", changeResolution);
 
   function ajustarTamanho() {
     const l = Math.max(1, canvas.clientWidth);
@@ -4596,6 +4598,7 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
       if (idleMap != null) cancelIdleCallback(idleMap);
       desarmar();
       observador.disconnect();
+      canvas.removeEventListener("campus:resolution", changeResolution);
       unwatch();
       escala?.removeEventListener?.("change", observarEscala);
       canvas.removeEventListener("webglcontextlost", suspender);

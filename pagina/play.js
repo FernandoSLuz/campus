@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { createSteam } from "./steam.js";
-import { movementBudget, nomeDoRenderizador, perfilDeDesenho, watchViewport } from "./perfil.js";
+import { pixelDensity, movementBudget, nomeDoRenderizador, perfilDeDesenho, watchViewport } from "./perfil.js";
 import { createAvatar } from "./play-avatar.js";
 import { controls } from "./play-controls.js";
 import { createHUD } from "./play-hud.js";
@@ -111,7 +111,7 @@ export function createGame(canvas, host, { theme, mode, build }) {
     width = canvas.clientWidth;
     height = canvas.clientHeight;
     if (!width || !height) return;
-    nativeRatio = light ? 1 : Math.min(1.5, devicePixelRatio);
+    nativeRatio = pixelDensity(width, height, devicePixelRatio, light);
     renderer.setDrawingBufferSize(width, height, nativeRatio);
     perspective.aspect = width / height;
     perspective.fov = platform ? clamp(46 / perspective.aspect, 45, 55) : width < height ? 72 : 58;
@@ -124,6 +124,7 @@ export function createGame(canvas, host, { theme, mode, build }) {
     flat.updateProjectionMatrix();
     wake();
   }
+  canvas.addEventListener("campus:resolution", resize, { signal });
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   const unwatch = watchViewport(canvas, (hidden) => {
