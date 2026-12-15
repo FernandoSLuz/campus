@@ -65,7 +65,8 @@ async function checkSwitches(nav) {
 }
 
 const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const SAIDA = mkdtempSync(join(tmpdir(), "campus-site-proof-"));
+const supplied = process.argv[2];
+const SAIDA = supplied ? resolve(supplied) : mkdtempSync(join(tmpdir(), "campus-site-proof-"));
 const PREFIXO = "/t3-campus/";
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -77,9 +78,11 @@ const MIME = {
   ".txt": "text/plain; charset=utf-8",
 };
 
-const rBuild = spawnSync(process.execPath, [join(RAIZ, "scripts/montar-site.mjs"), SAIDA], { encoding: "utf8" });
-if (rBuild.status !== 0) throw new Error(`Static build failed: ${rBuild.stderr || rBuild.stdout}`);
-console.log(rBuild.stdout.trim());
+if (!supplied) {
+  const rBuild = spawnSync(process.execPath, [join(RAIZ, "scripts/montar-site.mjs"), SAIDA], { encoding: "utf8" });
+  if (rBuild.status !== 0) throw new Error(`Static build failed: ${rBuild.stderr || rBuild.stdout}`);
+  console.log(rBuild.stdout.trim());
+}
 
 let pedidosApiNoServidor = 0;
 const interrupted = new Set();
@@ -246,5 +249,5 @@ try {
 } finally {
   servidor.closeAllConnections();
   await new Promise((ok) => servidor.close(ok));
-  rmSync(SAIDA, { recursive: true, force: true });
+  if (!supplied) rmSync(SAIDA, { recursive: true, force: true });
 }

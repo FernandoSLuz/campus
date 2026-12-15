@@ -4,7 +4,9 @@ Put a workspace in an editor tab, side panel or dashboard. Pass Campus the same 
 
 ## Try the working example
 
-Use a checkout containing this guide with Node.js 24 or 26 and `npm ci --ignore-scripts`. The v0.1.0-rc.2 installers predate the embed. If you installed a local Campus package, replace `node bin/campus.mjs` with the installed `campus` executable.
+The quickest path is the [release assets](install.md#pick-a-download). Extract `Campus-0.1.0-rc.3-Embed-Example.zip` into an empty directory. Serve that directory with a static HTTP server and open `/campus-example/`. No sign-in, SDK or build is needed. For production, serve the separate `campus/` directory from `Campus-0.1.0-rc.3-Embed.zip` on your app’s origin. Skip to [Mount a panel](#mount-a-panel).
+
+To build it yourself, use this checkout with Node.js 24 or 26 and `npm ci --ignore-scripts`. For the [local SDK](integration.md), use `npx --no-install campus` in place of `node bin/campus.mjs`.
 
 ```sh
 node bin/campus.mjs build-embed ./public/campus --example
@@ -101,7 +103,7 @@ Pass a new snapshot object for each change. This example expects a validated sna
 
 | Member | Behavior |
 | --- | --- |
-| `ready` | Promise for the current view. Resolves with `mode`, `pack` and `rendering` (`"webgl"` or `"text"`). A failed startup shows an alert and rejects. An interrupted startup rejects with `AbortError`. |
+| `ready` | Promise for the current view. Resolves with `mode`, `pack` and `rendering` (`"webgl"` or `"text"`). Moving a panel between editor panes can reload the frame. Read `panel.ready` again after docking it. A failed startup shows an alert and rejects. An interrupted startup rejects with `AbortError`. |
 | `update(next)` | Synchronously validates and replaces all metadata, including History. Works before readiness. An invalid update throws `SnapshotError`, flags the last good view as stale and blocks handoffs until a valid update arrives. |
 | `focusSession(id, { details }?)` | Reveals a current top-level session. Pass `details: true` to open its screen. Returns `false` before readiness, while the panel is suspended or for an unknown, archived or nested ID. |
 | `setView({ mode, pack })` | Accepts either or both settings and returns the new ready promise. Changing views replaces only the frame. Read `panel.ready` again after a user changes the view. |

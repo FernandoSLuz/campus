@@ -2,30 +2,24 @@
 """Build Campus from an explicit file manifest. No local profile is copied."""
 
 import argparse
-import json
 import os
 import platform
-import re
 import shutil
 import subprocess
 import sys
 import tempfile
-import zipfile
 from pathlib import Path
 
-from toolchain import Chain, sha256
+from downloads import (
+    ARCHES, PACKAGE, ROOT, TARGETS, VERSION,
+    browser_files, browser_tree, build_site, check_sdk, downloads, manifest, write_zip,
+)
+from toolchain import Chain
 
-ROOT = Path(__file__).resolve().parents[1]
-SITE = ROOT / "dist-site"
 DIST = ROOT / "dist"
-PACKAGE = json.loads((ROOT / "package.json").read_text())
-VERSION = PACKAGE["version"]
-PREFIX = "Campus-" + VERSION
-TARGETS = ("web", "windows", "linux", "macos")
-ARCHES = ("x64", "arm64")
 
 
-def stage(destination):
+def stage(destination, site):
     for name in [*PACKAGE["files"], "package.json"]:
         source = ROOT / name
         if (
@@ -41,34 +35,32 @@ def stage(destination):
             target.chmod(0o755)
     # Ship the same Three.js modules as the static build, plus its license.
     three = destination / "node_modules/three"
-    shutil.copytree(SITE / "three", three)
+    shutil.copytree(site / "three", three)
     for name in ["package.json", "LICENSE"]:
         shutil.copyfile(ROOT / "node_modules/three" / name, three / name)
-    if (
-        json.loads((three / "package.json").read_text())["version"]
-        != PACKAGE["dependencies"]["three"]
-    ):
-        raise ValueError("Run npm ci before building")
 
 
-def web(out):
-    with zipfile.ZipFile(
-        out / (PREFIX + "-Web.zip"), "w", zipfile.ZIP_DEFLATED, compresslevel=9
-    ) as bundle:
-        for f in sorted(SITE.rglob("*")):
-            if f.is_symlink():
-                raise ValueError("Unexpected symlink in static site")
-            if f.is_file():
-                bundle.write(f, f.relative_to(SITE))
-    subprocess.run(
-        [sys.executable, ROOT / "packaging/offline.py", out / (PREFIX + ".html")],
-        check=True,
-    )
+def web(out, site):
+    with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
+        scratch = Path(tmp)
+        for name, (kind, _) in downloads(["web"]).items():
+            target = out / name
+            if kind == "offline":
+                subprocess.run([sys.executable, ROOT / "packaging/offline.py", target, site], check=True)
+            elif kind == "sdk":
+                subprocess.run(
+                    ["npm", "pack", "--ignore-scripts", "--offline", "--pack-destination", scratch, "--silent"],
+                    cwd=ROOT, check=True,
+                )
+                (package,) = scratch.glob("*.tgz")
+                check_sdk(package)
+                package.rename(target)
+            else:
+                tree = browser_tree(kind, scratch, site)
+                write_zip(target, browser_files(kind, tree))
 
 
 def build(args):
-    if not re.fullmatch(r"\d+\.\d+\.\d+(-rc\.\d+)?", VERSION):
-        raise ValueError("Expected a stable or release candidate version")
     os.chdir(ROOT)
     os.umask(0o022)
     DIST.mkdir(exist_ok=True)
@@ -78,17 +70,17 @@ def build(args):
         "x86_64",
     ):
         raise RuntimeError("Use the Linux x86-64 builder for native packages.")
-    subprocess.run(["npm", "run", "site"], check=True)
     with tempfile.TemporaryDirectory(dir=DIST, prefix="campus-") as tmp:
         temp = Path(tmp)
+        site = build_site(temp)
         outputs = temp / "output"
         outputs.mkdir()
         if "web" in targets:
-            web(outputs)
+            web(outputs, site)
         if targets != ["web"]:
             chain = Chain(args.cache, temp, args.offline)
             app = temp / "app"
-            stage(app)
+            stage(app, site)
             from platforms import linux, macos, windows
 
             for key, package in (
@@ -102,10 +94,7 @@ def build(args):
                     work.mkdir()
                     package(chain, app, work, outputs, VERSION, ARCHES)
         names = sorted(outputs.iterdir())
-        if not names:
-            raise ValueError("Nothing to package")
-        manifest = outputs / "SHA256SUMS"
-        manifest.write_text("".join(f"{sha256(f)}  {f.name}\n" for f in names))
+        manifest(outputs, downloads(targets), verify=False)
         destination = (
             args.out or DIST / ("release" if args.target == "all" else args.target)
         ).resolve()
@@ -118,7 +107,10 @@ def build(args):
             raise ValueError(
                 f"Use an empty --out directory. Unexpected files: {sorted(stale)}"
             )
-        for file in [*names, manifest]:
+        for file in destination.iterdir():
+            if file.is_symlink() or not file.is_file():
+                raise ValueError(f"Cannot replace a link or directory: {file.name}")
+        for file in [*names, outputs / "SHA256SUMS"]:
             shutil.move(file, destination / file.name)
         print(f"Created {len(names)} downloads and SHA256SUMS in {destination}")
 

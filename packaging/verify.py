@@ -9,11 +9,14 @@ import struct
 import subprocess
 import sys
 import tempfile
-import zipfile
 from pathlib import Path
 from xml.etree import ElementTree as xml
 
-from build import ARCHES, DIST, PREFIX, SITE, TARGETS, VERSION, stage
+from build import DIST, stage
+from downloads import (
+    ARCHES, TARGETS, VERSION, browser_files, browser_tree, build_site, check_sdk, check_zip,
+    downloads, manifest,
+)
 from platforms import numeric
 from toolchain import Chain, sha256
 
@@ -44,22 +47,14 @@ def compare(root, expected):
         )
 
 
-def check_web(path, out):
-    if path.suffix == ".zip":
-        with zipfile.ZipFile(path) as z:
-            z.extractall(out)
-        compare(out, contents(SITE))
-        assert not any(
-            (out / key).exists()
-            for key in ["servidor", "desktop", "interno", "adaptadores/t3"]
-        )
-    else:
-        offline = out / "Campus.html"
-        subprocess.run(
-            [sys.executable, Path(__file__).with_name("offline.py"), offline],
-            check=True,
-        )
-        assert sha256(offline) == sha256(path)
+def check_offline(path, out, site):
+    offline = out / "Campus.html"
+    subprocess.run(
+        [sys.executable, Path(__file__).with_name("offline.py"), offline, site],
+        check=True,
+    )
+    if sha256(offline) != sha256(path):
+        raise ValueError("Changed offline demo")
 
 
 def unpack(archive, directory):
@@ -235,28 +230,14 @@ def bom_paths(data):
 def verify(args):
     folder = args.directory.resolve()
     targets = TARGETS if args.target == "all" else [args.target]
-    checks = {}
-    if "web" in targets:
-        checks[PREFIX + ".html"] = "web", None
-        checks[PREFIX + "-Web.zip"] = "web", None
-    for arch in ARCHES:
-        if "windows" in targets:
-            checks[f"{PREFIX}-Windows-{arch}.exe"] = "windows", arch
-        if "linux" in targets:
-            for suffix in ["tar.gz", "deb", "rpm", "pkg.tar.zst"]:
-                checks[f"{PREFIX}-Linux-{arch}.{suffix}"] = "linux", arch
-    if "macos" in targets:
-        checks[PREFIX + "-macOS-universal.pkg"] = "macos", None
-    assert {file.name for file in folder.iterdir()} == {"SHA256SUMS", *checks}, (
-        "Incomplete or mixed release"
-    )
-    digest = "".join(f"{sha256(folder / name)}  {name}\n" for name in sorted(checks))
-    assert digest == (folder / "SHA256SUMS").read_text(), "Incorrect SHA-256 file"
+    checks = downloads(targets)
+    manifest(folder, checks, verify=True)
     DIST.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=DIST, prefix="verify-") as where:
         root = Path(where)
         chain = Chain(args.cache, root, args.offline)
-        stage(root / "app")
+        site = build_site(root)
+        stage(root / "app", site)
         expected = contents(root / "app")
         runtimes = {}
         for name, (system, arch) in checks.items():
@@ -274,8 +255,12 @@ def verify(args):
                 dir=root, prefix="Installed Campus "
             ) as install:
                 dest = Path(install)
-                if system == "web":
-                    check_web(path, dest)
+                if system == "offline":
+                    check_offline(path, dest, site)
+                elif system == "sdk":
+                    check_sdk(path)
+                elif system in {"web", "embed", "example"}:
+                    check_zip(path, browser_files(system, browser_tree(system, dest, site)))
                 elif system == "linux":
                     check_linux(
                         path,

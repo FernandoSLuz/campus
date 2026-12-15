@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
-site = root / "dist-site"
+site = Path(sys.argv[2]) if len(sys.argv) > 2 else root / "dist-site"
 out = Path(sys.argv[1]) if len(sys.argv) > 1 else root / "dist" / "Campus.html"
 out.parent.mkdir(exist_ok=True, parents=True)
 assert site.joinpath("index.html").is_file()

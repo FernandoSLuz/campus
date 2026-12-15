@@ -15,10 +15,14 @@ if (!passed) buildEmbed([root,"--example"]);
 const paths = new Set(readdirSync(root, { recursive: true }).map((file) => file.replaceAll("\\", "/")));
 const base = "/editor/assets/campus/";
 const requests = [], unexpected = [];
-const types = { ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".html": "text/html", ".svg": "image/svg+xml" };
+const [production, installed] = process.argv.slice(3);
+const types = { ".txt":"text/plain", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".html": "text/html", ".svg": "image/svg+xml" };
 const server = createServer((request, response) => {
   const { pathname } = new URL(request.url, "http://test.invalid");
-  const file = pathname.slice(base.length);
+  const prefix = production && pathname.startsWith("/campus/") ? "/campus/" :
+    installed && pathname.startsWith("/sdk/") ? "/sdk/" : base;
+  const folder = prefix === base ? root : prefix === "/campus/" ? production : installed;
+  const file = pathname.slice(prefix.length);
   requests.push(request.url);
   response.setHeader("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'self'");
   response.setHeader("X-Content-Type-Options", "nosniff");
@@ -28,11 +32,12 @@ const server = createServer((request, response) => {
       <input id="editor" aria-label="Editor"><main><section id="left"><span hidden>Keep me</span></section><section id="right"></section></main>`);
   }
   if (pathname === "/favicon.ico") return response.writeHead(204).end();
-  if (request.method !== "GET" || !pathname.startsWith(base) || !paths.has(file) || !types[extname(file)]) {
+  const allowed = paths.has(file) || (prefix === "/sdk/" && file === "api/embed.js");
+  if (request.method !== "GET" || !pathname.startsWith(prefix) || !allowed || !types[extname(file)]) {
     unexpected.push(request.url);
     return response.writeHead(404).end();
   }
-  response.writeHead(200, { "Content-Type": types[extname(file)] }).end(readFileSync(join(root, file)));
+  response.writeHead(200, { "Content-Type": types[extname(file)] }).end(readFileSync(join(folder, file)));
 });
 
 let nav;
@@ -253,6 +258,22 @@ try {
   assert.equal(life.data,"Birdwatch");
   assert.equal(life.count,0);
   console.log("PASS hidden panels, teardown, stale actions, missing assets, fast replacement and pre-ready updates");
+  if (installed && production) {
+    await check(`(async () => {
+      const client = await import("/sdk/api/embed.js");
+      const panel = client.mountCampus(LEFT,workspace);
+      try {
+        const first = await panel.ready;
+        const href = inside('a[href$="licenses.txt"]').href;
+        const license = await fetch(href);
+        panel.update(simple);
+        return first.rendering === "webgl" && child().location.pathname === "/campus/pagina/frame.html" &&
+          child().campus.estado.mundo.sourceName === simple.name && panel.focusSession("trees") &&
+          license.ok && (await license.text()).includes("MIT");
+      } finally { panel.dispose(); }
+    })()`);
+    console.log("PASS installed browser entry, default path, production ZIP, license and host update");
+  }
   async function checkExample(mobile, textOnly = false, width = 390) {
     const dims = mobile ? { width, height:844 } : { width:1440, height:900 };
     const size = mobile ? (width < 390 ? "narrow" : "phone") : "desktop";

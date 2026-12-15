@@ -2,7 +2,9 @@
 
 Campus turns a small JSON export into a local, read-only workspace. Your application owns its storage, authentication and actions. It can show a single session without a custom Campus reader. The same export works in Isometric, Explore, Platform and Flight.
 
-Use a source checkout containing this guide and Node.js 24 or 26. Run `npm ci --ignore-scripts` once. This API is separate from the offline sample and is not in the v0.1.0-rc.2 downloads.
+Use Node.js 24 or 26. For RC3, download `Campus-0.1.0-rc.3-SDK.tgz` from the [release assets](install.md#pick-a-download). Run `npm install --ignore-scripts ./Campus-0.1.0-rc.3-SDK.tgz` in your project. The first install needs access to the npm registry for Three.js or a populated cache. The tarball is a local package. Do not install an unrelated package from the registry by name.
+
+The commands below use a source checkout with `npm ci --ignore-scripts`. For the installed SDK, use `npx --no-install campus` in place of `node bin/campus.mjs`. The offline demo and RC2 installers do not expose this API.
 
 ## Try it in a minute
 
