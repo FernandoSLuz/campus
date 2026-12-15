@@ -58,28 +58,28 @@
       <div class="gallery" id="views">
         <fieldset class="views">
           <legend class="sr">Choose a screenshot</legend>
-          <label><input type="radio" name="view" value="isometric" checked><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z M9 3v15 M15 6v15"/></svg>Map</label>
-<label><input type="radio" name="view" value="explore"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M16 8l-2.5 5.5L8 16l2.5-5.5z"/></svg>Explore</label>
-<label><input type="radio" name="view" value="platform"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 21h18 M5 21V7l7-4 7 4v14 M9 10h1m4 0h1m-6 4h1m4 0h1 M11 21v-3h2v3"/></svg>Platform</label>
-<label><input type="radio" name="view" value="flight"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M14 5c2-2 5-2 7-2 0 2 0 5-2 7l-6 6-5-5z M10 9H6l-3 4 5-1 M15 14v4l-4 3 1-5 M6 16l-3 4 4-2 M16 8h.01"/></svg>Flight</label>
+          <label for="show-isometric"><input id="show-isometric" type="radio" name="view" value="isometric" checked><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z M9 3v15 M15 6v15"/></svg>Map</label>
+<label for="show-explore"><input id="show-explore" type="radio" name="view" value="explore"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M16 8l-2.5 5.5L8 16l2.5-5.5z"/></svg>Explore</label>
+<label for="show-platform"><input id="show-platform" type="radio" name="view" value="platform"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 21h18 M5 21V7l7-4 7 4v14 M9 10h1m4 0h1m-6 4h1m4 0h1 M11 21v-3h2v3"/></svg>Platform</label>
+<label for="show-flight"><input id="show-flight" type="radio" name="view" value="flight"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M14 5c2-2 5-2 7-2 0 2 0 5-2 7l-6 6-5-5z M10 9H6l-3 4 5-1 M15 14v4l-4 3 1-5 M6 16l-3 4 4-2 M16 8h.01"/></svg>Flight</label>
         </fieldset>
         <figure id="view-isometric"><div class="shot"><img src="isometric.jpg" alt="Isometric map with fictional agents, two open requests and provider balances." width="1260" height="713" fetchpriority="high"></div><figcaption>See which rooms need your attention. <a href="isometric.jpg" aria-label="Full size Map screenshot">Full size <span aria-hidden="true">↗</span></a></figcaption></figure>
-<figure id="view-explore"><div class="shot"><img src="explore.jpg" alt="First-person view with a travel directory in an orbital station." width="1260" height="713" fetchpriority="low"></div><figcaption>Walk around or use a travel station. <a href="explore.jpg" aria-label="Full size Explore screenshot">Full size <span aria-hidden="true">↗</span></a></figcaption></figure>
-<figure id="view-platform"><div class="shot"><img src="platform.jpg" alt="Side view of a project lift, desks and server racks on two floors." width="1260" height="713" fetchpriority="low"></div><figcaption>Take the lift between project floors. <a href="platform.jpg" aria-label="Full size Platform screenshot">Full size <span aria-hidden="true">↗</span></a></figcaption></figure>
-<figure id="view-flight"><div class="shot"><img src="flight.jpg" alt="A ship approaching labeled projects and planets in space." width="1260" height="713" fetchpriority="low"></div><figcaption>Fly between environments and their projects. <a href="flight.jpg" aria-label="Full size Flight screenshot">Full size <span aria-hidden="true">↗</span></a></figcaption></figure>
+<figure id="view-explore"><div class="shot"><img src="explore.jpg" alt="First-person view with a travel directory in an orbital station." width="1260" height="713" loading="lazy"></div><figcaption>Walk around or use a travel station. <a href="explore.jpg" aria-label="Full size Explore screenshot">Full size <span aria-hidden="true">↗</span></a></figcaption></figure>
+<figure id="view-platform"><div class="shot"><img src="platform.jpg" alt="Side view of a project lift, desks and server racks on two floors." width="1260" height="713" loading="lazy"></div><figcaption>Take the lift between project floors. <a href="platform.jpg" aria-label="Full size Platform screenshot">Full size <span aria-hidden="true">↗</span></a></figcaption></figure>
+<figure id="view-flight"><div class="shot"><img src="flight.jpg" alt="A ship approaching labeled projects and planets in space." width="1260" height="713" loading="lazy"></div><figcaption>Fly between environments and their projects. <a href="flight.jpg" aria-label="Full size Flight screenshot">Full size <span aria-hidden="true">↗</span></a></figcaption></figure>
       </div>
     </div>
   </section>
   <section class="wrap tools" aria-labelledby="tools-title">
     <div><h2 id="tools-title">Choose one tool at a time</h2><a class="text-link" href="https://github.com/FernandoSLuz/campus/blob/main/docs/support.md">Compare features <span aria-hidden="true">→</span></a></div>
-    <ul><li>T3 Code</li><li>Orca</li><li>Paseo</li><li>Emdash</li><li>Claude Code</li><li>GitHub Copilot</li><li>Codex</li><li>Antigravity</li><li>Cursor</li><li>OpenCode</li><li>Hermes Agent</li><li>Pi</li><li>DeepSeek Harness</li></ul>
+    <ul role="list"><li>T3 Code</li><li>Orca</li><li>Paseo</li><li>Emdash</li><li>Claude Code</li><li>GitHub Copilot</li><li>Codex</li><li>Antigravity</li><li>Cursor</li><li>OpenCode</li><li>Hermes Agent</li><li>Pi</li><li>DeepSeek Harness</li></ul>
   </section>
   <section class="install" id="download" aria-labelledby="install-title">
     <div class="wrap columns">
       <div>
         <p class="eyebrow">Desktop · Release candidate</p>
         <h2 id="install-title">Open your first session.</h2>
-        <ol class="steps">
+        <ol class="steps" role="list">
           <li><strong>Install Campus</strong><p>Use the computer where your tool saves its sessions. Campus starts read-only.</p></li>
           <li><strong>Choose the app that saved the chat</strong><p>Running Codex inside T3? Select T3 Code. For a standalone Codex CLI session, select Codex.</p></li>
           <li><strong>Open a room</strong><p>Select <b>Browse sessions</b> or pick a T3 project. Open <b>Screen</b> at a desk to see what’s happening.</p></li>
@@ -88,6 +88,7 @@
       </div>
       <div class="downloads">
         <div class="download-heading"><h3>Download Campus</h3><a href="https://github.com/FernandoSLuz/campus/releases/tag/v0.1.0-rc.3">v0.1.0-rc.3</a></div>
+        <p class="requirements">Campus runs a local server and requires an installed desktop browser. The 3D views need WebGL 2. The session list works without it.</p>
         <p id="suggestion">Choose your computer and processor.</p>
         <p class="notice"><strong>Unsigned preview.</strong> Windows or macOS may block installation. Keep system protections on. You can also <a href="https://github.com/FernandoSLuz/campus/blob/main/docs/install.md#run-from-source">run from source</a>.</p>
         <div id="platforms">
@@ -116,6 +117,7 @@
         <a class="primary" href="https://github.com/FernandoSLuz/campus/blob/main/docs/embed.md">Embed guide <span aria-hidden="true">→</span></a>
         <a class="text-link" href="https://github.com/FernandoSLuz/campus/blob/main/docs/integration.md">Snapshot API v1 <span aria-hidden="true">→</span></a>
       </div>
+      <p class="disclosure">The viewer’s Guide includes an optional Buy Me a Coffee link. It opens in a new tab only when selected.</p>
     </div>
     <div class="developer">
       <div class="code">
@@ -150,7 +152,7 @@
       <div class="answers">
         <details>
           <summary>What does Campus read?</summary>
-          <p>On launch, the desktop app checks for known storage locations and tools on your computer. You pick the source before Campus reads its session index. The available fields vary by tool. <a href="https://github.com/FernandoSLuz/campus/blob/main/docs/tools.md">See what each tool supplies</a>.</p>
+          <p>On launch, the desktop app checks for known storage locations and tools on your computer. You pick the source before Campus reads its session index. The available fields vary by tool. <a href="https://github.com/FernandoSLuz/campus/blob/main/docs/tools.md#what-each-tool-supplies">See what each tool supplies</a>.</p>
         </details>
         <details>
           <summary>Can I send a prompt?</summary>
@@ -162,7 +164,7 @@
         </details>
         <details>
           <summary>Can I use a browser or a phone?</summary>
-          <p>You can open Campus from a local server or an explicitly configured private host. A phone shows the host’s sessions. There’s a keyboard-accessible list if 3D rendering is unavailable. <a href="https://github.com/FernandoSLuz/campus/blob/main/docs/tools.md">Read the setup guide</a>.</p>
+          <p>You can open Campus from a local server or an explicitly configured private host. A phone shows the host’s sessions. There’s a keyboard-accessible list if 3D rendering is unavailable. <a href="https://github.com/FernandoSLuz/campus/blob/main/docs/tools.md#host-and-privacy-settings">Read about host and privacy settings</a>.</p>
         </details>
       </div>
     </div>

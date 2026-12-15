@@ -25,14 +25,19 @@ const code = document.querySelector("#snippet");
 const status = document.querySelector("#copy-status");
 if (navigator.clipboard?.writeText) {
   copy.hidden = false;
-  let reset;
+  let reset, attempt = 0;
   copy.addEventListener("click", async () => {
+    const current = ++attempt;
     clearTimeout(reset);
+    const previous = status.textContent;
+    status.textContent = "";
     try {
       await navigator.clipboard.writeText(code.textContent);
+      if (current !== attempt) return;
       copy.textContent = "Copied";
-      status.textContent = "Code copied.";
+      status.textContent = previous === "Code copied." ? "Code copied again." : "Code copied.";
     } catch {
+      if (current !== attempt) return;
       const range = document.createRange();
       range.selectNodeContents(code);
       const selection = getSelection();
