@@ -21,6 +21,9 @@ for ext in deb rpm pkg.tar.zst tar.gz; do
   else
     if [ "$ext" = rpm ]; then
       rpm -qp --queryformat '%{NAME} %{VERSION} %{ARCH}\n' "$file" | grep '^campus '
+      rpm -qpl "$file" > "$stage/owned.txt"
+      grep -Fxq /opt/campus "$stage/owned.txt"
+      grep -Fxq /usr/share/licenses/campus "$stage/owned.txt"
     fi
     bsdtar --no-same-owner -xf "$file" -C "$folder"
     if [ "$ext" = tar.gz ]; then launcher="$folder/Campus/Campus"; fi

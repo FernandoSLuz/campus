@@ -158,6 +158,14 @@ def linux(chain, app, work, out, version, arches):
                 "version_schema": "none",
                 "depends": deps,
             }
+            if packager == "rpm":
+                # RPM only cleans up directories it owns. Leave shared parents
+                # and any files added by the user alone.
+                settings["contents"] = [
+                    {"dst": "/opt/campus", "type": "dir"},
+                    {"dst": "/usr/share/licenses/campus", "type": "dir"},
+                    *config["contents"],
+                ]
             filename = work / "nfpm.yaml"
             filename.write_text(json.dumps(settings))
             target = out / (prefix + "." + ext)

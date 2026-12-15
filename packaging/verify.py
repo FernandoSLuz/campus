@@ -86,6 +86,15 @@ def check_linux(path, arch, out, expected, runtime, arm_root):
             unpack(f.name, out)
     else:
         unpack(path, out)
+    if path.suffix == ".rpm":
+        # Extraction creates missing parents. Only explicit entries are removed
+        # by RPM on uninstall, so inspect the archive before accepting it.
+        names = subprocess.check_output(["bsdtar", "-tf", path], text=True)
+        entries = {name.removeprefix("./").rstrip("/") for name in names.splitlines()}
+        for folder in ("opt/campus", "usr/share/licenses/campus"):
+            assert folder in entries and (out / folder).is_dir(), (
+                f"RPM does not own /{folder}"
+            )
     if path.suffix == ".zst":
         info = (out / ".PKGINFO").read_text()
         assert (
