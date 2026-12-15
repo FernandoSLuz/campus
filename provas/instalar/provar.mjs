@@ -12,7 +12,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { abrirNavegador } from "../app/navegador.mjs";
-import { readPackReport } from "./pack-report.mjs";
+import { packCampus } from "./pack-report.mjs";
 
 const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const IMAGEM = process.env.CAMPUS_NODE_IMAGE ?? "docker.io/library/node:24-slim";
@@ -36,9 +36,7 @@ function portaLivre() {
 }
 
 function empacotar(origem, destino) {
-  const r = spawnSync("npm", ["pack", "--pack-destination", destino, "--json"], { cwd: origem, encoding: "utf8" });
-  if (r.status !== 0) throw new Error(`npm pack falhou em ${origem}: ${r.stderr}`);
-  const info = readPackReport(r.stdout);
+  const info = packCampus(origem, destino);
   return { arquivo: join(destino, info.filename), info };
 }
 
