@@ -113,7 +113,7 @@ def render():
         "version": VERSION, "prefix": PREFIX, "repo": REPO, "site": SITE, "author": escape(author[1]),
         "channel": "Release candidate" if "-rc." in VERSION else "Release",
         "release": f"{REPO}/releases/tag/v{VERSION}", "assets": ASSETS,
-        "docs": f"{REPO}/blob/v{VERSION}/docs/", "support": "https://www.buymeacoffee.com/" + coffee[1],
+        "docs": f"{REPO}/blob/main/docs/", "support": "https://www.buymeacoffee.com/" + coffee[1],
         "controls": controls, "pictures": pictures, "installers": installers(),
         "tools": "".join(f"<li>{escape(name)}</li>" for name in tools),
     }

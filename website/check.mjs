@@ -64,8 +64,16 @@ try {
   const links = await read("Array.from(document.links,l=>l.href)");
   assert.equal(await read("document.querySelector('footer .credits strong')?.textContent ?? ''"), owner);
   assert.match(await read("document.querySelector('footer .credits').innerText"), /independent of T3 Code, Ping Labs/);
-  const notices = await read(`document.querySelector('footer a[href$="/THIRD_PARTY_NOTICES.md"]')?.href`);
-  assert.ok(notices?.endsWith(`/blob/v${version}/THIRD_PARTY_NOTICES.md`), "Missing versioned notices");
+  const source = "https://github.com/FernandoSLuz/campus/blob/";
+  const credits = await read("Array.from(document.querySelectorAll('footer a'), a => a.href)");
+  for (const file of ["LICENSE", "THIRD_PARTY_NOTICES.md"]) {
+    assert.ok(credits.includes(`${source}v${version}/${file}`), `Missing versioned ${file}`);
+  }
+  const guides = links.filter(link => new URL(link).pathname.includes("/docs/"));
+  const paths = ["install.md", "install.md#run-from-source", "embed.md", "embed.md#mount-a-panel",
+    "integration.md", "support.md", "tools.md", "prompts.md"];
+  assert.deepEqual(new Set(guides), new Set(paths.map(path => `${source}main/docs/${path}`)),
+    "Guide links must reach the maintained documentation, including post-release corrections");
   assert.match(await read("document.querySelector('#integrate').innerText"), /Node\.js 24 or 26/);
   assert.equal(await read("document.querySelectorAll('.gallery a').length"), views.length);
   assert.equal(await read("document.querySelectorAll('.shot img[alt]').length"), views.length);

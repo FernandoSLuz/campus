@@ -16,7 +16,7 @@ Set `CHROMIUM` to your Chrome or Chromium executable if needed. The check loads 
 
 ## Publish after release verification
 
-1. Work from the approved tag. For a documentation or product page correction after release, use a reviewed commit based on that tag. Check that the package version, runtime, download inventory and assets are unchanged. Keep the operating system guidance, support table, CLI commands and unsigned installer notice in sync with the actual downloads.
+1. Work from the approved tag. For a documentation or product page correction after release, use a reviewed commit based on that tag. Check that the package version, runtime, download inventory and assets are unchanged. The page links to the maintained guides on `main` so visitors receive corrections after a release. Merge the guides before deploying the page. Keep them accurate for the public downloads until the next release. Download links, the license and third-party notices stay pinned to the release tag.
 2. Download the published files and `SHA256SUMS` into a new directory. Compare the manifest with the verified draft before building.
 3. Run `python3 -B website/build.py dist/verified-page --release path/to/verified-downloads`. The builder checks every file, the release version and the exact download list. Check the published tag and the browser page separately.
 4. Review the nine generated files. Publish only the contents of `dist/verified-page/` to the root of the separate `gh-pages` branch, including `.nojekyll`. Preserve branch history. Never publish the source checkout, a developer profile, `dist-site`, a host example or a session export.
