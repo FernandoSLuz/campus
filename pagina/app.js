@@ -782,8 +782,8 @@ function describeLocalTool(tool) {
   el("guide-source").hidden = false;
   el("guia-passos").hidden = mode === "isometric";
   descrever(el("guide-source"), [
-    [tool.name, tool.reads + ". This view uses local metadata only."],
-    ["Explore", "Each project has its own floor. Open a session to see details and a resume command when supported."],
+    [tool.name, tool.reads + ". Campus reads the local session index."],
+    ["Explore", "Each project has its own floor. Open a screen to check session details, write a prompt or copy a resume command."],
     ["History", "Find older sessions and projects outside the map. Only entries marked archived were archived in the original tool."],
     ["Activity", "Only explicit activity signals count as running. Session files do not provide account limits."],
   ]);
@@ -1012,7 +1012,7 @@ function updateScreenLink(room) {
   link.textContent = T.openRequest + " ↗";
   screenActions.replaceChildren(link);
 }
-const painelDaTela = criarTela({ actions: screenActions, aoFechar: () => estado.cena?.cobrir(painelUso.aberto()) });
+const painelDaTela = criarTela({ compose: true, actions: screenActions, aoFechar: () => estado.cena?.cobrir(painelUso.aberto()) });
 const painelUso = criarPainelDeUso({
   aoCobrir: (coberto) => {
     chamarCena((c) => c.cobrir(coberto || painelDaTela.aberta()));
@@ -1111,7 +1111,11 @@ function abrirTela(id) {
   if (estado.atual !== id) selecionar(id);
   estado.cena?.cobrir(true);
   updateScreenLink(sala);
-  painelDaTela.abrir(id, { nome: sala.nome });
+  const tool = findTool(estado.mundo.modo)?.name ?? "Campus";
+  const host = estado.mundo.ambientes.find((item) => item.id === sala.ambiente)?.nome;
+  const project = estado.mundo.projetos.find((item) => item.id === sala.projeto)?.nome;
+  const label = [...new Set([tool, host, project, sala.nome].filter(Boolean))].join(" / ");
+  painelDaTela.abrir(id, { nome: sala.nome, tool, label });
   document.dispatchEvent(new CustomEvent("campus:abrir-tela", { detail: { sala: id, nome: sala.nome } }));
 }
 

@@ -9,6 +9,7 @@
 //   const painel = criarTela({ aoFechar });
 //   painel.abrir(idDaSala, { nome });   painel.fechar();   painel.aberta();
 
+import { createComposer } from "./composer.js";
 import { T } from "../nucleo/textos.js";
 import { findTool } from "../nucleo/tools.js";
 import { resumeHint, sourcePath } from "./source.js";
@@ -197,7 +198,7 @@ export function montarSecoes(doc, tela) {
 export function montarSubtitulo(doc, tela) {
   const sala = tela.sala ?? {};
   if (tela.session) return el(doc, "p", { class: "tl-sub" },
-    [estadoDaSala(doc, sala.estado, sala.estado === "parado" ? "Saved" : null), " · Local metadata only"]);
+    [estadoDaSala(doc, sala.estado, sala.estado === "parado" ? "Saved" : null), " · " + findTool(tela.session.tool).name]);
   const modelo = sala.modeloNome ?? sala.modelo ?? tela.modelo;
   const partes = [modelo ? ` · ${modelo}` : ` · ${T.modeloNaoInformado}`, ` · ${T.esforcoEmFrase(sala.esforco ? (T.esforco[sala.esforco] ?? sala.esforco) : null)}`];
   if (sala.provedorNome) partes.push(` · ${T.via(sala.provedorNome)}`);
@@ -209,7 +210,7 @@ export function montarSubtitulo(doc, tela) {
 /**
  * @param opcoes { aoFechar(idDaSala), buscar = fetch, raiz = document.body, intervaloMs }
  */
-export function criarTela({ aoFechar = () => {}, actions = null, buscar = (...a) => fetch(...a), raiz = document.body, intervaloMs = INTERVALO_MS } = {}) {
+export function criarTela({ compose = false, aoFechar = () => {}, actions = null, buscar = (...a) => fetch(...a), raiz = document.body, intervaloMs = INTERVALO_MS } = {}) {
   const doc = raiz.ownerDocument ?? document;
   const titulo = el(doc, "h2", { id: "tl-titulo", class: "tl-titulo" });
   const sub = el(doc, "div", { class: "tl-sub-caixa" });
@@ -221,15 +222,20 @@ export function criarTela({ aoFechar = () => {}, actions = null, buscar = (...a)
   const secoes = el(doc, "div", { class: "tl-secoes" });
   const tela = el(doc, "div", { class: "tl-tela", tabindex: "0", role: "region", "aria-label": P.rotuloDaTela, autofocus: true }, [aviso, actions, oculto, secoes]);
   const atualizado = el(doc, "span", { class: "tl-atualizado" });
+  const mode = el(doc, "span", {}, P.soLeitura);
+  const footer = el(doc, "footer", { class: "tl-rodape" }, [mode, atualizado]);
   const dialogo = el(doc, "dialog", { class: "tl", "aria-labelledby": "tl-titulo", closedby: "any" }, [
     el(doc, "div", { class: "tl-moldura" }, [
       el(doc, "header", { class: "tl-barra" }, [el(doc, "div", { class: "tl-ident" }, [titulo, sub]), fechar]),
       tela,
-      el(doc, "footer", { class: "tl-rodape" }, [el(doc, "span", {}, P.soLeitura), atualizado]),
+      footer,
     ]),
     el(doc, "div", { class: "tl-pe", "aria-hidden": "true" }),
   ]);
   raiz.append(dialogo);
+  const composer = compose ? createComposer({
+    doc, activity: tela, footer, mode, request: buscar, refresh: () => { clearTimeout(temporizador); ler(); },
+  }) : null;
 
   let sala = null;
   let ultimo = null;
@@ -253,6 +259,7 @@ export function criarTela({ aoFechar = () => {}, actions = null, buscar = (...a)
   function mostrarAviso(texto) {
     aviso.textContent = texto ?? "";
     aviso.hidden = !texto;
+    if (texto) composer?.receive(null);
   }
 
   /** Troca só as seções que mudaram, sem roubar o foco nem a posição de leitura. */
@@ -316,12 +323,19 @@ export function criarTela({ aoFechar = () => {}, actions = null, buscar = (...a)
         if (minha !== geracao) return;
         mostrarAviso(P.falha(String(motivo).slice(0, 160)));
       } else {
-        const texto = await resposta.text();
+        let texto = await resposta.text();
         if (minha !== geracao) return;
         mostrarAviso(null);
+        const dados = JSON.parse(texto);
+        if (composer) {
+          composer.receive(doc.documentElement?.dataset?.staticDemo ? null : dados.prompt);
+          if (dados.prompt) {
+            delete dados.prompt;
+            texto = JSON.stringify(dados);
+          }
+        }
         if (texto !== ultimo) {
           ultimo = texto;
-          const dados = JSON.parse(texto);
           if (dados.sala?.nome) titulo.textContent = dados.sala.nome;
           aplicar(dados);
         }
@@ -350,6 +364,7 @@ export function criarTela({ aoFechar = () => {}, actions = null, buscar = (...a)
     geracao += 1;
     parar();
     sala = null;
+    composer?.close();
     aoFechar(fechada);
     // O navegador devolve o foco a quem abriu. Se quem abriu sumiu (a lista foi redesenhada com o painel
     // aberto), o foco fica no corpo da página ou preso dentro do painel fechado (visto no Chromium): vai
@@ -379,7 +394,7 @@ export function criarTela({ aoFechar = () => {}, actions = null, buscar = (...a)
   return {
     elemento: dialogo,
     /** Abre a tela de uma sala (ou troca de sala com o painel aberto). */
-    abrir(idDaSala, { nome } = {}) {
+    abrir(idDaSala, { nome, tool, label } = {}) {
       geracao += 1;
       parar();
       if (sala !== idDaSala) {
@@ -389,6 +404,7 @@ export function criarTela({ aoFechar = () => {}, actions = null, buscar = (...a)
         atualizado.textContent = P.carregando;
         tela.scrollTop = 0;
       }
+      composer?.open(idDaSala, { tool, label: label ?? nome });
       sala = idDaSala;
       titulo.textContent = nome ?? idDaSala;
       mostrarAviso(null);

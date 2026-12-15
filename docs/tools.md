@@ -2,6 +2,8 @@
 
 A **tool** owns a collection of sessions. A **provider** runs a model. For example, a project opened in T3 Code can have sessions using Codex and Claude. Opening Codex directly shows its local session store. The two sources can describe some of the same work. Campus keeps them separate so counts, links and permissions retain their original meaning.
 
+You can [draft a prompt and review its destination](prompts.md) from any session screen. Reading metadata never starts an agent.
+
 ## Get connected
 
 1. Install Node.js 24 or 26 and run `npm ci --ignore-scripts` from the checkout.
@@ -18,7 +20,7 @@ The first screen groups readers detected on the Campus host separately from read
 | T3 and two other tools | [Supply a read-only T3 session](../README.md#connect-to-t3), then `npm start -- --tools t3,codex,claude --no-demo` |
 | A saved copy of Orca’s worktree report | Set `CAMPUS_ORCA_FILE` to the local JSON file, then `npm start -- --tool orca` |
 
-Use the `t3-campus` command instead of `npm start --` when running an installed package. `--tool` on its own enables only that tool. `--tools` accepts a comma-separated list. If the list excludes T3, the first entry opens by default. When T3 is enabled without a session, the server can start in demo mode. Selecting only T3, choosing it as the initial tool or specifying `--no-demo` with T3 requires a valid token file.
+Use the `campus` command instead of `npm start --` when running an installed package. `--tool` on its own enables only that tool. `--tools` accepts a comma-separated list. If the list excludes T3, the first entry opens by default. When T3 is enabled without a session, the server can start in demo mode. Selecting only T3, choosing it as the initial tool or specifying `--no-demo` with T3 requires a valid token file.
 
 **Detected** means a storage location or executable was found. **Connect** checks whether it can be read. **Set up** shows what to configure on the host. **Refresh** checks locations again after an installation or profile change. An empty store and a damaged or missing store have different messages.
 
@@ -30,7 +32,7 @@ Paths are defaults on the server. A tilde means the server user’s home directo
 
 | Tool and ID | Where Campus looks | What you can see |
 | --- | --- | --- |
-| [T3 Code](https://t3.codes/) · `t3` | A read-only session from `T3_CAMPUS_TOKEN_FILE` | Environments, projects, threads, requests, subagents, original links and provider reports. [Optional settings](../README.md#options) cover linked machines, usage, output rates and screen content. |
+| [T3 Code](https://t3.codes/) · `t3` | A project selected with `--t3-project` or a read-only session from `T3_CAMPUS_TOKEN_FILE` | Environments, projects, threads, requests, subagents, original links and provider reports. [Optional settings](../README.md#options) cover linked machines, usage, output rates and screen content. |
 | [Orca](https://orca.dev/docs/cli/reference) · `orca` | Explicitly enabled CLI or `CAMPUS_ORCA_FILE` | Worktrees grouped by repository, with agent type and confirmed working state when available. A snapshot cannot certify live activity. |
 | [Paseo](https://github.com/getpaseo/paseo/blob/main/docs/data-model.md) · `paseo` | `~/.paseo/agents`, or `PASEO_HOME` plus `agents` | Saved agents, workspace, provider, latest reported model, completion or error and archive flag. Internal agents are skipped. |
 | [Emdash](https://github.com/generalaction/emdash/blob/main/apps/emdash-desktop/src/core/services/app-db/node/schema.ts) · `emdash` | The `emdash` app-data folder under the OS configuration directory, `emdash4.db` or `emdash3.db`. Override with `EMDASH_DB_FILE`. | Local chats by task or project, provider and task archive. Deleted and untracked entries are filtered. |

@@ -121,12 +121,12 @@ export function toolPicker(onCover) {
     const name = byId("tool-name");
     name.replaceChildren(icon(tool), tool.name);
     byId("tool-explainer").textContent = tool.reads + ". " + (demo ? "No connection is required." :
-      t3 ? "Uses the host’s existing read-only session and screen settings." :
-      "Read-only metadata from the Campus host. Chat content stays private. No sign-in or API key here.");
+      t3 ? "Uses the project or connection set up on this device." :
+      "Reads the local session index. Open a screen to draft a follow-up.");
     byId("tool-setup").textContent = enabled && ["ready", "detected"].includes(state(tool)) && tool.id !== "orca"
       ? "" : tool.setup ?? "";
     command.hidden = enabled;
-    command.textContent = enabled ? "" : "t3-campus --tool " + tool.id;
+    command.textContent = enabled ? "" : t3 ? "campus --t3-project . --tool t3" : "campus --tool " + tool.id;
     const same = tool.id === currentId;
     result.textContent = enabled ? (same && connected ? coverage : "") : catalog.static
       ? "Run this command on the computer with your tool after installing Campus." : "Enable this tool on your host to connect.";

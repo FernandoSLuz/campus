@@ -67,6 +67,7 @@ const PAGINA_ARQUIVOS = [
   "pacote.js",
   "passagens.js",
   "perfil.js",
+  "composer.js",
   "tela.js",
 ];
 

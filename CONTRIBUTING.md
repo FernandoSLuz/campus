@@ -32,7 +32,7 @@ Open [the demo](http://127.0.0.1:4317/). Try **Style** to compare Studio and Orb
 ## Keep the change reviewable
 
 1. Describe the problem in terms of what a user sees. For a fix, add a test that fails before the change. A made-up example is usually enough.
-2. Keep T3-specific fields in the adapters. Treat a missing value, a measured zero and a stale reading as different cases. Keep the app read-only and make optional sources explicit.
+2. Keep T3-specific fields in the adapters. Treat a missing value, a measured zero and a stale reading as different cases. Keep browsing read-only by default. Test opt-in prompt delivery with fictional receivers and no real account.
 3. Provide a readable text equivalent for a visual cue. Test keyboard, touch, zoom, reduced motion and the text-only view where relevant. Use English for interface text and documentation. Preserve user text and existing integration identifiers.
 4. Keep unrelated formatting, dependency updates and refactors separate. Pair a fix with its regression test. When one change depends on another, put the shared contract first, then the behavior, then the UI. Each commit should be understandable and testable on its own.
 5. Use short imperative subjects such as `fix(archive): keep the search when retrying`. Explain the reason in the body when the trade-off is easy to miss. Branch names and subject prefixes are conventions.

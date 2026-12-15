@@ -214,8 +214,8 @@ export const INGLES = {
   guiaTitulo: "Campus guide",
   guiaPassos: [
     ["Explore the map", "Each building is an environment. Floors are projects and rooms are threads. If the floor names don’t fit, open Floors to choose one. A gap in a bridge means the link is down."],
-    ["Follow a thread", "Tap a sign with a chevron to open it. Tap the location at the top for the full name and details. Screen opens a read-only view. Links with an outward arrow open T3."],
-    ["Open a request", "Tap a waiting person or a request badge to open the conversation in T3. If there’s no link, Campus shows the read-only screen."],
+    ["Follow a thread", "Tap a sign with a chevron to open it. Tap the location at the top for the full name and details. Screen opens activity and a prompt editor. Links with an outward arrow open T3."],
+    ["Open a request", "Tap a waiting person or a request badge to open the conversation in T3. If there’s no link, Campus shows the session screen."],
     ["Find archived chats", "Tap the archive boxes to browse this project. Press A to search settled chats across all environments."],
     ["Follow a link", "Tap a bridge to visit its destination. If the building has no open floor, it stays highlighted on the map. Tap again to view available provider usage. A broken bridge shows the offline building’s status."],
     ["Read the signals", "Footprints lead to pending requests. Light travels along the cable between a working room and its provider."],

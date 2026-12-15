@@ -2,7 +2,7 @@
 
 Explore your coding sessions in a 3D campus, on a space station, in a platform game or from the cockpit of a ship. Pick the tool you use, find a project and open a room to see its details. The same data is available in a keyboard-accessible list, even without WebGL.
 
-Campus is read-only. T3 Code can show linked machines, pending requests, provider activity and reported limits. Standalone tools can show saved sessions without a T3 installation. A model provider appears inside a tool’s world when the source identifies it.
+Browsing is read-only by default. [Write a follow-up](docs/prompts.md) from any session screen. Connect a local tool to review and send it. T3 Code can show linked machines, pending requests, provider activity and reported limits. Standalone tools can show saved sessions without a T3 installation. A model provider appears inside a tool’s world when the source identifies it.
 
 **Unofficial community project.** Campus was inspired by T3 Office. It runs independently of [T3 Code](https://t3.codes/) and has no affiliation with T3 or Ping Labs.
 
@@ -42,6 +42,14 @@ Open [Choose a tool](http://127.0.0.1:4317/?view=tools), select an app and press
 The [connection guide](docs/tools.md) covers T3 Code, Orca, Paseo, Emdash, Codex, Claude Code, GitHub Copilot CLI, Antigravity, Cursor, OpenCode, Pi, Hermes Agent and DeepSeek Harness. It explains which data each can provide and how to choose a custom profile.
 
 ## Connect to T3
+
+With the T3 CLI on this machine, select the folder of an existing project. No separate token is necessary for this path.
+
+```sh
+npm start -- --tool t3 --t3-project /path/to/project
+```
+
+Add `--prompts t3` for reviewed messages or `--screen content` to see recent message text. Use the connection below for a full inventory and linked machines.
 
 Keep the service on your machine. The defaults show project and thread names. **Screen** initially shows structure without message bodies. Only use `--screen content` when everyone who can access Campus is allowed to read the conversations.
 
@@ -107,7 +115,7 @@ Wheel and button zoom ease into place. With motion set to **Off** or reduced mot
 
 With the drawing focused, **Q** and **E** turn 90° and **R** restores the original direction. **+** and **−** zoom, **0** fits the current view. Tap the panel icon or press **F** to hide or restore the list. **U** opens **Data centers** even with the list hidden. The arrow keys choose the next room or building in the direction it appears on screen.
 
-Choose **Map** to see your environments. When the project names do not fit above a floor, **Floors** opens a list with full names, thread counts and requests. Open the location beside it to read the full path and inspect the selected thread or provider. Signs with a chevron respond to clicks or taps. Links marked ↗ open T3 in a new tab. **Screen** opens a read-only panel inside Campus. The **Guide** button or **?** explains the controls and symbols.
+Choose **Map** to see your environments. When the project names do not fit above a floor, **Floors** opens a list with full names, thread counts and requests. Open the location beside it to read the full path and inspect the selected thread or provider. Signs with a chevron respond to clicks or taps. Links marked ↗ open T3 in a new tab. **Screen** opens activity and a prompt editor inside Campus. The **Guide** button or **?** explains the controls and symbols.
 
 When a building has no open floor, selecting it or its bridge highlights both on the map. If that environment is reachable and has providers, select either again or choose **View usage** in the location menu to see its data centers.
 

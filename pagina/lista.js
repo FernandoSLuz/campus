@@ -180,7 +180,7 @@ export function desenharLista(raiz, mundo, { atual = null, registro = null } = {
 
   const sessions = isSessionView(mundo);
   const tool = sessions && findTool(mundo.modo);
-  blocos.push(criar("h2", { id: "secao-mesa", tabindex: -1, texto: sessions ? tool.name + " · Read only" : T.suaMesa }));
+  blocos.push(criar("h2", { id: "secao-mesa", tabindex: -1, texto: sessions ? tool.name + " · Sessions" : T.suaMesa }));
   if (sessions) {
     blocos.push(criar("p", { class: "nota", texto: tool.reads + ". Open a session for details. History lists sessions outside the map." }));
   } else {

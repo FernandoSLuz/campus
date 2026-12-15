@@ -15,7 +15,8 @@ The current `main` branch is the target for fixes until versioned releases are a
 - Orca is opt-in and can run a local executable. Use an absolute path to a trusted CLI or provide an operator-created snapshot. Keep the host’s search path under your control.
 
 - Use the fictional demo to review unfamiliar code. Packs are JavaScript running in the same page as Campus. Never use a live session while reviewing an untrusted pack or pull request.
-- Connect to T3 only with a scoped read-only session. Keep the token outside the checkout in a private file. Session issuance and renewal are separate from Campus.
+- Use the local T3 CLI with a selected folder, or supply a scoped read-only session for the full inventory. If a separate operating session is used to queue messages, store its token in a different private file outside the checkout. Campus never creates or renews tokens.
+- [Prompt delivery](docs/prompts.md) is off by default. Enable it only on a trusted, single-user computer. Other local applications have the same access to loopback. A reviewed send uses an existing tool's login and permissions, may start paid work and can execute actions. Never forward a prompt-enabled server. Custom packs and extra hosts are incompatible with this mode.
 - A loopback address and host validation limit where requests are accepted. Neither identifies a viewer. Restrict any proxy or tunnel to trusted users. Live views can disclose names, activity, quotas, and conversation content when enabled.
 - Cache reading, linked usage over SSH and local output sampling require separate configuration. Use only existing trusted SSH connections. Do not expose databases, raw usage files or provider credentials to browsers.
 - Only the output of `npm run site` is intended for static hosting. Inspect that folder before deploying. Never serve the checkout or the connected app as a public demo.
