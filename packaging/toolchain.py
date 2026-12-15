@@ -33,34 +33,40 @@ class Chain:
             key, url.rsplit("/", 1)[1]
         )
         path = self.cache / basename
-        if not path.exists():
+        if not path.exists() and not path.is_symlink():
             if self.offline:
                 raise FileNotFoundError(f"Missing cached archive for {key}")
             print(f"Fetching {key}", flush=True)
             with tempfile.NamedTemporaryFile(dir=self.cache) as download:
-                subprocess.run(
-                    [
-                        "curl",
-                        "--fail",
-                        "--silent",
-                        "--show-error",
-                        "--location",
-                        "--proto",
-                        "=https",
-                        "--retry",
-                        "3",
-                        "--max-time",
-                        "300",
-                        "--output",
-                        download.name,
-                        url,
-                    ],
-                    check=True,
-                )
+                # Debian removes superseded versions from its main pool. Retry
+                # transfer errors only. A digest mismatch always fails closed.
+                sources = [url]
+                if "mirror" in entry:
+                    sources.append(entry["mirror"])
+                for source in sources:
+                    try:
+                        subprocess.run(
+                            [
+                                "curl", "-q", "--fail", "--silent", "--show-error",
+                                "--location", "--proto", "=https", "--proto-redir", "=https",
+                                "--connect-timeout", "15", "--max-time", "300",
+                                "--retry", "3", "--retry-all-errors", "--retry-max-time", "90",
+                                "--output", download.name, source,
+                            ],
+                            check=True,
+                        )
+                        break
+                    except subprocess.CalledProcessError:
+                        if source == sources[-1]:
+                            raise
                 if sha256(Path(download.name)) != entry["sha256"]:
                     raise ValueError(f"SHA-256 mismatch for {key}")
-                path.hardlink_to(Path(download.name))
-        if path.is_symlink() or sha256(path) != entry["sha256"]:
+                try:
+                    path.hardlink_to(Path(download.name))
+                except FileExistsError:
+                    # Another build may have filled this cache first. Verify it below.
+                    pass
+        if path.is_symlink() or not path.is_file() or sha256(path) != entry["sha256"]:
             raise ValueError(f"Bad cache entry {path}. Remove it before retrying.")
         return path
 

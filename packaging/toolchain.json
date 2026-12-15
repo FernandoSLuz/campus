@@ -8,14 +8,17 @@
     "url": "https://codeload.github.com/hogliux/bomutils/tar.gz/c247002e2f49878bab32dd0fcf805810ae0992cb"
   },
   "libicu76": {
+    "mirror": "https://snapshot.debian.org/file/64267d4651f634bb7e01190e6cd56da176a792ed",
     "sha256": "c1bf762996de9ecba9b9d871e4928a8090f023a3e9e7fa3240b3d90f892a01dc",
     "url": "https://deb.debian.org/debian/pool/main/i/icu/libicu76_76.1-4_amd64.deb"
   },
   "libxar1": {
+    "mirror": "https://snapshot.debian.org/file/64d36b2da3b3ffaceae205828cc3d835b95dd1dc",
     "sha256": "071d64d841d46e4e47be583b863d8360105806997b3dc7dab9538a6f69cfa900",
     "url": "https://deb.debian.org/debian/pool/main/x/xar/libxar1_1.8.0.498-2_amd64.deb"
   },
   "libxml2": {
+    "mirror": "https://snapshot.debian.org/file/1004cd76d8bbb2b8603eaf4ac38670d6b1b79928",
     "sha256": "e0c6b63ce4602a036a526f60fe5e6c1586710688058d98fc1001b9b3147b7efd",
     "url": "https://deb.debian.org/debian/pool/main/libx/libxml2/libxml2_2.12.7+dfsg+really2.9.14-2.1+deb13u3_amd64.deb"
   },
@@ -48,14 +51,17 @@
     "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip"
   },
   "nsis": {
+    "mirror": "https://snapshot.debian.org/file/18e902171aa656b3ab90065fc34d9c18bdc2debf",
     "sha256": "e6eb6ffb70f0df09e95dedb2d2cf55ad3c2679f7c2ae357d0c00cc4c83178690",
     "url": "https://deb.debian.org/debian/pool/main/n/nsis/nsis_3.11-1_amd64.deb"
   },
   "nsis-common": {
+    "mirror": "https://snapshot.debian.org/file/becf8f57d85d21f75b7b65310f0749f4e43449cc",
     "sha256": "103a3284c1a5356efa0aba90fdfc391c3cde8e7df8726377cef0f98471584047",
     "url": "https://deb.debian.org/debian/pool/main/n/nsis/nsis-common_3.11-1_all.deb"
   },
   "xar": {
+    "mirror": "https://snapshot.debian.org/file/97663f66e2a672308be8013f343560c3b0ae259a",
     "sha256": "b16ea25e5f5f76948b44ca702d0ffb311a58776cd752df3c28a548befa7f8f8a",
     "url": "https://deb.debian.org/debian/pool/main/x/xar/xar_1.8.0.498-2_amd64.deb"
   }

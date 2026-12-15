@@ -19,7 +19,8 @@ test "${#expected}" -eq 64
 mkdir -p dist
 mkdir dist/previous
 cd dist/previous
-curl --fail --silent --show-error --location --proto '=https' --retry 3 --max-time 150 \
+curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+  --connect-timeout 15 --retry 3 --retry-all-errors --retry-max-time 90 --max-time 150 \
   "$origin/releases/download/v0.1.0-rc.2/$file" -o "$file"
 if [[ "$RUNNER_OS" == macOS ]]; then
   printf '%s  %s\n' "$expected" "$file" | shasum -a 256 -c -
