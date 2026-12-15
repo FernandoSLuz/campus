@@ -48,7 +48,15 @@ For a busy six-building example, stop the first server with Ctrl+C and run `npm 
 
 The [read-only Snapshot API](docs/integration.md) turns a JSON export into all four views. Your tool controls what it shares. A minimal workspace looks like `{"version":1,"sessions":[{"id":"s1","title":"Draw the map"}]}`.
 
-After installing dependencies in this checkout, try the [sample workspace](examples/snapshot/workspace.json).
+**Inside your interface** · [Embed Campus](docs/embed.md) in an editor pane, tab or dashboard. With dependencies installed, build a working [sample host](examples/embed/host.js) into a dedicated static directory and serve it from your app.
+
+```sh
+node bin/campus.mjs build-embed ./public/campus --example
+```
+
+Open `/campus/index.html` on the host. Choose **Details**, open the request in Field Notes and mark it complete. The map updates in place. For production, omit `--example` and call `mountCampus(element, snapshot)` from `/campus/embed.js`.
+
+**In a separate tab** · Try the [sample workspace](examples/snapshot/workspace.json).
 
 ```sh
 node bin/campus.mjs snapshot examples/snapshot/workspace.json

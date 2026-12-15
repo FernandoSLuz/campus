@@ -212,7 +212,7 @@ export function montarSubtitulo(doc, tela) {
 /**
  * @param opcoes { aoFechar(idDaSala), buscar = fetch, raiz = document.body, intervaloMs }
  */
-export function criarTela({ compose = false, aoFechar = () => {}, actions = null, buscar = (...a) => fetch(...a), raiz = document.body, intervaloMs = INTERVALO_MS } = {}) {
+export function criarTela({ readSession = null, compose = false, aoFechar = () => {}, actions = null, buscar = (...a) => fetch(...a), raiz = document.body, intervaloMs = INTERVALO_MS } = {}) {
   const doc = raiz.ownerDocument ?? document;
   const titulo = el(doc, "h2", { id: "tl-titulo", class: "tl-titulo" });
   const sub = el(doc, "div", { class: "tl-sub-caixa" });
@@ -307,6 +307,21 @@ export function criarTela({ compose = false, aoFechar = () => {}, actions = null
 
   async function ler() {
     if (!dialogo.open || !sala) return;
+    if (readSession) {
+      // In-process snapshots push replacements. Match the live screen without
+      // starting an HTTP request or a five-second polling timer.
+      const data = readSession(sala);
+      if (!data) return mostrarAviso(P.semSala);
+      const text = JSON.stringify(data);
+      if (text !== ultimo) {
+        ultimo = text;
+        mostrarAviso(null);
+        titulo.textContent = data.sala.nome;
+        aplicar(data);
+        atualizado.textContent = P.atualizado(new Date().toLocaleTimeString("en-GB"));
+      }
+      return;
+    }
     const minha = geracao;
     controlador?.abort();
     controlador = new AbortController();
@@ -374,6 +389,8 @@ export function criarTela({ compose = false, aoFechar = () => {}, actions = null
     // Logo depois de fechar a página ainda pode contar como inerte e o focus() falha calado: tenta de novo
     // nos quadros seguintes, até o foco estar fora do painel.
     const devolver = (tentativas) => {
+      // A host action may have already moved focus into the outer editor.
+      if (readSession && !doc.hasFocus()) return;
       const ativo = doc.activeElement;
       if (!fechada || dialogo.open || (ativo && ativo !== doc.body && !dialogo.contains(ativo))) return;
       const id = CSS.escape(fechada);
@@ -415,6 +432,7 @@ export function criarTela({ compose = false, aoFechar = () => {}, actions = null
       tela.focus();
       ler();
     },
+    refresh: ler,
     fechar: fecharPainel,
     aberta: () => dialogo.open,
     sala: () => sala,

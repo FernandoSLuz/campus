@@ -38,8 +38,9 @@ node bin/campus.mjs snapshot examples/snapshot/workspace.json --mode flight --pa
 | Any app that exports a file | `campus snapshot workspace.json` | Replace that file while the viewer is open. |
 | A CLI, editor or desktop app that launches a process | `campus snapshot -` | Send newline-delimited JSON to stdin. Close stdin to release the viewer. |
 | A Node.js or TypeScript app | `startCampus(snapshot)` | Call `viewer.update(snapshot)` and `await viewer.close()`. |
+| A panel inside a web interface | [`mountCampus(element, snapshot)`](embed.md) | Call `panel.update(snapshot)` and `panel.dispose()`. |
 
-All three accept the same full document. A new document **replaces** the previous one, including history. Omitted entries disappear. Omitted metrics become unknown. There are no incremental patches, deletes in your app or automatic requests for more data.
+All four accept the same full document. A new document **replaces** the previous one, including history. Omitted entries disappear. Omitted metrics become unknown. There are no incremental patches, deletes in your app or automatic requests for more data.
 
 ### File export
 
@@ -103,7 +104,7 @@ Only `version` and `sessions` are required. The optional `name` labels the host.
 
 ## Privacy and boundaries
 
-The viewer uses 127.0.0.1 and the bundled styles. It does not discover tools, load credentials, run custom packs or offer prompt delivery. It opens no HTTP write endpoint. Browser clients use Campus's own origin. A separate web app should have its local backend start the viewer and open a top-level link with `rel="noopener noreferrer"`. Cross-origin reads and live framing remain restricted. The internal browser routes and world IDs are not integration contracts.
+The standalone CLI and Node viewer uses 127.0.0.1 and the bundled styles. It does not discover tools, load credentials, run custom packs or offer prompt delivery. It opens no HTTP write endpoint. Open that viewer in a top-level tab with `rel="noopener noreferrer"`. It still restricts reads and framing to its own origin. For an inline panel, [serve the embed assets on your own origin](embed.md). The panel consumes the same snapshots in memory without a separate server. The internal browser routes and world IDs are not integration contracts.
 
 Use a trusted computer. Other local processes able to reach the port can read the displayed metadata. Never expose it through a public proxy. The host controls every label and ID. Strip secrets, prompts, repository paths and names you cannot share **before** export. Validation cannot identify sensitive content inside an ordinary title. Keep private exports out of source control.
 

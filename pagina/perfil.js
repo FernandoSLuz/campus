@@ -101,17 +101,17 @@ export function pixelDensity(width, height, dpr, light, ceiling = 1.5, preferenc
   return Math.max(Math.min(base, 1), Math.min(Math.max(1.25, dpr || 1), 2, Math.sqrt(5_000_000 / (width * height))));
 }
 
-export function bindResolution(select, canvas) {
+export function bindResolution(select, canvas, storage) {
   const key = "campus.resolution";
   const preferred = new URLSearchParams(location.search).get("resolution");
   let saved;
-  try { saved = localStorage.getItem(key); } catch { /* private window */ }
+  try { saved = (storage ?? localStorage).getItem(key); } catch { /* private window */ }
   resolution = [preferred, saved].find((value) => settings.includes(value)) ?? "auto";
   select.value = resolution;
   select.addEventListener("change", () => {
     if (!settings.includes(select.value)) return;
     resolution = select.value;
-    try { localStorage.setItem(key, resolution); } catch { /* in memory */ }
+    try { (storage ?? localStorage).setItem(key, resolution); } catch { /* in memory */ }
     const url = new URL(location.href);
     if (resolution === "auto") url.searchParams.delete("resolution");
     else url.searchParams.set("resolution", resolution);

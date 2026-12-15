@@ -52,6 +52,7 @@
 .tl-fechar:hover { background: rgb(255 255 255 / 0.16); }
 .tl-no-link { margin: 0 0 10px; font-size: var(--acao); color: var(--tl-precisa); }
 .tl-request {
+  max-width: 100%; overflow-wrap: anywhere;
   display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px; margin-bottom: 10px;
   font-size: var(--acao); font-weight: 650; background: var(--tl-precisa); color: #251b10;
   border-radius: 8px; text-decoration: none;

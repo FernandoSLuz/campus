@@ -77,6 +77,8 @@ export const AJUDA = [
   "Usage:",
   "  campus [options]",
   "  campus new-pack <folder>",
+  "  campus build-embed <folder> [--example]",
+  "                         Build static assets for an in-app Campus panel",
   "  campus snapshot <file|-> [--check | --port <n> --mode <mode> --pack <style>]",
   "                         View a read-only export. Try campus snapshot --help for an example.",
   "",
@@ -232,6 +234,11 @@ export async function principal(argv = process.argv.slice(2), env = process.env,
   const log = quiet ? () => {} : console.log;
   // Parse before reading host settings. No discovery, credentials, delivery,
   // extra hosts or external scripts are available to a snapshot viewer.
+  if (argv[0] === "build-embed") {
+    if (desktop) throw new Error("Build embed assets with the Campus CLI");
+    const { buildEmbed } = await import("../scripts/build-embed.mjs");
+    return buildEmbed(argv.slice(1), log);
+  }
   if (argv[0] === "snapshot" || argv[0] === "--snapshot") {
     if (desktop) throw new Error("Use the Campus CLI or Node API for snapshots");
     const { snapshotCommand } = await import("../api/cli.js");

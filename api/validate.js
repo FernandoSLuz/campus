@@ -1,7 +1,7 @@
-import { readFileSync } from "node:fs";
-import { Buffer } from "node:buffer";
+import contract from "./snapshot-v1.schema.json" with { type: "json" };
 
-const schema = JSON.parse(readFileSync(new URL("./snapshot-v1.schema.json", import.meta.url), "utf8"));
+const schema = structuredClone(contract);
+const utf8 = new TextEncoder();
 export const SNAPSHOT_VERSION = schema.properties.version.const;
 export const MAX_BYTES = 1024 * 1024;
 const MAX_VISIBLE = 128;
@@ -27,8 +27,8 @@ function field(object, key, path) {
   return desc.value;
 }
 
-// Just the closed set of keywords used by the bundled schema. The schema
-// itself is private to this module and never supplied by an integration.
+// Just the closed set of keywords used by the bundled schema. The contract
+// comes from the package, never from a field in an incoming workspace.
 function copy(value, rule, path) {
   if (rule.$ref) rule = schema.$defs[rule.$ref.slice("#/$defs/".length)];
   if (rule.const !== undefined) {
@@ -98,7 +98,8 @@ function resolve(map, id, path) {
 // usage or time from a title, a missing field or earlier host data.
 export function prepareSnapshot(input) {
   const snapshot = copy(input, schema, "$");
-  if (Buffer.byteLength(JSON.stringify(snapshot)) > MAX_BYTES) fail("$", "snapshot exceeds 1 MiB");
+  const serialized = JSON.stringify(snapshot);
+  if (utf8.encode(serialized).length > MAX_BYTES) fail("$", "snapshot exceeds 1 MiB");
   const { name = "Workspace", environments = [{ id: "local", name }], providers = [], sessions } = snapshot;
   const projects = snapshot.projects ?? (environments.length === 1 ? [{ id: "main", name: "Sessions" }] : []);
   const env = index(environments, "$.environments");
@@ -139,7 +140,7 @@ export function prepareSnapshot(input) {
       }
     }
   }
-  return { snapshot, name, environments, projects, providers, sessions, projectEnv, providerEnv, sessionProject };
+  return { snapshot, serialized, name, environments, projects, providers, sessions, projectEnv, providerEnv, sessionProject };
 }
 
 /** Return a detached v1 value, or throw SnapshotError without echoing any supplied data. */

@@ -15,7 +15,7 @@ import { criarPainelDeUso, exibirOpcao, identificarCentro } from "./uso.js";
 import { workspaceDirectory, roomKey, projectKey, providerKey, environmentKey } from "./play-directory.js";
 import { travelPanel } from "./travel.js";
 import { leaveFor, takeArrival } from "./waypoint.js";
-import { isSessionView, sourcePath } from "./source.js";
+import { embedded, isSessionView, sourcePath } from "./source.js";
 import { toolPicker } from "./tools.js";
 import { capabilitiesFor, toolFor, sessionCount } from "/nucleo/tools.js";
 
@@ -25,8 +25,8 @@ const estado = { mundo: null, atual: null, andar: null, cena: null, erroDaCena: 
 estado.nasceu = document.visibilityState;
 estado.ligouEm = null;
 const parametros = new URLSearchParams(location.search);
-bindResolution(el("resolution"), el("tela"));
-if (parametros.get("desktop") === "1" && !document.documentElement.dataset.staticDemo &&
+bindResolution(el("resolution"), el("tela"), embedded?.storage);
+if (!embedded && parametros.get("desktop") === "1" && !document.documentElement.dataset.staticDemo &&
     location.hostname === "127.0.0.1") {
   // Let brief disconnects recover. Close promptly on navigation, including BFCache.
   let lease = new EventSource("/desktop/presence");
@@ -37,8 +37,8 @@ if (parametros.get("desktop") === "1" && !document.documentElement.dataset.stati
 }
 // An explicit tool link already identifies a single source. With no source,
 // ask the host for capabilities only. A demo-only host keeps the original URL.
-let inventory = null;
-if (!document.documentElement.dataset.staticDemo && !parametros.has("tool")) {
+let inventory = embedded ? { singleSource: true } : null;
+if (!embedded && !document.documentElement.dataset.staticDemo && !parametros.has("tool")) {
   try {
     const response = await fetch("/tools.json", { cache: "no-store", signal: AbortSignal.timeout(6000) });
     if (response.ok) inventory = await response.json();
@@ -50,7 +50,7 @@ const gameplay = el("gameplay");
 const mode = ["explore", "platform", "flight"].includes(parametros.get("mode")) ? parametros.get("mode") : "isometric";
 document.documentElement.dataset.gameplay = mode;
 gameplay.value = mode;
-let arrival = takeArrival(window, new URL(location.href));
+let arrival = embedded ? embedded.arrival : takeArrival(window, new URL(location.href));
 if (arrival) {
   // A person may already be using the local view while linked machines
   // finish loading. Never drag them away from a newer choice.
@@ -73,6 +73,10 @@ function currentStop() {
 }
 function navigate(url) {
   url.searchParams.delete("view");
+  if (embedded) {
+    const id = currentStop();
+    return embedded.navigate(url.searchParams.get("mode"), url.searchParams.get("pack"), id ? { id, source: "snapshot" } : null);
+  }
   leaveFor(window, url, currentStop(), estado.mundo?.modo);
   location.assign(url);
 }
@@ -83,8 +87,13 @@ function resumeArrival() {
   const source = arrival.source;
   arrival = null;
   if (source !== estado.mundo.modo || !destination?.arrive || document.querySelector("dialog[open]")) return;
+  // Restoring a desk is navigation only. The enclosing editor may still
+  // own the caret. Do not replay a click or reopen a modal on view changes.
+  if (embedded && destination.room) return focar(destination.room);
+  if (embedded && destination.provider) return verProvedor(destination.provider, null, null, null, false);
+  if (embedded && ["archive", "usage"].includes(destination.kind)) return;
   destination.arrive();
-  if (document.activeElement === document.body) el("tela").focus({ preventScroll: true });
+  if (!embedded && document.activeElement === document.body) el("tela").focus({ preventScroll: true });
 }
 function switchMode(next) {
   const url = new URL(location.href);
@@ -112,7 +121,7 @@ function movimentoInicial() {
   if (MODOS.includes(daUrl)) return daUrl;
   if (daUrl === "reduzido") return "parado";
   try {
-    const guardado = localStorage.getItem(CHAVE_DO_MOVIMENTO);
+    const guardado = (embedded?.storage ?? localStorage).getItem(CHAVE_DO_MOVIMENTO);
     if (MODOS.includes(guardado)) return guardado;
   } catch {
     /* armazenamento bloqueado: vale o padrão */
@@ -358,6 +367,11 @@ function selecionar(id) {
 
 /** Desliga a cena 3D com segurança quando um gancho do pacote falha em tempo de execução, mantendo a lista em texto. */
 function falharCena(erro) {
+  if (embedded) {
+    document.documentElement.dataset.rendering = "text";
+    document.querySelector(".mundo").setAttribute("aria-label", "Workspace status");
+    mostrarLista(true);
+  }
   document.querySelector("[data-camera]").hidden = true;
   estado.erroDaCena = temWebGL() ? T.desenhoNaoAbriu(erro?.message ?? String(erro)) : T.semWebGL;
   if (estado.cena) {
@@ -663,7 +677,10 @@ function receber({ mundo, mudancas }) {
   if (painelDaTela.aberta()) {
     const room = mundo.salas.find((s) => s.id === painelDaTela.sala() && !s.arquivada);
     if (!room && capabilitiesFor(mundo).isolated) painelDaTela.fechar();
-    else updateScreenLink(room);
+    else {
+      updateScreenLink(room);
+      if (embedded) painelDaTela.refresh();
+    }
   }
   // O registro ("Recent activity") vai logo depois da sua mesa, à vista sem rolar a lista.
   const texto = desenharLista(el("lista"), mundo, { atual: estado.atual, registro: el("registro").closest("section") });
@@ -702,12 +719,10 @@ function receber({ mundo, mudancas }) {
 }
 
 function ligarFluxo() {
-  if (firstLaunch || estado.fluxo || document.visibilityState === "hidden") return;
-  const fluxo = new EventSource(sourcePath("/eventos"));
+  if (firstLaunch || estado.fluxo || (document.hidden && (!embedded || estado.mundo))) return;
   estado.ligouEm ??= Math.round(performance.now());
   // Reconectar é como abrir a página: o mundo que chega primeiro não faz ninguém andar.
   estado.semEventos = true;
-  estado.fluxo = fluxo;
   function desconectar() {
     if (estado.desconectado) return;
     estado.desconectado = true;
@@ -717,6 +732,18 @@ function ligarFluxo() {
     painelUso.atualizar(estado.mundo, true);
     atualizarTopo();
   }
+  if (embedded) {
+    const close = embedded.subscribe((notice) => receber(structuredClone(notice)), () => {
+      desconectar();
+      updateScreenLink(null);
+      archive.update(estado.mundo);
+      aviso(embedded.staleMessage);
+    });
+    estado.fluxo = { close };
+    return;
+  }
+  const fluxo = new EventSource(sourcePath("/eventos"));
+  estado.fluxo = fluxo;
   function reabrir() {
     desligarFluxo();
     const tentativa = estado.tentativa ?? 0;
@@ -922,7 +949,7 @@ el("atalhos").addEventListener("click", (evento) => {
   titulo.scrollIntoView({ block: "start" });
 });
 
-function verProvedor(provedor, idModelo, salaAtiva, ambienteDoFiltro) {
+function verProvedor(provedor, idModelo, salaAtiva, ambienteDoFiltro, reveal = true) {
   const m = estado.mundo;
   const p = m.provedores.find((x) => x.id === provedor);
   if (!p) return;
@@ -958,7 +985,7 @@ function verProvedor(provedor, idModelo, salaAtiva, ambienteDoFiltro) {
   marcarAtual(el("lista"), null);
   atualizarTopo();
   anunciarNivel(el("onde").textContent, "predio");
-  revelarCena();
+  if (reveal) revelarCena();
 }
 function revelarCena() {
   indicarControle(null);
@@ -998,7 +1025,7 @@ queueMicrotask(() => (el("leve").checked = leveInicial()));
 el("leve").addEventListener("change", () => {
   chamarCena((c) => c.definirLeve?.(el("leve").checked));
   try {
-    localStorage.setItem(CHAVE_DO_LEVE, el("leve").checked ? "1" : "0");
+    (embedded?.storage ?? localStorage).setItem(CHAVE_DO_LEVE, el("leve").checked ? "1" : "0");
   } catch {
     /* armazenamento bloqueado: vale só nesta página */
   }
@@ -1009,7 +1036,7 @@ for (const radio of document.querySelectorAll('input[name="movimento"]')) {
     if (!radio.checked) return;
     estado.movimento = radio.value;
     try {
-      localStorage.setItem(CHAVE_DO_MOVIMENTO, radio.value);
+      (embedded?.storage ?? localStorage).setItem(CHAVE_DO_MOVIMENTO, radio.value);
     } catch {
       /* armazenamento bloqueado: vale só nesta página */
     }
@@ -1019,7 +1046,7 @@ for (const radio of document.querySelectorAll('input[name="movimento"]')) {
 
 // O painel da tela do computador (pagina/tela.js). Ele cobre a cena: aberto, a cena para o laço; ao
 // fechar (botão, Esc, clique fora), ela redesenha e volta a animar, e o foco volta a quem abriu.
-const archive = createArchive((covered) => chamarCena((c) => c.cobrir(covered)));
+const archive = createArchive((covered) => chamarCena((c) => c.cobrir(covered)), embedded);
 const tools = toolPicker((covered) => chamarCena((c) => c.cobrir(covered || !!document.querySelector("dialog[open]"))));
 el("guide-choose").addEventListener("click", () => {
   el("guia").close();
@@ -1029,6 +1056,31 @@ el("guide-choose").addEventListener("click", () => {
 // links inside a message, question or tool response into a navigation action.
 const screenActions = document.createElement("div");
 function updateScreenLink(room) {
+  if (embedded?.staleMessage) {
+    const notice = document.createElement("p");
+    notice.className = "tl-no-link";
+    notice.setAttribute("role", "status");
+    notice.textContent = embedded.staleMessage;
+    screenActions.replaceChildren(notice);
+    return;
+  }
+  if (embedded?.openSession && room) {
+    const id = room.pedido?.de ?? room.id;
+    let button = screenActions.firstElementChild;
+    if (button?.dataset.session !== id) {
+      button = document.createElement("button");
+      button.type = "button";
+      button.className = "tl-request";
+      button.dataset.session = id;
+      button.addEventListener("click", () => {
+        if (button.isConnected && painelDaTela.aberta()) embedded.openSession(id);
+      });
+      screenActions.replaceChildren(button);
+    }
+    const action = room.pedido ? "Open request" : "Open session";
+    button.textContent = action + " in " + estado.mundo.sourceName;
+    return;
+  }
   const url = room?.pedido && threadLink(requestDestination(room));
   if (!room?.pedido || capabilitiesFor(estado.mundo).isolated) return screenActions.replaceChildren();
   if (!url) {
@@ -1047,7 +1099,11 @@ function updateScreenLink(room) {
   link.textContent = T.openRequest + " ↗";
   screenActions.replaceChildren(link);
 }
-const painelDaTela = criarTela({ compose: parametros.get("tool") !== "snapshot" && !inventory?.singleSource, actions: screenActions, aoFechar: () => estado.cena?.cobrir(painelUso.aberto()) });
+const painelDaTela = criarTela({
+  compose: parametros.get("tool") !== "snapshot" && !inventory?.singleSource,
+  readSession: embedded?.screen, actions: screenActions,
+  aoFechar: () => estado.cena?.cobrir(painelUso.aberto()),
+});
 const painelUso = criarPainelDeUso({
   aoCobrir: (coberto) => {
     chamarCena((c) => c.cobrir(coberto || painelDaTela.aberta()));
@@ -1191,7 +1247,7 @@ function leveInicial() {
   const daUrl = parametros.get("leve");
   if (daUrl === "1" || daUrl === "0") return daUrl === "1";
   try {
-    const guardado = localStorage.getItem(CHAVE_DO_LEVE);
+    const guardado = (embedded?.storage ?? localStorage).getItem(CHAVE_DO_LEVE);
     if (guardado === "1" || guardado === "0") return guardado === "1";
   } catch {
     /* armazenamento bloqueado: vale o automático */
@@ -1212,7 +1268,8 @@ function temWebGL() {
 // A cena 3D é opcional: se o navegador não tiver WebGL, ou o pacote de conteúdo não carregar, a lista continua
 // valendo sozinha (o aviso diz o porquê).
 // (Na prova do recorte a página não abre a cena dela: a prova abre as duas que compara.)
-if (!firstLaunch && !parametros.has("provar")) import("./carregar-pacote.js").then((m) => m.cenaComPacote(mode, navigate))
+let openingScene;
+if (!firstLaunch && !parametros.has("provar")) openingScene = import("./carregar-pacote.js").then((m) => m.cenaComPacote(mode, navigate))
   .then(({ criarCena }) => {
     // ?soltas desenha as placas uma a uma, como na prova do estilo: serve para comparar com a cena juntada.
     // Marco 4: entrar num prédio que não é o do andar mostrado pede um andar dele; as setas trocam de andar.
@@ -1877,4 +1934,53 @@ if (firstLaunch) {
   })();
 } else {
   ligarFluxo();
+}
+
+// Expose only panel navigation and cleanup to the same-origin embed loader.
+// No initial focus transfer. The host can ask to reveal an existing desk.
+export async function embeddedPanel() {
+  if (!embedded) throw new Error("Expected an embedded viewer");
+  await openingScene;
+  let disposed = false;
+  const visibility = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(([entry]) => {
+    if (disposed) return;
+    chamarCena((c) => c.cobrir(!entry.isIntersecting || !!document.querySelector("dialog[open]")));
+    if (entry.isIntersecting) ligarFluxo();
+    else desligarFluxo();
+  });
+  visibility?.observe(document.documentElement);
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    visibility?.disconnect();
+    desligarFluxo();
+    tamanhoPisos.disconnect();
+    if (document.pointerLockElement) document.exitPointerLock();
+    try {
+      estado.cena?.fechar?.();
+    } catch {
+      // A lost graphics context must not prevent unmounting or starting a new view.
+    }
+    estado.cena = null;
+    if (window.campus) window.campus.cena = null;
+  }
+  window.addEventListener("pagehide", (event) => { if (!event.persisted) dispose(); });
+  return {
+    rendering: estado.cena ? "webgl" : "text",
+    focus(id, details) {
+      if (disposed || !estado.fluxo || !noAndar(estado.mundo).some((room) => room.id === id)) return false;
+      for (const dialog of document.querySelectorAll("dialog[open]")) {
+        if (dialog !== painelDaTela.elemento) dialog.close();
+      }
+      if (!details && painelDaTela.aberta()) painelDaTela.fechar();
+      focar(id, { rolar: !estado.cena && !details });
+      if (details) abrirTela(id);
+      return true;
+    },
+    destination() {
+      const id = currentStop();
+      return id ? { id, source: "snapshot" } : null;
+    },
+    dispose,
+  };
 }

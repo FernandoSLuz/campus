@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Field Notes · Campus integration</title>
+  <link rel="stylesheet" href="./host.css">
+  <script type="module" src="./host.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 42 42" aria-hidden="true">
+        <rect width="42" height="42" rx="11" fill="#1d4a3e"/>
+        <path d="M8 13l9-4 8 4 9-4v20l-9 4-8-4-9 4z" fill="#f6f6e8"/>
+        <path d="M17 9v20l8 4V13z" fill="#aac8ac"/>
+        <path d="M11 25c2-9 10 3 18-8" fill="none" stroke="#285f50" stroke-width="2" stroke-dasharray="2.5 2"/>
+        <circle cx="29" cy="17" r="4" fill="#cd542b"/>
+      </svg>
+      <div><h1>Field Notes</h1><span>Sample workspace</span></div>
+    </div>
+    <div class="controls">
+      <label><span>Session</span>
+        <select id="session" disabled></select>
+      </label>
+      <button id="show" type="button" disabled>Show desk</button>
+      <button id="details" type="button" class="accent" disabled>Details</button>
+    </div>
+  </header>
+  <main id="campus" aria-label="Interactive workspace"></main>
+  <footer id="message" role="status">Opening Campus…</footer>
+  <dialog id="source" aria-labelledby="topic">
+    <p class="source-name">Field Notes <span> / </span> Sample session</p>
+    <h2 id="topic"></h2>
+    <p id="status"></p>
+    <p>Changes in this example stay on this page. Reload to reset the sample.</p>
+    <form method="dialog">
+      <button value="close">Back to Campus</button>
+      <button id="change" value="update" class="accent"></button>
+    </form>
+  </dialog>
+</body>
+</html>

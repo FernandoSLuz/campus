@@ -10,6 +10,7 @@ import { createGzip } from "node:zlib";
 import { basename, dirname, extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { cabecalhoDaSala } from "../nucleo/screen.js";
 import { directRequest } from "./prompts.js";
 import { licenseNotices } from "./credits.js";
 import { builtInStyle } from "../pagina/pacote.js";
@@ -44,25 +45,6 @@ const SEGURANCA = {
  * da sua rede privada dá a esta máquina). O servidor continua escutando só em 127.0.0.1: quem leva o
  * pedido até ele é o túnel. Sem essa lista, só 127.0.0.1 e localhost entram.
  */
-/** O que o painel precisa saber da sala e o mundo já mostra: nome, estado, modelo, esforço, subagentes ativos. */
-function cabecalhoDaSala(sala, mundo) {
-  const nomeDoModelo = (id, provedor) => mundo.provedores.find((p) => p.id === provedor)?.modelos.find((m) => m.id === id)?.nome
-    ?? mundo.provedores.flatMap((p) => p.modelos).find((m) => m.id === id)?.nome ?? id ?? null;
-  return {
-    id: sala.id,
-    nome: sala.nome,
-    estado: sala.estado,
-    modelo: sala.modelo ?? null,
-    modeloNome: nomeDoModelo(sala.modelo, sala.provedor),
-    provedorNome: (mundo?.provedores ?? []).find((p) => p.id === sala.provedor)?.nome ?? sala.provedor ?? null,
-    provedor: sala.provedor ?? null,
-    esforco: sala.esforco ?? null,
-    pedido: sala.pedido ? { tipo: sala.pedido.tipo, de: sala.pedido.de ?? null } : null,
-    tela: sala.tela ? { tipo: sala.tela.tipo } : null,
-    subagentes: { total: sala.subagentes?.total ?? 0, ativos: (sala.estagiarios ?? []).map((e) => ({ id: e.id, nome: e.nome, estado: e.estado, modelo: e.modelo ?? null, modeloNome: nomeDoModelo(e.modelo, e.provedor) })) },
-  };
-}
-
 /**
  * `tela` é `async (sala, mundo) => objeto`: lê a tela do computador de uma sala (a atividade de uma thread)
  * sob demanda. Sem ela, /tela/<id> responde 404. A resposta é guardada por `guardaTelaMs`: duas chamadas

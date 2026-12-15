@@ -14,84 +14,11 @@ import { fileURLToPath } from "node:url";
 import { BUILTIN_STYLES } from "../pagina/pacote.js";
 import { MODULOS_DA_BASE } from "../pacotes/base/formato.js";
 import { licenseNotices } from "../servidor/credits.js";
+import { PAGINA_ARQUIVOS, THREE_ARQUIVOS } from "./view-assets.mjs";
 import { stageSite } from "./site-output.mjs";
 
 const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const output = resolve(process.argv[2] ?? join(RAIZ, "dist-site"));
-
-const PAGINA_ARQUIVOS = [
-  "campus.svg",
-  "estilo.css",
-  "uso.css",
-  "uso.js",
-  "tela.css",
-  "app.js",
-  "tools.js",
-  "tools.css",
-  "source.js",
-  "flight.js",
-  "flight-art.js",
-  "flight-cockpit.js",
-  "flight-sky.js",
-  "flight-data.js",
-  "flight-pilot.js",
-  "flight-hud.js",
-  "flight-ship.js",
-  "play.js",
-  "play-host.js",
-  "play-route.js",
-  "play.css",
-  "play-avatar.js",
-  "play-directory.js",
-  "play-world-art.js",
-  "play-furnishings.js",
-  "play-boulevard.js",
-  "travel.js",
-  "waypoint.js",
-  "play-explore.js",
-  "play-atrium.js",
-  "play-physics.js",
-  "play-platform.js",
-  "play-kit.js",
-  "orbital-horizon.js",
-  "play-controls.js",
-  "play-hud.js",
-  "archive.js",
-  "carregar-pacote.js",
-  "cena.js",
-  "juntar.js",
-  "orbita.js",
-  "sinalizacao.js",
-  "steam.js",
-  "lista.js",
-  "mundo-para-cena.js",
-  "pacote.js",
-  "passagens.js",
-  "perfil.js",
-  "composer.js",
-  "tela.js",
-];
-
-const THREE_ARQUIVOS = [
-  "build/three.module.js",
-  "build/three.core.js",
-  "examples/jsm/environments/RoomEnvironment.js",
-  "examples/jsm/postprocessing/EffectComposer.js",
-  "examples/jsm/postprocessing/RenderPass.js",
-  "examples/jsm/postprocessing/UnrealBloomPass.js",
-  "examples/jsm/postprocessing/OutputPass.js",
-  "examples/jsm/postprocessing/Pass.js",
-  "examples/jsm/postprocessing/ShaderPass.js",
-  "examples/jsm/postprocessing/MaskPass.js",
-  "examples/jsm/shaders/CopyShader.js",
-  "examples/jsm/shaders/LuminosityHighPassShader.js",
-  "examples/jsm/shaders/OutputShader.js",
-  "examples/jsm/loaders/SVGLoader.js",
-  "examples/jsm/utils/BufferGeometryUtils.js",
-  "examples/jsm/geometries/RoundedBoxGeometry.js",
-  "examples/jsm/geometries/ConvexGeometry.js",
-  "examples/jsm/math/ConvexHull.js",
-];
 
 const PACOTES = BUILTIN_STYLES.map(({ id }) => id);
 
@@ -112,14 +39,7 @@ mkdirSync(join(destino, "nucleo"), { recursive: true });
 for (const arq of ["mundo.js", "texto.js", "textos.js", "uso.js", "tools.js"]) {
   copyFileSync(join(RAIZ, "nucleo", arq), join(destino, "nucleo", arq));
 }
-// Extrai apenas a função pura `criarLivro` de nucleo/registro.js (sem imports de node:fs/os/path).
-const registroSrc = readFileSync(join(RAIZ, "nucleo/registro.js"), "utf8");
-const inicioCriarLivro = registroSrc.indexOf("export const VERSAO_DO_LIVRO");
-const inicioAbrirLivro = registroSrc.indexOf("/** Livro guardado em disco.");
-const registroBrowser = registroSrc
-  .slice(inicioCriarLivro, inicioAbrirLivro)
-  .replace(/export function caminhoPadrao[\s\S]*?\n\}\n\n/, "");
-writeFileSync(join(destino, "nucleo/registro.js"), `// In-memory browser slot book for static demo mode.\n${registroBrowser}\n`, "utf8");
+copyFileSync(join(RAIZ, "nucleo/livro.js"), join(destino, "nucleo/registro.js"));
 
 // 3. Adaptadores de demonstração + normalizador puro de cota para o navegador (100% dados inventados, zero Node).
 mkdirSync(join(destino, "adaptadores/demo"), { recursive: true });

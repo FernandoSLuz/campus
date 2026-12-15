@@ -31,7 +31,7 @@ Open [the demo](http://127.0.0.1:4317/). Try **Style** to compare Studio and Orb
 
 ## Connect a new tool
 
-Try the [Snapshot API](docs/integration.md) first. Most tools can export session metadata without adding a reader, a dependency or a special case in a view. Check a fictional export with `node bin/campus.mjs snapshot workspace.json --check` and exercise the viewer with `npm run test:snapshot`. For a built-in reader, describe which extra capability requires local discovery and add tests for missing access, malformed data and recovery.
+Try the [Snapshot API](docs/integration.md) first. Most tools can export session metadata without adding a reader, a dependency or a special case in a view. Check a fictional export with `node bin/campus.mjs snapshot workspace.json --check` and exercise the viewer with `npm run test:snapshot`. For an inline panel, follow the [embed guide](docs/embed.md) and run `npm run test:embed`. Keep permissions and routing in the host. For a built-in reader, describe which extra capability requires local discovery and add tests for missing access, malformed data and recovery.
 
 ## Keep the change reviewable
 

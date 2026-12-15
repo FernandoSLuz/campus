@@ -1,22 +1,6 @@
 import { criarServidor } from "../servidor/http.js";
 import { snapshotSource } from "./source.js";
-
-const modes = ["isometric", "explore", "platform", "flight"];
-const packs = ["studio", "orbital"];
-
-function checkOptions(options, allowed) {
-  if (!options || typeof options !== "object" || ![Object.prototype, null].includes(Object.getPrototypeOf(options)) ||
-      Reflect.ownKeys(options).some((key) => !allowed.includes(key))) {
-    throw new TypeError(`Expected options from ${allowed.join(", ")}`);
-  }
-}
-
-function selection(options, defaults) {
-  const { mode = defaults.mode, pack = defaults.pack } = options;
-  if (!modes.includes(mode)) throw new TypeError(`Expected mode from ${modes.join(", ")}`);
-  if (!packs.includes(pack)) throw new TypeError(`Expected pack from ${packs.join(", ")}`);
-  return { mode, pack };
-}
+import { checkOptions, selection } from "./views.js";
 
 export function viewerOptions(options = {}) {
   checkOptions(options, ["port", "mode", "pack"]);

@@ -1,0 +1,55 @@
+:root {
+  font: 100%/1.45 system-ui, sans-serif;
+  color: #183a32;
+  background: #f0f3ed;
+  --line: #c6d2c9;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; grid-template-rows: auto 1fr auto; }
+header, .brand, .controls, label, form { display: flex; align-items: center; gap: .65rem; }
+header { justify-content: space-between; padding: .9rem clamp(.75rem,2vw,2rem); flex-wrap: wrap; gap: 1rem; }
+.brand svg { width: 2.6rem; }
+h1 { font-size: 1.2rem; letter-spacing: -.045em; line-height: 1.1; margin: 0; }
+.brand span, footer { color: #496059; font-size: .875rem; }
+.controls { flex-wrap: wrap; }
+label, select, button { min-width: 0; font-size: .94rem; font-weight: 580; }
+button, select {
+  font-family: inherit; border: 1px solid var(--line); color: #183a32; background: #fff;
+  border-radius: .625rem; min-height: 2.8rem; padding: .5rem .85rem; cursor: pointer;
+}
+button.accent { background: #1d4a3e; color: #fff; border-color: #1d4a3e; }
+button:disabled, select:disabled { cursor: wait; opacity: .65; }
+button:hover, select:hover { border-color: #20715c; box-shadow: 0 2px 6px #172c211a; }
+button.accent:hover { background: #235e4f; }
+:focus-visible { outline: 3px solid #b54411; outline-offset: 3px; }
+select { max-width: min(55vw, 20rem); text-overflow: ellipsis; }
+main {
+  margin-inline: clamp(.65rem, 2vw, 2rem); min-width: 0; min-height: 27rem;
+  border: 1px solid var(--line); border-radius: 1rem; background: #faf9f5;
+  overflow: clip; box-shadow: 0 4px 16px #1e4a3d0a;
+}
+main > p { padding: 1rem; }
+footer { padding: .65rem 2vw; text-align: center; }
+dialog { width: min(92vw,28rem); border: 0; border-radius: 1rem; padding: 1.6rem; color: inherit; }
+dialog::backdrop { background: #10281ece; }
+h2 { margin: .4rem 0; line-height: 1.2; overflow-wrap: anywhere; }
+.source-name { margin: 0; font-weight: 640; color: #336654; font-size: .9rem; }
+.source-name span { margin-inline: .25rem; color: #7b968a; }
+form { margin-top: 1.6rem; flex-wrap: wrap; justify-content: end; }
+@media (max-width: 47rem) {
+  header { gap: .65rem; }
+  .brand svg { width: 2rem; }
+  .brand > div { display: flex; gap: .5rem; align-items: baseline; flex-wrap: wrap; }
+  .controls { width: 100%; gap: .45rem; }
+  label { flex: 1 1 8rem; gap: 0; }
+  label span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  select { width: 100%; max-width: none; }
+  button, select { padding-inline: .55rem; font-size: .875rem; }
+  main { margin: 0; border-radius: 0; border-inline: none; }
+  footer { text-align: start; padding-inline: .8rem; }
+}
+@media (max-width: 22rem) {
+  header { padding: .55rem; }
+  .controls { gap: .3rem; }
+  label { flex-basis: 6rem; }
+}

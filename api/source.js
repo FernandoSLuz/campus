@@ -1,7 +1,6 @@
-import { isDeepStrictEqual } from "node:util";
 import { snapshotPieces, snapshotScreen } from "../adaptadores/snapshot.js";
 import { compor, diferenca, validar } from "../nucleo/mundo.js";
-import { criarLivro } from "../nucleo/registro.js";
+import { criarLivro } from "../nucleo/livro.js";
 import { prepareSnapshot, SnapshotError } from "./validate.js";
 
 // Live local readers poll independent sources. Here a host replaces the
@@ -48,7 +47,7 @@ export function snapshotSource(initial, readFile, clock = Date.now) {
     if (closed) throw new Error("Campus viewer is closed");
     try {
       const data = prepareSnapshot(input);
-      if (!stale && isDeepStrictEqual(last, data.snapshot)) return;
+      if (!stale && last === data.serialized) return;
       const now = clock();
       const pieces = snapshotPieces(data, now, requests);
       const book = nextBook(saved, pieces);
@@ -58,7 +57,7 @@ export function snapshotSource(initial, readFile, clock = Date.now) {
       if (validar(next).length) throw new SnapshotError("$", "could not construct a consistent workspace");
       next.modo = "snapshot";
       next.sourceName = data.name;
-      next.archiveVersion = (world?.archiveVersion ?? 0) + Number(!isDeepStrictEqual(archive, nextArchive));
+      next.archiveVersion = (world?.archiveVersion ?? 0) + Number(JSON.stringify(archive) !== JSON.stringify(nextArchive));
       const changes = diferenca(world, next);
       // A metadata-only change (timestamp, source name or tool label) still
       // needs to reach the list and any open session details.
@@ -66,7 +65,7 @@ export function snapshotSource(initial, readFile, clock = Date.now) {
       archive = nextArchive;
       saved = book.exportar();
       requests = new Map(pieces.pedidos.map((p) => [p.thread, p]));
-      last = data.snapshot;
+      last = data.serialized;
       stale = false;
       deadline = nextClock(next);
       schedule();
@@ -117,7 +116,8 @@ export function snapshotSource(initial, readFile, clock = Date.now) {
     timer = setTimeout(async () => {
       await refresh();
       schedule();
-    }, Math.max(1, Math.min(delay, 60_000))).unref();
+    }, Math.max(1, Math.min(delay, 60_000)));
+    timer.unref?.();
   }
   const vivo = {
     get mundo() { return world; },

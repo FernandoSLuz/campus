@@ -31,7 +31,7 @@ export function conversationLink(href, title) {
   return a;
 }
 
-export function createArchive(onCover) {
+export function createArchive(onCover, host = null) {
   const panel = byId("archive"), open = byId("open-archive"), list = byId("archive-list");
   const search = byId("archive-search"), project = byId("archive-project");
   const retry = byId("archive-retry");
@@ -58,7 +58,15 @@ export function createArchive(onCover) {
     const items = subset.map((row) => {
       const item = document.createElement("li");
       const href = threadLink(row.link);
-      const entry = href ? conversationLink(href, row.nome) : document.createElement("div");
+      const actionable = host?.openSession && !host.staleMessage;
+      const entry = href ? conversationLink(href, row.nome) : document.createElement(actionable ? "button" : "div");
+      if (actionable) {
+        entry.type = "button";
+        entry.title = "Open session in " + world.sourceName;
+        entry.addEventListener("click", () => {
+          if (entry.isConnected && panel.open) host.openSession(row.id);
+        });
+      }
       entry.dataset.chat = row.id;
       const name = text("strong", row.nome);
       name.dir = "auto";
@@ -80,7 +88,7 @@ export function createArchive(onCover) {
         resume.append(text("summary", "Resume in the original directory"), resumeHint(document, row.session.command));
         entry.append(resume);
       }
-      if (href) {
+      if (href || actionable) {
         const arrow = text("span", "↗");
         arrow.className = "archive-arrow";
         arrow.setAttribute("aria-hidden", "true");
@@ -99,7 +107,7 @@ export function createArchive(onCover) {
     const names = new Map(world.ambientes.map((a) => [a.id, a.nome]));
     const scopes = new Map(projects.map((p) => [p.id, [names.get(p.ambiente), p.nome].filter(Boolean).join(" · ")]));
     const total = projects.reduce((n, p) => n + p.arquivo, 0);
-    const signature = JSON.stringify([world.modo, world.loadingLinked, world.archiveVersion, [...scopes],
+    const signature = JSON.stringify([world.modo, world.loadingLinked, world.archiveVersion, world.sourceName, host?.staleMessage, [...scopes],
       projects.map((p) => p.arquivo), rooms.map((s) => [s.id, s.projeto, s.nome, s.link, s.encerradaEm])]);
     if (signature === previous) return;
     previous = signature;
@@ -116,6 +124,7 @@ export function createArchive(onCover) {
       render(true);
     };
     if (world.loadingLinked) return show(rooms, T.loadingLinked);
+    if (host) return show(host.history(), host.staleMessage);
     if (rooms.length >= total) return show(rooms);
     if (world.modo === "demo") return show(rooms, T.archiveLimited);
     show(rooms, T.archiveLoading);
@@ -181,7 +190,7 @@ export function createArchive(onCover) {
     render();
     const next = list.children[first]?.firstElementChild;
     if (next) {
-      if (next.tagName !== "A") next.tabIndex = -1;
+      if (!["A", "BUTTON"].includes(next.tagName)) next.tabIndex = -1;
       next.focus();
       next.scrollIntoView({ block: "nearest" });
     }
