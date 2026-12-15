@@ -32,6 +32,8 @@ jobs:
           package-manager-cache: false
       - run: npm ci --ignore-scripts
       - run: npm run check
+      - run: python3 -m unittest discover -s packaging
+      - run: node --test packaging/windows/upgrade.test.cjs
       - name: Check for unexpected changes
         run: test -z "$(git status --porcelain)"
 
@@ -52,6 +54,8 @@ jobs:
         run: |
           browser="$(command -v google-chrome || command -v chromium)"
           test -x "$browser"
+          "$browser" --version
           CHROMIUM="$browser" npm run test:browser
+          CHROMIUM="$browser" node website/check.mjs
       - name: Check for unexpected changes
         run: test -z "$(git status --porcelain)"

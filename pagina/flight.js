@@ -681,6 +681,7 @@ export function start(canvas, host, { theme }) {
       disposeTree(lanes);
       disposeTree(signals.mesh);
       renderer.dispose();
+      renderer.forceContextLoss();
     },
   };
 }

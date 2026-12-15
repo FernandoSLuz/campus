@@ -63,6 +63,8 @@ export function flightHUD(canvas, { go, travel, wake }) {
   hud.append(reticle, aim);
 
   const guide = el("guia-passos");
+  guide.dataset.gameplay = "true";
+  guide.hidden = false;
   guide.replaceChildren();
   for (const [title, text] of help) {
     const dt = document.createElement("dt"), dd = document.createElement("dd");

@@ -53,6 +53,16 @@ export function createComposer({ doc, activity, footer, mode, request, refresh }
   pane.append(bar, recipient, history, label, input, detail, buttons, status);
 
   let current = null, offer = null, review = null;
+  let expiry;
+  function expired() {
+    if (!offer?.ticket || !(Date.now() >= offer.expiresAt)) return false;
+    if (review) current.status = "Review expired. Check the destination again.";
+    review = offer = null;
+    update();
+    if (!pane.hidden) input.focus({ preventScroll: true });
+    refresh();
+    return true;
+  }
   function display(show) {
     pane.hidden = !show;
     activity.hidden = show;
@@ -115,7 +125,7 @@ export function createComposer({ doc, activity, footer, mode, request, refresh }
   }
 
   function beginReview() {
-    if (!offer?.ticket || !current?.text.trim() || current.pending || review) return;
+    if (expired() || !offer?.ticket || !current?.text.trim() || current.pending || review) return;
     review = offer;
     current.status = "";
     update();
@@ -123,7 +133,8 @@ export function createComposer({ doc, activity, footer, mode, request, refresh }
   }
 
   async function deliver() {
-    if (!current || !review || current.pending || !current.text.trim()) return;
+    if (expired() || !current || !review || current.pending || !current.text.trim()) return;
+    clearTimeout(expiry);
     const item = current;
     const { ticket } = review;
     const message = item.text;
@@ -181,6 +192,7 @@ export function createComposer({ doc, activity, footer, mode, request, refresh }
 
   return {
     open(room, { tool = "Campus", label = room } = {}) {
+      clearTimeout(expiry);
       const key = JSON.stringify([tool, room]);
       current = drafts.get(key) ?? { tool, text: "", status: "", pending: false };
       current.label = label;
@@ -201,14 +213,22 @@ export function createComposer({ doc, activity, footer, mode, request, refresh }
     receive(next) {
       if (!current || current.pending) return;
       // Never silently switch the reviewed recipient or renew its ticket.
-      if (review && (!next?.ticket || next.label !== review.label || next.route !== review.route)) {
+      clearTimeout(expiry);
+      const refocus = review && pane.contains(doc.activeElement);
+      if (review && (next?.ticket !== review.ticket || next.label !== review.label ||
+          next.route !== review.route || next.note !== review.note || next.expiresAt !== review.expiresAt)) {
         review = null;
         current.status = "The destination changed. Review it again before sending.";
       }
       offer = next;
+      if (offer?.ticket && Number.isFinite(offer.expiresAt)) {
+        expiry = setTimeout(expired, Math.max(0, offer.expiresAt - Date.now()));
+      }
       update();
+      if (refocus && !review) input.focus({ preventScroll: true });
     },
     close() {
+      clearTimeout(expiry);
       current = offer = review = null;
       input.value = "";
       history.replaceChildren();

@@ -261,26 +261,30 @@ try {
     <button type="submit" autofocus aria-label="Close tool picker">×</button>
   </form>
   <div class="tool-body">
-    <p id="tool-description">Choose one workspace. Open a session to explore its activity or draft a prompt.</p>
-    <div class="tool-search">
+    <p id="tool-description">Choose the app that saved your session. For Codex inside T3, choose <strong>T3 Code</strong>. For the Codex CLI, choose <strong>Codex</strong>.</p>
+    <search class="tool-search">
       <input id="tool-filter" type="search" autocomplete="off" aria-label="Filter tools" placeholder="Find a tool">
       <button type="button" id="tool-refresh">Refresh</button>
-    </div>
+    </search>
     <p id="tool-status" role="status"></p>
+    <button id="tool-home" type="button" hidden>Open this workspace</button>
     <div id="tool-list" role="radiogroup" aria-label="Available tools"></div>
   </div>
   <div id="tool-detail" hidden>
     <button type="button" id="tool-back">‹ All tools</button>
     <h3 id="tool-name" tabindex="-1"></h3>
     <p id="tool-explainer"></p>
+    <p id="tool-access"></p>
     <p id="tool-setup"></p>
     <code id="tool-command" hidden></code>
     <p role="status" id="tool-result"></p>
-    <button type="button" id="tool-connect" disabled>Connect</button>
+    <button type="button" id="tool-connect" aria-describedby="tool-access" disabled>Connect</button>
+    <button type="button" id="project-read" hidden>Browse another T3 project read-only…</button>
+    <button type="button" id="project-disable" hidden aria-describedby="tool-access">Turn off sending and reload</button>
     <div id="tool-project" hidden>
-      <h4>Work from a desk</h4>
+      <h4>Optional · Reviewed prompts</h4>
       <p id="project-note"></p>
-      <button type="button" id="project-connect" aria-describedby="project-note">Choose project folder…</button>
+      <button type="button" id="project-connect" aria-describedby="project-note">Enable reviewed prompts…</button>
     </div>
   </div>
 </dialog>
@@ -288,7 +292,7 @@ try {
   <form method="dialog"><h2 id="guia-titulo" data-texto="guiaTitulo">Campus guide</h2>
     <button type="submit" data-rotulo="fechar" autofocus>×</button>
   </form>
-  <p>Choose the app that owns your sessions. You can switch tools from the Campus menu. Each tab has its own connection.</p>
+  <p id="guide-switch">Choose the app that owns your sessions. You can switch tools from the Campus menu. Each tab has its own connection.</p>
   <button type="button" id="guide-choose" aria-haspopup="dialog" aria-controls="tool-picker">Choose a tool</button>
   <dl id="guide-source" hidden></dl>
   <dl id="guia-passos"></dl>

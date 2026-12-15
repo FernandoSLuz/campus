@@ -1,3 +1,13 @@
+// Only the generated, same-origin panel installs this before the app starts.
+// Each frame has a distinct module graph and its own in-memory preferences.
+export let embedded = null;
+export function attachEmbed(host) {
+  if (embedded || !document.documentElement.hasAttribute("data-embedded") || !window.frameElement) {
+    throw new Error("Expected a new Campus embed");
+  }
+  embedded = host;
+}
+
 // These URLs contain only public tool IDs. Keep project names and session IDs
 // out of the location bar. A static build always stays in its demo sandbox.
 export function sourcePath(path, search = globalThis.location?.search ?? "") {

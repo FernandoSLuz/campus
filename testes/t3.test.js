@@ -6,6 +6,7 @@ import { ler, partida } from "../adaptadores/contrato.js";
 import { ADAPTADORES_T3, provedores } from "../adaptadores/t3/adaptadores.js";
 import { ErroDeSessao, criarCliente, permitido } from "../adaptadores/t3/cliente.js";
 import { fabricanteDoModelo } from "../pacotes/base/marcas.js";
+import { verifiedThreadTarget } from "../adaptadores/t3/vinculados.js";
 import * as mapear from "../adaptadores/t3/mapear.js";
 import { compor, noAndar, validar } from "../nucleo/mundo.js";
 import { criarLivro } from "../nucleo/registro.js";
@@ -338,4 +339,15 @@ test("link web da conversa vinculada confere ambiente e id e não usa o título 
   assert.equal(link("[Title](t3-thread://v2/sul/t:1)"), null);
   assert.equal(link("[Title](t3-thread://v2/norte/t:2)"), null);
   assert.equal(link("[Title](data:text/plain,test)"), null);
+});
+
+test("recorded T3 projects can verify one exact active run without exposing activity or relying on the sample", async () => {
+  const { fonte, mundo } = await mundoGravado();
+  const room = mundo.salas.find(s => s.id === "thr-000001");
+  const target = await verifiedThreadTarget(fonte, () => AGORA)(room, mundo);
+  assert.equal(target?.session, room.id);
+  assert.equal(target.updated, "run-000001");
+  assert.ok(!Object.hasOwn(target, "items"));
+  assert.equal(fonte.chamadas.at(-1).args.limit, 1);
+  assert.equal(mapear.thread({ archived: true, settled: false }, "current").encerrada, true);
 });

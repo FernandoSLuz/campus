@@ -3,7 +3,8 @@
 // Qualquer falha vira um erro com a frase que diz o que corrigir: a página o mostra no aviso (role="alert"),
 // e a lista em texto continua valendo sozinha.
 
-import { builtInStyle, conferirGanchos, conferirManifesto, normalizar } from "./pacote.js";
+import { embedded } from "./source.js";
+import { BUILTIN_STYLES, builtInStyle, conferirGanchos, conferirManifesto, normalizar } from "./pacote.js";
 
 // A lost request can affect just one dependency on an otherwise healthy
 // page. Retry the read once. Never repeat pack initialization or UI wiring.
@@ -24,6 +25,15 @@ async function readPack(mode, navigate = (url) => globalThis.location.assign(url
     const pedido = new URLSearchParams(globalThis.location?.search).get("pack");
     const consulta = pedido ? `?pack=${encodeURIComponent(pedido)}` : "";
     estado = await loadAsset(async () => {
+      if (embedded) {
+        const styles = BUILTIN_STYLES.filter((style) => playable(style.id));
+        const style = styles.find((item) => item.slug === pedido) ?? styles[0];
+        const response = await fetch(new URL(`../pacotes/${style.id}/pack.json`, import.meta.url));
+        if (!response.ok) throw new TypeError(`HTTP ${response.status}`);
+        const manifesto = await response.json();
+        if (manifesto.name !== style.id) throw new Error("Unexpected embedded style");
+        return { ok: true, manifesto, alternativas: styles.map(({ id }) => ({ name: id })) };
+      }
       const response = await fetch(`/pacote.json${consulta}`, { cache: "no-store" });
       if (response.status >= 500 || response.status === 408) throw new TypeError(`HTTP ${response.status}`);
       return response.json();
@@ -60,7 +70,7 @@ function playable(name) {
 export async function carregarPacote(navigate) {
   const { estado, manifesto } = await readPack("isometric", navigate);
   const { name, entry } = manifesto;
-  const base = estado.base === `/pacotes/${name}/` && ["escritorio-facetado", "estacao-orbital"].includes(name) ? estado.base : "/pacote/";
+  const base = embedded ? `../pacotes/${name}/` : estado.base === `/pacotes/${name}/` && ["escritorio-facetado", "estacao-orbital"].includes(name) ? estado.base : "/pacote/";
   let modulo;
   try {
     const url = `${base}${entry.split("/").map(encodeURIComponent).join("/")}`;

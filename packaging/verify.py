@@ -9,11 +9,14 @@ import struct
 import subprocess
 import sys
 import tempfile
-import zipfile
 from pathlib import Path
 from xml.etree import ElementTree as xml
 
-from build import ARCHES, DIST, PREFIX, SITE, TARGETS, VERSION, stage
+from build import DIST, check_host, stage
+from downloads import (
+    ARCHES, TARGETS, VERSION, browser_files, browser_tree, build_site, check_sdk, check_zip,
+    downloads, manifest,
+)
 from platforms import numeric
 from toolchain import Chain, sha256
 
@@ -44,22 +47,14 @@ def compare(root, expected):
         )
 
 
-def check_web(path, out):
-    if path.suffix == ".zip":
-        with zipfile.ZipFile(path) as z:
-            z.extractall(out)
-        compare(out, contents(SITE))
-        assert not any(
-            (out / key).exists()
-            for key in ["servidor", "desktop", "interno", "adaptadores/t3"]
-        )
-    else:
-        offline = out / "Campus.html"
-        subprocess.run(
-            [sys.executable, Path(__file__).with_name("offline.py"), offline],
-            check=True,
-        )
-        assert sha256(offline) == sha256(path)
+def check_offline(path, out, site):
+    offline = out / "Campus.html"
+    subprocess.run(
+        [sys.executable, Path(__file__).with_name("offline.py"), offline, site],
+        check=True,
+    )
+    if sha256(offline) != sha256(path):
+        raise ValueError("Changed offline demo")
 
 
 def unpack(archive, directory):
@@ -79,6 +74,7 @@ def check_linux(path, arch, out, expected, runtime, arm_root):
         ).decode()
         assert (
             "Package: campus\n" in ctl
+            and "Version: " + VERSION.replace("-rc.", "~rc.") + "-1\n" in ctl
             and "Architecture: " + ("amd64" if arch == "x64" else "arm64") + "\n" in ctl
         )
         with tempfile.NamedTemporaryFile(dir=out.parent) as f:
@@ -99,6 +95,7 @@ def check_linux(path, arch, out, expected, runtime, arm_root):
         info = (out / ".PKGINFO").read_text()
         assert (
             "pkgname = campus\n" in info
+            and "pkgver = " + VERSION.replace("-rc.", "rc") + "-1\n" in info
             and "arch = " + ("x86_64" if arch == "x64" else "aarch64") + "\n" in info
         )
     if path.suffix == ".gz":
@@ -133,15 +130,49 @@ def check_linux(path, arch, out, expected, runtime, arm_root):
         )
 
 
-def check_windows(path, out, expected, runtime):
+def check_windows(path, out, expected, runtime, extractor):
     subprocess.run(
-        [shutil.which("7zz") or "7z", "x", "-y", "-o" + str(out), path],
+        [extractor, "x", "-y", "-o" + str(out), path],
         check=True,
         stdout=subprocess.DEVNULL,
     )
-    compare(out / "app", expected)
-    compare(out / "runtime", runtime)
-    assert (out / "Campus.exe").stat().st_size > 0
+    plugins = out / "$PLUGINSDIR"
+    extras = {"modern-wizard.bmp", "nsDialogs.dll", "System.dll", "nsExec.dll", "upgrade.cjs"}
+    if list(out.iterdir()) != [plugins] or plugins.is_symlink() or not plugins.is_dir():
+        raise ValueError("Unexpected installer root")
+    if {f.name for f in plugins.iterdir()} != extras | {"payload"}:
+        raise ValueError("Unexpected installer plugin inventory")
+    for name in extras:
+        entry = plugins / name
+        if entry.is_symlink() or not entry.is_file():
+            raise ValueError(f"Expected a regular installer file: {name}")
+    assert sha256(plugins / "upgrade.cjs") == sha256(Path(__file__).with_name("windows") / "upgrade.cjs")
+    payload = plugins / "payload"
+    if payload.is_symlink() or not payload.is_dir():
+        raise ValueError("Invalid payload directory")
+    names = {f.name for f in payload.iterdir()}
+    required = {"app", "runtime", "Campus.exe", "Uninstall.exe"}
+    if names != required:
+        raise ValueError(
+            f"Unexpected Windows payload in {path.name}: "
+            f"missing {sorted(required - names)}, extra {sorted(names - required)}"
+        )
+    for name, matches in (("app", expected), ("runtime", runtime)):
+        directory = payload / name
+        if directory.is_symlink() or not directory.is_dir():
+            raise ValueError(f"Invalid payload directory: {name}")
+        compare(directory, matches)
+    for name in ("Campus.exe", "Uninstall.exe"):
+        program = payload / name
+        if program.is_symlink() or not program.is_file():
+            raise ValueError(f"Expected a regular executable: {name}")
+        with program.open("rb") as binary:
+            header = binary.read(64)
+            if len(header) != 64 or header[:2] != b"MZ":
+                raise ValueError(f"Invalid executable: {name}")
+            binary.seek(int.from_bytes(header[60:64], "little"))
+            if binary.read(4) != b"PE\0\0":
+                raise ValueError(f"Invalid PE header: {name}")
 
 
 def check_mac(path, out, expected, chain):
@@ -160,6 +191,13 @@ def check_mac(path, out, expected, chain):
     bundle = payload / "Campus.app/Contents"
     plist = plistlib.loads((bundle / "Info.plist").read_bytes())
     assert plist["CFBundleName"] == "Campus" and plist["CFBundleExecutable"] == "Campus"
+    assert package.get("overwrite-permissions") == "false"
+    declaration = package.find("bundle")
+    assert declaration.get("path") == "./Campus.app"
+    for key, field in (("id", "CFBundleIdentifier"), ("CFBundleVersion", "CFBundleVersion")):
+        assert declaration.get(key) == plist[field]
+    for policy in ("bundle-version", "upgrade-bundle", "strict-identifier"):
+        assert package.find(policy + "/bundle").get("id") == plist["CFBundleIdentifier"]
     assert os.access(bundle / "MacOS/Campus", os.X_OK)
     compare(bundle / "Resources/app", expected)
     node = bundle / "Resources/runtime/node"
@@ -235,29 +273,17 @@ def bom_paths(data):
 def verify(args):
     folder = args.directory.resolve()
     targets = TARGETS if args.target == "all" else [args.target]
-    checks = {}
-    if "web" in targets:
-        checks[PREFIX + ".html"] = "web", None
-        checks[PREFIX + "-Web.zip"] = "web", None
-    for arch in ARCHES:
-        if "windows" in targets:
-            checks[f"{PREFIX}-Windows-{arch}.exe"] = "windows", arch
-        if "linux" in targets:
-            for suffix in ["tar.gz", "deb", "rpm", "pkg.tar.zst"]:
-                checks[f"{PREFIX}-Linux-{arch}.{suffix}"] = "linux", arch
-    if "macos" in targets:
-        checks[PREFIX + "-macOS-universal.pkg"] = "macos", None
-    assert {file.name for file in folder.iterdir()} == {"SHA256SUMS", *checks}, (
-        "Incomplete or mixed release"
-    )
-    digest = "".join(f"{sha256(folder / name)}  {name}\n" for name in sorted(checks))
-    assert digest == (folder / "SHA256SUMS").read_text(), "Incorrect SHA-256 file"
+    check_host(targets)
+    checks = downloads(targets)
+    manifest(folder, checks, verify=True)
     DIST.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=DIST, prefix="verify-") as where:
         root = Path(where)
         chain = Chain(args.cache, root, args.offline)
-        stage(root / "app")
+        site = build_site(root)
+        stage(root / "app", site)
         expected = contents(root / "app")
+        extractor = chain.sevenzip() if "windows" in targets else None
         runtimes = {}
         for name, (system, arch) in checks.items():
             path = folder / name
@@ -274,8 +300,12 @@ def verify(args):
                 dir=root, prefix="Installed Campus "
             ) as install:
                 dest = Path(install)
-                if system == "web":
-                    check_web(path, dest)
+                if system == "offline":
+                    check_offline(path, dest, site)
+                elif system == "sdk":
+                    check_sdk(path)
+                elif system in {"web", "embed", "example"}:
+                    check_zip(path, browser_files(system, browser_tree(system, dest, site)))
                 elif system == "linux":
                     check_linux(
                         path,
@@ -286,7 +316,7 @@ def verify(args):
                         args.arm_root,
                     )
                 elif system == "windows":
-                    check_windows(path, dest, expected, runtimes[system, arch])
+                    check_windows(path, dest, expected, runtimes[system, arch], extractor)
                 else:
                     check_mac(path, dest, expected, chain)
     print("Verified all", len(checks), "downloads")

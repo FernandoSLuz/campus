@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { deliveryIdentity } from "./identity.js";
 import { findTool } from "../../nucleo/tools.js";
 
 // Independent limits for the interactive scene and the searchable directory.
@@ -55,6 +56,14 @@ export function projectSessions(tool, result, { now = Date.now(), home, targets 
   const providers = new Map();
   const threads = [];
   const seen = new Set();
+  // Include off-floor, busy and archived rows when checking for aliases.
+  const destinations = new Map();
+  if (targets) {
+    for (const row of result.rows) {
+      const key = deliveryIdentity(tool, row);
+      destinations.set(key, (destinations.get(key) ?? 0) + 1);
+    }
+  }
   let onFloor = 0;
   const sorted = result.rows.map((row) => {
     const updated = date(row.updated) ?? date(row.created);
@@ -105,9 +114,11 @@ export function projectSessions(tool, result, { now = Date.now(), home, targets 
     if (!history) {
       profiles.set(id, profile);
       // The host keeps this separate from the public profile and the event stream.
-      if (!active && identifier === row.id && identifier.length <= 256 &&
+      if (targets && !active && destinations.get(deliveryIdentity(tool, row)) === 1 &&
+          !(result.limited && (tool === "emdash" || tool === "orca")) &&
+          identifier === row.id && identifier.length <= 256 &&
           !/[\p{Cc}\p{Cf}]/u.test(identifier) && !sensitive.test(identifier)) {
-        targets?.set(id, {
+        targets.set(id, {
           session: identifier, cwd: row.cwd, workspace: key, kind: row.kind,
           file: row.sessionFile, live: row.live, agent: row.agent, project, updated,
           linkedSession: row.linkedSession, driver: row.driver,

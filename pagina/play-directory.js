@@ -5,7 +5,7 @@ import { compararUso, nomeDoCentro, otherReports, outputSummary } from "../nucle
 import { T, percentual } from "../nucleo/textos.js";
 import { janelaComPeriodo } from "../nucleo/texto.js";
 import { isSessionView } from "./source.js";
-import { sessionCount } from "../nucleo/tools.js";
+import { capabilitiesFor, sessionCount } from "../nucleo/tools.js";
 
 export const roomKey = (id) => `room/${id}`;
 export const providerKey = (id) => `provider/${id}`;
@@ -57,6 +57,7 @@ export function archiveCopy(world, project) {
 
 export function workspaceDirectory(world, host) {
   const sessions = isSessionView(world);
+  const withUsage = capabilitiesFor(world).usage;
   const places = new Map();
   const environments = new Map(world.ambientes.map((a) => [a.id, a.nome]));
   const floors = new Map(world.projetos.map((p) => [p.id, { id: p.id, environment: p.ambiente, label: p.nome }]));
@@ -71,7 +72,7 @@ export function workspaceDirectory(world, host) {
       const request = Boolean(room.pedido && host.openRequest);
       add({
         id: roomKey(room.id), room: room.id, floor: floor.id, environment: floor.environment, kind: request ? "request" : "room",
-        label: room.nome, caption: sessions && room.estado === "parado" ? "Saved" : T.estado[room.estado] ?? "Thread",
+        label: room.nome, caption: sessions && !withUsage && room.estado === "parado" ? "Saved" : T.estado[room.estado] ?? "Thread",
         path: path(environments.get(floor.environment), floor.label),
         status: request ? "waiting" : states[room.estado] ?? "idle",
         arrive: host.aoEscolher && (() => host.aoEscolher(room.id)),
@@ -93,12 +94,12 @@ export function workspaceDirectory(world, host) {
         status: report.trabalhando ? "active" : "idle",
         ...providerReading(report, medidas, world.disconnected),
         arrive: host.visitProvider && (() => host.visitProvider(provider.id)),
-        action: sessions ? "See sessions" : "View usage", activate: (model) => host.aoVerUso(provider.id, model),
+        action: withUsage ? "View usage" : "See sessions", activate: (model) => host.aoVerUso(provider.id, model),
       });
     }
     add({ id: "usage", kind: "usage", status: "idle", label: "Data centers", path: "All environments",
-      caption: sessions ? "Session providers" : "Usage and activity",
-      action: sessions ? "See providers" : "Compare usage", activate: () => host.aoVerUso() });
+      caption: withUsage ? "Usage and activity" : "Session providers",
+      action: withUsage ? "Compare usage" : "See providers", activate: () => host.aoVerUso() });
   }
   if (host.openArchive) {
     add({ id: "archive", kind: "archive", status: "idle", path: "All environments",

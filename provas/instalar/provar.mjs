@@ -218,6 +218,17 @@ JSON`);
   assert.equal((await fetch(base + "/mundo?tool=codex")).status, 404);
   resultado.standalone = { tool: world.modo, sessions: world.salas.length };
   console.log("Installed reader, privacy, session details and tool isolation passed.");
+  c.exec(`set -e
+    npx --offline --yes --package=/in/campus.tgz campus build-embed /tmp/panel --example
+    test -s /tmp/panel/host.js
+    test -s /tmp/panel/index.html
+    npx --offline --yes --package=/in/campus.tgz campus build-embed /tmp/panel
+    test -s /tmp/panel/embed.js
+    test -s /tmp/panel/pagina/frame.html
+    test -s /tmp/panel/three/build/three.module.js
+    test ! -e /tmp/panel/workspace.json
+    test ! -e /tmp/panel/servidor`);
+  console.log("Installed CLI built sample and production embeds offline.");
 } finally {
   c.parar();
 }
@@ -226,8 +237,9 @@ JSON`);
 if (COM_ESTRAGO) {
   const copia = join(trabalho, "estrago-src");
   mkdirSync(copia, { recursive: true });
-  for (const item of ["package.json", "bin", "adaptadores", "nucleo", "servidor", "pagina", "pacotes", "docs", "LICENSE", "THIRD_PARTY_NOTICES.md"]) {
-    cpSync(join(RAIZ, item), join(copia, item), { recursive: true });
+  for (const { path } of packInfo.files) {
+    mkdirSync(dirname(join(copia, path)), { recursive: true });
+    cpSync(join(RAIZ, path), join(copia, path));
   }
   const pkg = JSON.parse(readFileSync(join(copia, "package.json"), "utf8"));
   pkg.files = pkg.files.filter((f) => f !== "pagina/carregar-pacote.js");
@@ -249,4 +261,4 @@ if (COM_ESTRAGO) {
 
 rmSync(trabalho, { recursive: true, force: true });
 writeFileSync(join(SAIDAS, "instalar.json"), `${JSON.stringify(resultado, null, 2)}\n`);
-console.log("Install passed for the demo, custom pack and standalone tool.");
+console.log("Install passed for the demo, custom pack, standalone tool and embedded viewer.");

@@ -14,6 +14,7 @@
 #choose-tool:focus-visible { outline: none; }
 #choose-tool:focus-visible::before { outline: 2px solid var(--foco); outline-offset: 2px; }
 #current-tool { grid-column: 2; line-height: 1.2; }
+#current-tool[title] { max-width: min(20ch, 18vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .short-source { display: none; }
 @media (max-width: 64em), (max-height: 510px) {
   .full-source { display: none; }
@@ -74,7 +75,7 @@
 #tool-picker h3 { margin-block: 18px 9px; }
 #tool-description, #tool-status, #tool-setup { color: var(--apagado); font-size: var(--acao); }
 #tool-status:not(:empty), #tool-result:not(:empty) { margin-top: 12px; }
-.tool-search { display: flex; align-items: stretch; gap: 8px; margin-block: 16px 8px; }
+.tool-search:not([hidden]) { display: flex; align-items: stretch; gap: 8px; margin-block: 16px 8px; }
 #tool-filter {
   min-width: 0; flex: 1; font: inherit; font-size: 1rem; color: inherit; background: var(--painel);
   border: 1px solid var(--linha); border-radius: 10px; padding: 10px 12px;
@@ -179,3 +180,14 @@
 #tool-project #project-note { margin: 6px 0 14px; color: var(--apagado); font-size: var(--acao); }
 #project-connect { width: 100%; min-height: 46px; background: #a0e9ce; border: 1px solid #549c8c; color: #10282b; font-weight: 650; }
 #project-connect:disabled { opacity: .6; cursor: wait; }
+
+#tool-access {
+  background: color-mix(in srgb, var(--realce) 60%, var(--painel)); border-radius: 10px;
+  padding: 12px 14px; line-height: 1.45; font-size: var(--acao); font-weight: 550;
+}
+#project-read, #project-disable, #tool-home { width: 100%; margin-top: 8px; }
+#tool-result:not(:empty) { font-weight: 550; line-height: 1.5; }
+#tool-command, #tool-detail button { overflow-wrap: anywhere; white-space: normal; }
+#tool-picker .tool-card :is(.tool-copy, .tool-state) { overflow-wrap: anywhere; }
+#tool-project #project-connect { background: var(--painel); color: var(--tinta); border-color: var(--tinta); }
+#tool-project #project-connect:hover { background: var(--realce); }

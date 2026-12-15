@@ -73,13 +73,16 @@ function transport({ token, url = URL_PADRAO, fetch = globalThis.fetch, prazoMs 
   let proximoId = 1;
   let atual = null;
 
-  async function rpc(canal, metodo, params, { notificacao = false, repetir = true } = {}) {
+  async function rpc(canal, metodo, params, { notificacao = false, repetir = true, signal } = {}) {
+    signal?.throwIfAborted();
     const cabecalhos = { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": PROTOCOLO, authorization: `Bearer ${token}` };
     if (canal.sessao) cabecalhos["mcp-session-id"] = canal.sessao;
     const pedido = { jsonrpc: "2.0", method: metodo, ...(params === undefined ? {} : { params }), ...(notificacao ? {} : { id: proximoId++ }) };
     let resposta;
     try {
-      resposta = await fetch(url, { method: "POST", redirect: "error", headers: cabecalhos, body: JSON.stringify(pedido), signal: AbortSignal.timeout(params?.name === "t3_environment_read" && params.arguments?.environmentId ? Math.min(8_000, prazoMs) : prazoMs) });
+      const deadline = AbortSignal.timeout(params?.name === "t3_environment_read" && params.arguments?.environmentId ? Math.min(8_000, prazoMs) : prazoMs);
+      resposta = await fetch(url, { method: "POST", redirect: "error", headers: cabecalhos, body: JSON.stringify(pedido),
+        signal: signal ? AbortSignal.any([signal, deadline]) : deadline });
     } catch (erro) {
       throw new Error(`T3 did not respond at ${new URL(url).host}: ${erro.name === "TimeoutError" ? "timed out" : "connection refused"}`);
     }
@@ -176,17 +179,21 @@ function transport({ token, url = URL_PADRAO, fetch = globalThis.fetch, prazoMs 
     return corpo.result;
   }
 
-  if (writeOnly) return async ({ session, environment, local, message, requestId }) => {
+  if (writeOnly) return async ({ session, environment, local, message, requestId, signal }) => {
+    signal?.throwIfAborted();
     if (!local && (!ambientesVinculados || !environment)) throw new Error("Linked delivery is disabled");
     const args = { threadId: session, clientRequestId: requestId, message, mode: "queue",
       ...(!local ? { environmentId: environment } : {}) };
     const result = await rpc(await iniciar(), "tools/call",
-      { name: "t3_thread_send", arguments: args }, { repetir: false });
+      { name: "t3_thread_send", arguments: args }, { repetir: false, signal });
+    signal?.throwIfAborted();
     let receipt = result?.structuredContent;
     if (!receipt && !result?.isError) {
       receipt = JSON.parse(result?.content?.find((part) => part.type === "text")?.text);
     }
-    if (result?.isError || receipt?.threadId !== session || !receipt.messageId) {
+    if (result?.isError || receipt?.threadId !== session || typeof receipt.messageId !== "string" ||
+        !receipt.messageId.trim() || !["started", "queued"].includes(receipt.delivery) ||
+        (receipt.status != null && !["preparing", "queued", "starting", "running", "waiting", "completed"].includes(receipt.status))) {
       throw new Error("No delivery receipt");
     }
     return { status: receipt.delivery === "queued" ? "queued" : "submitted" };

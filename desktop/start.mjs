@@ -8,12 +8,13 @@ export async function startDesktop({ env = process.env, choose, show = showWindo
   const config = desktopEnvironment(env);
   const sessions = new Set();
 
-  async function start(tool, folder) {
-    if (sessions.size >= 8) throw new Error("Close unused Campus windows first");
+  async function start(tool, folder, access = "read") {
+    if (sessions.size >= 8) throw Object.assign(new Error("Too many windows"), { code: "CAMPUS_LIMIT" });
     const args = ["--port", "0", "--tools", "all"];
     if (tool) {
-      args.push("--tool", tool, "--prompts", tool, "--prompt-root", folder);
-      if (tool === "t3") args.push("--t3-project", folder, "--screen", "content");
+      args.push("--tool", tool);
+      if (access === "review") args.push("--prompts", tool, "--prompt-root", folder);
+      if (tool === "t3") args.push("--t3-project", folder, "--screen", access === "review" ? "content" : "summary");
     }
     const desktop = projectHost({ open: start, env: config, choose, idle, startIdle });
     const session = await principal(args, config, { desktop, quiet: true });

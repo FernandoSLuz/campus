@@ -1,0 +1,136 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { extname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { abrirNavegador } from "../provas/app/navegador.mjs";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const temp = mkdtempSync(join(tmpdir(), "campus-page-"));
+const folder = join(temp, "campus");
+const types = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".jpg": "image/jpeg", ".svg": "image/svg+xml" };
+const views = ["isometric", "explore", "platform", "flight"];
+const files = ["index.html", "page.js", "page.css", "campus.svg", ...views.map(v => v + ".jpg")];
+const unknown = [];
+const server = createServer((req, res) => {
+  const path = new URL(req.url, "http://localhost").pathname;
+  if (path === "/favicon.ico") return res.writeHead(204).end();
+  const file = path === "/campus/" ? "index.html" : files.find(f => path === "/campus/" + f);
+  if (!file) {
+    unknown.push(path);
+    return res.writeHead(404).end();
+  }
+  res.writeHead(200, { "Content-Type": types[extname(file)], "Cache-Control": "no-store" }).end(readFileSync(join(folder, file)));
+});
+let page;
+const read = expr => page.avaliar(expr);
+const wait = expr => page.esperarPor(expr, 9000);
+const send = async (method, options) => {
+  const result = await page.enviar(method, options);
+  assert.ok(!result.error, JSON.stringify(result.error));
+};
+async function shot(name) {
+  if (process.env.CAMPUS_PROOF_DIR) {
+    writeFileSync(join(process.env.CAMPUS_PROOF_DIR, name + ".png"), await page.fotografar());
+  }
+}
+async function viewport(width, height) {
+  await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 700 });
+  await read("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))");
+}
+async function checkWidth() {
+  const overflow = await read(`[...document.querySelectorAll("body,main,header,footer,.wrap,.views,.files,.downloads,pre,summary,figcaption")].filter(
+    el=>el.scrollWidth>el.clientWidth+1).map(el => [el.tagName,el.className, el.scrollWidth, el.clientWidth])`);
+  assert.deepEqual(overflow, []);
+}
+try {
+  const build = () => execFileSync("python3", ["-B", "website/build.py", folder], { cwd: root, stdio: "pipe" });
+  build();
+  assert.deepEqual(readdirSync(folder).sort(), [...files, ".nojekyll"].sort());
+  assert.throws(build, /FileExistsError/);
+  const filesBefore = readdirSync(folder).sort();
+  assert.deepEqual(filesBefore, [...files, ".nojekyll"].sort());
+  await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+  const url = "http://127.0.0.1:" + server.address().port + "/campus/";
+  page = await abrirNavegador({ url, largura: 1440, altura: 900 });
+  await wait("document.readyState==='complete' && document.querySelector('#copy:not([hidden])')");
+  assert.deepEqual(await read("Array.from(document.images).filter(i=>!i.complete||!i.naturalWidth).map(i=>i.src)"), []);
+  const links = await read("Array.from(document.links,l=>l.href)");
+  assert.equal(await read("document.querySelectorAll('.gallery a').length"), views.length);
+  assert.equal(await read("document.querySelectorAll('.shot img[alt]').length"), views.length);
+  assert.equal(await read("document.querySelectorAll('a[aria-label] img').length"), 0);
+  assert.equal(await read("document.querySelectorAll('pre[tabindex]').length"), 0);
+  assert.ok(await read("document.querySelector('.notice a').hash === '#run-from-source'"));
+  const missing = await read("Array.from(document.links,l=>l.getAttribute('href')).filter(h=>h.startsWith('#')&&!document.getElementById(h.slice(1)))");
+  assert.deepEqual(missing, []);
+  assert.equal(links.filter(h => h.includes("/releases/download/")).length, 15);
+  assert.ok(links.every(h => h.startsWith(url) || /^https:\/\/(github\.com|www\.buymeacoffee\.com)\//.test(h)));
+  assert.ok(!links.some(h => /\/releases\/download\/.*(?:\.html|-Web\.zip)$/i.test(h)));
+  for (const link of links) {
+    if (link.startsWith(url)) continue;
+    const parts = new URL(link).pathname.match(/\/blob\/[^/]+\/(.+)$/);
+    if (parts) assert.ok(readFileSync(join(root, parts[1])).length > 0, link);
+  }
+  const urls = await read("performance.getEntriesByType('resource').map(entry=>entry.name)");
+  assert.ok(urls.every(h => h.startsWith(url)), urls.join(" "));
+  assert.equal(await read("document.querySelectorAll('iframe,canvas,video,form').length"), 0);
+  await shot("desktop");
+  const active = "[...document.querySelectorAll('figure')].filter(f=>f.offsetWidth).map(f=>f.id)";
+  await read("document.querySelector('input:checked').focus()");
+  for (const name of views) {
+    assert.deepEqual(await read(active), ["view-" + name]);
+    for (const type of ["rawKeyDown", "keyUp"]) {
+      await send("Input.dispatchKeyEvent", { type, key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
+    }
+  }
+  for (const [width, height] of [[1440, 900], [1280, 800], [1025, 780], [912, 820], [768, 860], [390, 844], [320, 568]]) {
+    await viewport(width, height);
+    await read("scrollTo(0,0)");
+    if ([390, 1025, 768].includes(width)) await shot("home-" + width);
+    for (const name of views) {
+      await read(`document.querySelector('[value="${name}"]').click()`);
+      assert.deepEqual(await read(active), ["view-" + name]);
+      await checkWidth();
+    }
+    await read("document.querySelectorAll('details').forEach(d=>d.open=true)");
+    await checkWidth();
+    assert.ok(await read(`[...document.querySelectorAll(".version,figcaption a,.download-heading a,summary,.views label,.files a")]
+      .every(e=>!e.offsetWidth || e.getBoundingClientRect().height>=43)`));
+    assert.equal(await read(`new Set([...document.querySelectorAll(".files a")].map(link=>link.textContent)).size`), 11);
+    await read("document.getElementById('platforms').scrollIntoView({block:'center'})");
+    if ([1440, 390].includes(width)) await shot("downloads-" + width);
+    await read("document.getElementById('integrate').scrollIntoView({block:'center'})");
+    if ([1440, 390].includes(width)) await shot("developer-" + width);
+    await read("document.querySelector('input').click()");
+    console.log("No clipping in all four screenshots and expanded downloads at", width);
+  }
+  await send("Emulation.setEmulatedMedia", { media: "screen", features: [{ name: "forced-colors", value: "active" }] });
+  await checkWidth();
+  await send("Emulation.setEmulatedMedia", { media: "screen", features: [] });
+  for (const [platform, ua, target] of [
+    ["Linux x86_64", "Desktop Linux", "linux"], ["Win32", "Desktop Windows", "windows"],
+    ["MacIntel", "macOS", "macos"], ["MacIntel", "iPad", null],
+    ["Linux aarch64", "Android", null], ["Linux x86_64", "CrOS", null], ["Unknown", "unknown", null],
+  ]) {
+    await send("Emulation.setUserAgentOverride", { userAgent: ua, platform });
+    await send("Page.navigate", { url: url + "?device=" + encodeURIComponent(ua) });
+    await wait(`location.search === "?device=${encodeURIComponent(ua)}" && document.readyState==="complete" && document.querySelector("#copy:not([hidden])")`);
+    assert.deepEqual(await read("[...document.querySelectorAll('#platforms details[open]')].map(d=>d.id)"), target ? [target] : [], ua);
+  }
+  await send("Emulation.setScriptExecutionDisabled", { value: true });
+  await send("Page.navigate", { url: url + "?noscript" });
+  await wait("location.search==='?noscript' && document.readyState==='complete'");
+  assert.equal(await read("document.getElementById('copy').hidden"), true);
+  await read("document.querySelector('#linux summary').click(); document.querySelector('[value=flight]').click()");
+  assert.deepEqual(await read(active), ["view-flight"]);
+  assert.equal(await read("document.querySelectorAll('#linux[open] a').length"), 8);
+  assert.deepEqual(unknown, []);
+  console.log("Passed nested path, static-only policy, assets, keyboard, platform suggestions and no-script navigation");
+} finally {
+  await page?.fechar();
+  server.closeAllConnections();
+  server.close();
+  rmSync(temp, { recursive: true, force: true });
+}

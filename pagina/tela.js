@@ -109,16 +109,17 @@ export function montarSecoes(doc, tela) {
 
   if (tela.session) {
     const s = tela.session;
-    const when = (stamp) => stamp ? new Date(stamp).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : null;
+    const when = (stamp) => stamp != null ? new Date(stamp).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : null;
     const facts = el(doc, "dl", { class: "session-facts" });
-    for (const [term, value] of [["Tool", findTool(s.tool)?.name], ["Project", s.project],
+    for (const [term, value] of [["Tool", s.source ?? findTool(s.tool)?.name], ["Project", s.project],
       ["Model", s.model], ["Provider", s.provider], ["Last update", when(s.updated)], ["Created", when(s.created)],
-      ["Steps", s.steps], ["Messages", s.messages], ["Tool calls", s.calls]]) {
+      ["Steps", s.steps], ["Messages", s.messages], ["Tool calls", s.calls],
+      ["Request", s.request && T.pedido[s.request]], ["Requested by", s.requestFrom], ["Activity", s.activity], ["Output (tokens/s)", s.tokensPerSecond]]) {
       if (value != null) facts.append(el(doc, "dt", {}, term), el(doc, "dd", {}, String(value)));
     }
     const parts = [facts];
     if (s.command) parts.push(el(doc, "p", { class: "resume-intro" }, "Run in the original working directory to resume."), resumeHint(doc, s.command));
-    else parts.push(el(doc, "p", { class: "tl-nota" }, "Open the original tool for the conversation."));
+    else parts.push(el(doc, "p", { class: "tl-nota" }, s.request ? "Respond in the original tool. This workspace is read-only." : "Open the original tool for the conversation."));
     return [secao(doc, "session", "Session details", parts, JSON.stringify(s))];
   }
 
@@ -198,7 +199,8 @@ export function montarSecoes(doc, tela) {
 export function montarSubtitulo(doc, tela) {
   const sala = tela.sala ?? {};
   if (tela.session) return el(doc, "p", { class: "tl-sub" },
-    [estadoDaSala(doc, sala.estado, sala.estado === "parado" ? "Saved" : null), " · " + findTool(tela.session.tool).name]);
+    [estadoDaSala(doc, sala.estado, sala.estado === "parado" && !tela.session.source ? "Saved" : null),
+      " · " + (tela.session.source ?? findTool(tela.session.tool).name)]);
   const modelo = sala.modeloNome ?? sala.modelo ?? tela.modelo;
   const partes = [modelo ? ` · ${modelo}` : ` · ${T.modeloNaoInformado}`, ` · ${T.esforcoEmFrase(sala.esforco ? (T.esforco[sala.esforco] ?? sala.esforco) : null)}`];
   if (sala.provedorNome) partes.push(` · ${T.via(sala.provedorNome)}`);
@@ -210,7 +212,7 @@ export function montarSubtitulo(doc, tela) {
 /**
  * @param opcoes { aoFechar(idDaSala), buscar = fetch, raiz = document.body, intervaloMs }
  */
-export function criarTela({ compose = false, aoFechar = () => {}, actions = null, buscar = (...a) => fetch(...a), raiz = document.body, intervaloMs = INTERVALO_MS } = {}) {
+export function criarTela({ readSession = null, compose = false, aoFechar = () => {}, actions = null, buscar = (...a) => fetch(...a), raiz = document.body, intervaloMs = INTERVALO_MS } = {}) {
   const doc = raiz.ownerDocument ?? document;
   const titulo = el(doc, "h2", { id: "tl-titulo", class: "tl-titulo" });
   const sub = el(doc, "div", { class: "tl-sub-caixa" });
@@ -242,6 +244,7 @@ export function criarTela({ compose = false, aoFechar = () => {}, actions = null
   let temporizador = null;
   let controlador = null;
   let geracao = 0;
+  const screenId = composer && globalThis.crypto?.randomUUID?.();
 
   const parar = () => {
     clearTimeout(temporizador);
@@ -305,11 +308,29 @@ export function criarTela({ compose = false, aoFechar = () => {}, actions = null
 
   async function ler() {
     if (!dialogo.open || !sala) return;
+    if (readSession) {
+      // In-process snapshots push replacements. Match the live screen without
+      // starting an HTTP request or a five-second polling timer.
+      const data = readSession(sala);
+      if (!data) return mostrarAviso(P.semSala);
+      const text = JSON.stringify(data);
+      if (text !== ultimo) {
+        ultimo = text;
+        mostrarAviso(null);
+        titulo.textContent = data.sala.nome;
+        aplicar(data);
+        atualizado.textContent = P.atualizado(new Date().toLocaleTimeString("en-GB"));
+      }
+      return;
+    }
     const minha = geracao;
     controlador?.abort();
     controlador = new AbortController();
     try {
-      const resposta = await buscar(sourcePath(`/tela/${encodeURIComponent(sala)}`), { signal: controlador.signal, cache: "no-store" });
+      const resposta = await buscar(sourcePath(`/tela/${encodeURIComponent(sala)}`), {
+        signal: controlador.signal, cache: "no-store",
+        ...(screenId && { headers: { "X-Campus-Screen": screenId } }),
+      });
       if (minha !== geracao) return;
       if (resposta.status === 404) {
         mostrarAviso(P.semSala);
@@ -372,6 +393,8 @@ export function criarTela({ compose = false, aoFechar = () => {}, actions = null
     // Logo depois de fechar a página ainda pode contar como inerte e o focus() falha calado: tenta de novo
     // nos quadros seguintes, até o foco estar fora do painel.
     const devolver = (tentativas) => {
+      // A host action may have already moved focus into the outer editor.
+      if (readSession && !doc.hasFocus()) return;
       const ativo = doc.activeElement;
       if (!fechada || dialogo.open || (ativo && ativo !== doc.body && !dialogo.contains(ativo))) return;
       const id = CSS.escape(fechada);
@@ -413,6 +436,7 @@ export function criarTela({ compose = false, aoFechar = () => {}, actions = null
       tela.focus();
       ler();
     },
+    refresh: ler,
     fechar: fecharPainel,
     aberta: () => dialogo.open,
     sala: () => sala,

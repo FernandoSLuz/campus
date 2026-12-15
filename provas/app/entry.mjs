@@ -7,10 +7,23 @@ import { createTools } from "../../servidor/tools.js";
 import { abrirNavegador } from "./navegador.mjs";
 import { fixtures } from "./tool-fixtures.mjs";
 
-const allowed = ["codex", "claude"];
+const allowed = ["codex", "claude", "pi", "paseo", "opencode"];
 const stores = fixtures();
+stores.write("empty/.keep", "");
+stores.env.PI_CODING_AGENT_SESSION_DIR = stores.path("empty");
+stores.env.PASEO_HOME = stores.path("no-profile");
+stores.env.OPENCODE_DB = stores.write("damaged.sqlite", "fictional damaged database");
 const sourceTools = createTools({ initial: "codex", allowed, ...stores });
 const server = criarServidor({ porta: 0, tools: sourceTools });
+const [serve] = server.servidor.listeners("request");
+let outages = 1;
+server.servidor.off("request", serve).on("request", (req, res) => {
+  if (outages && req.url === "/eventos?tool=codex") {
+    outages--;
+    return res.writeHead(503).end();
+  }
+  return serve(req, res);
+});
 let nav;
 const read = (expression) => nav.avaliar(expression);
 const wait = (expression) => nav.esperarPor(expression, 18_000);
@@ -41,6 +54,14 @@ try {
   assert.equal(await read("document.querySelector('#tool-list [data-tool=codex]').dataset.state"), "detected");
   assert.equal(await read("document.querySelector('#tool-list [data-tool=claude]').dataset.state"), "detected");
   assert.equal(await read("document.querySelector('#tool-list [data-tool=orca]').dataset.state"), "disabled");
+  for (const id of ["orca", "t3"]) {
+    await click(`#tool-list [data-tool=${id}]`);
+    const command = await read("document.getElementById('tool-command').textContent");
+    assert.equal(command, "npm start -- --tool " + id + (id === "t3" ? ' --t3-project "/path/to/project"' : ""));
+    assert.match(await read("document.getElementById('tool-result').textContent"), /Campus source folder/);
+    assert.ok(await read("document.getElementById('tool-connect').hidden"));
+    await click("#tool-back");
+  }
   await read("document.querySelector('#tool-list [data-tool=claude]').focus()");
   for (const type of ["rawKeyDown", "keyUp"]) {
     await nav.enviar("Input.dispatchKeyEvent", { type, key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
@@ -50,11 +71,27 @@ try {
   assert.ok(await read("document.getElementById('tool-detail').hidden"));
   await click("#tool-list [data-tool=codex]");
   assert.equal(await openedSource(), false, "selecting a card must not connect yet");
+  assert.ok(await read("document.getElementById('tool-command').hidden"));
+  assert.equal(await read("document.getElementById('tool-command').textContent"), "");
   assert.equal(await read("document.getElementById('tool-connect').disabled"), false);
+  await read("document.getElementById('tool-connect').disabled=true; dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))");
+  await wait("document.querySelector('#tool-list [data-tool=pi]') && document.getElementById('tool-detail').hidden");
+  for (const [id, pattern] of [["pi", /No saved sessions/], ["paseo", /No local data/], ["opencode", /read this workspace/]]) {
+    await click(`#tool-list [data-tool=${id}]`);
+    await click("#tool-connect");
+    await wait("document.getElementById('tool-connect').textContent === 'Try again'");
+    assert.match(await read("document.getElementById('tool-result').textContent"), pattern);
+    assert.equal(await read("Boolean(window.campus?.estado?.mundo)"), false);
+    await click("#tool-back");
+    assert.equal(await read("document.activeElement.dataset.tool"), id);
+  }
+  await click("#tool-list [data-tool=codex]");
   await click("#tool-connect");
   await wait("window.campus?.estado?.mundo?.modo === 'codex' && window.campus.cena");
   assert.equal(await read("new URL(location.href).searchParams.get('tool')"), "codex");
+  assert.equal(outages, 0, "the first stream connection must have received 503");
   assert.equal(await read("window.campus.estado.fluxo !== null"), true);
+  assert.equal(await read("document.getElementById('tool-picker').open"), false);
   console.log("first launch: no world, stream or renderer before Connect; one source selected; connected Codex successfully");
 } finally {
   await nav?.fechar();

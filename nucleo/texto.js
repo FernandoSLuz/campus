@@ -3,7 +3,7 @@
 // As palavras saem de `textos.js`: aqui fica só como elas se juntam.
 
 import { faltaAte } from "./mundo.js";
-import { historyCount, isSessionView, sessionCount, sessionStamp } from "./tools.js";
+import { capabilitiesFor, historyCount, isSessionView, sessionCount, sessionStamp } from "./tools.js";
 import { T, percentual } from "./textos.js";
 import { escopoDaJanela, limitesDaCota, nomeDoCentro } from "./uso.js";
 
@@ -81,7 +81,7 @@ export function subagentesEmTexto(sala) {
 export function camposDaSala(mundo, sala) {
   const partes = [[T.status, T.estado[sala.estado] ?? sala.estado]];
   if (isSessionView(mundo)) {
-    if (sala.estado === "parado") partes[0][1] = "Saved";
+    if (!capabilitiesFor(mundo).isolated && sala.estado === "parado") partes[0][1] = "Saved";
     const stamp = sessionStamp(sala.atualizadaEm);
     if (stamp) partes.push(["Updated", stamp]);
   }

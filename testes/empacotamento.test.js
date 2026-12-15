@@ -115,12 +115,17 @@ test("npm pack ships the complete runtime and only explicitly listed files", () 
   // npm includes ignored or untracked files below a directory glob, even
   // local databases. List literal runtime paths and verify what npm ships.
   for (const file of pkg.files) {
-    assert.match(file, /^[a-zA-Z0-9_./-]+\.(?:m?js|json|css|html|md|svg)$|^LICENSE$/, file);
+    assert.match(file, /^[a-zA-Z0-9_./-]+\.(?:m?js|json|css|html|md|svg)$|^LICENSE$|^api\/(?:index|embed)\.d\.ts$|^examples\/snapshot\/host\.py$/, file);
     assert.doesNotMatch(file, /(?:^|\/)\.{1,2}(?:\/|$)/);
   }
   assert.deepEqual([...arquivos].sort(), ["package.json", ...pkg.files].sort());
   const necessarios = dependenciasLocais([
     "desktop/start.mjs",
+    "api/index.js",
+    "embed.js",
+    "api/embed.js",
+    "api/frame.js",
+    "api/cli.js",
     "bin/t3-campus.mjs",
     "adaptadores/t3/usage-snapshot.mjs", // Sent over stdin, not imported as a module.
     "pagina/index.html",
@@ -131,7 +136,8 @@ test("npm pack ships the complete runtime and only explicitly listed files", () 
     "pacotes/estacao-orbital/pack.js",
     "pacotes/esqueleto/pack.js",
   ]);
-  for (const extra of ["package.json", "LICENSE", "THIRD_PARTY_NOTICES.md", "pacotes/escritorio-facetado/pack.json", "pacotes/estacao-orbital/pack.json", "pacotes/esqueleto/pack.json", "pacotes/base/formato.js", "docs/packs.md"]) necessarios.add(extra);
+  for (const extra of ["api/index.d.ts", "api/embed.d.ts", "examples/embed/index.html", "examples/embed/host.css", "examples/embed/host.js", "api/snapshot-v1.schema.json", "docs/integration.md", "docs/embed.md", "examples/snapshot/host.py",
+    "examples/snapshot/host.mjs", "examples/snapshot/workspace.json", "package.json", "LICENSE", "THIRD_PARTY_NOTICES.md", "pacotes/escritorio-facetado/pack.json", "pacotes/estacao-orbital/pack.json", "pacotes/esqueleto/pack.json", "pacotes/base/formato.js", "docs/packs.md"]) necessarios.add(extra);
 
   assert.deepEqual(auditarLista(arquivos, necessarios), []);
 

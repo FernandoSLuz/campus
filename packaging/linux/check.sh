@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+shopt -s nullglob
 release="$(realpath "${1:?Pass the directory containing the downloads}")"
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
@@ -20,7 +21,11 @@ for ext in deb rpm pkg.tar.zst tar.gz; do
     dpkg-deb --extract "$file" "$folder"
   else
     if [ "$ext" = rpm ]; then
-      rpm -qp --queryformat '%{NAME} %{VERSION} %{ARCH}\n' "$file" | grep '^campus '
+      name=${file##*/}
+      version=${name#Campus-}
+      version=${version%-Linux-*}
+      expected="campus ${version/-rc./\~rc.}-1 $(uname -m)"
+      test "$(rpm -qp --queryformat '%{NAME} %{VERSION}-%{RELEASE} %{ARCH}' "$file")" = "$expected"
       rpm -qpl "$file" > "$stage/owned.txt"
       grep -Fxq /opt/campus "$stage/owned.txt"
       grep -Fxq /usr/share/licenses/campus "$stage/owned.txt"

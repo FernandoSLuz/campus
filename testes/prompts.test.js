@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createThreadSender, criarCliente } from "../adaptadores/t3/cliente.js";
-import { prefixo, threadTarget } from "../adaptadores/t3/vinculados.js";
+import { prefixo, threadTarget, verifiedThreadTarget } from "../adaptadores/t3/vinculados.js";
 import { createDelivery } from "../adaptadores/tools/delivery.js";
 import { readTool } from "../adaptadores/tools/reader.js";
 import { projectSessions } from "../adaptadores/tools/normalize.js";
@@ -54,7 +54,7 @@ async function fixture(t, run = () => ({ status: "submitted" })) {
   }), () => clock.ms);
   const screen = () => fetch(base + "/tela/" + encodeURIComponent(room.id)).then(json);
   const ticket = async () => (await screen()).prompt.ticket;
-  return { room, host, world, vivo, project, clock, base, calls, screen, ticket };
+  return { room, host, world, vivo, primary, project, clock, base, calls, screen, ticket };
 }
 
 test("prompt mode is explicit and separate from demo, third-party packs and private proxy servers", async (t) => {
@@ -236,7 +236,7 @@ test("native delivery routes each driver to exact arguments, folders and input, 
       console.log(JSON.stringify({ ok: true, result: { status: "accepted", receipt: {
         v: 1, kind: "chat", orcaSessionId: "${id}", requestId: "test", delivery: "admitted_submitted",
       } } }));
-    } else console.log(args.includes("--json") ? JSON.stringify({ ok: true }) : "ack");
+    } else console.log(args.includes("--json") ? JSON.stringify({ threadId: args[2], messageId: "m1", delivery: "started" }) : "ack");
   `);
   const env = { HOME: root, NODE_OPTIONS: "--unknown", API_KEY: SECRET, T3_CAMPUS_TOKEN_FILE: SECRET };
   for (const tool of all) env["CAMPUS_" + tool.toUpperCase() + "_BIN"] = file;
@@ -246,6 +246,7 @@ test("native delivery routes each driver to exact arguments, folders and input, 
       agent: id, file: join(root, id + ".jsonl"), driver: "codex", linkedSession: id };
     const handler = delivery(target);
     assert.ok(handler.send, tool + " " + (handler.reason ?? ""));
+    if (["cursor", "antigravity", "emdash"].includes(tool)) assert.match(handler.note, /unverified|Experimental/);
     const result = await handler.send(message, "example");
     assert.equal(result.status, ["t3", "paseo", "orca"].includes(tool) ? "submitted" : "completed");
     if (result.status === "completed") assert.equal(result.reply, "ack");
@@ -338,7 +339,7 @@ test("project-mode T3 uses only its CLI, projects chat safely and queues on the 
     else if (args[1] === "show" && args[2] === thread.threadId) console.log(JSON.stringify({thread, messages: [
       {role:"assistant", text:"fictional reply", runId:"abc"}, {role:"system", text:"${SECRET}"}]}));
     else if (args[1] === "send" && args[2] === thread.threadId && args[3] === "-" &&
-      readFileSync(0, "utf8") === ${JSON.stringify(message)}) console.log('{"ok":true}');
+      readFileSync(0, "utf8") === ${JSON.stringify(message)}) console.log(JSON.stringify({ threadId: thread.threadId, delivery: "queued", messageId: "m1" }));
     else process.exit(3);
   `);
   const service = await principal(["--tool", "t3", "--t3-project", root, "--port", "0", "--screen", "content", "--prompts", "t3"],
@@ -379,10 +380,299 @@ test("a bridge respects a selected local folder and a CLI cannot acknowledge a d
   assert.ok(bridge(target).send);
   assert.equal(bridge({ ...target, cwd: tmpdir() }).send, undefined);
   const local = createDelivery({ allowed: all, env: { CAMPUS_T3_BIN: path }, t3CLI: true });
-  for (const json of [{}, { ok: false }, { error: "failed" }, { threadId: "other" }]) {
+  for (const json of [{}, { ok: false }, { error: "failed" }, { threadId: "other" },
+    { foo: "bar" }, { delivery: "queued" }, { threadId: id }, { threadId: id, messageId: "m", delivery: "unknown" },
+    { threadId: id, delivery: "queued", status: "cancelled" }, { threadId: id, delivery: "failed" }]) {
     writeFileSync(path, `console.log(${JSON.stringify(JSON.stringify(json))})`);
     await assert.rejects(local(target).send("test", "request"));
   }
-  writeFileSync(path, 'console.log(JSON.stringify({ delivery: "queued" }))');
+  writeFileSync(path, `console.log(JSON.stringify({ threadId: "${id}", delivery: "queued", messageId: "m" }))`);
   assert.deepEqual(await local(target).send("test", "request"), { status: "queued" });
+});
+
+test("two visible wrappers, or a hidden one, may not share a delivery target", () => {
+  for (const [tool, pointer] of [
+    ["emdash", { driver: "codex", linkedSession: id }],
+    ["orca", { agent: id, live: true, kind: "Chat" }],
+  ]) {
+    for (const conflict of [{}, { archived: true }, { state: "running", live: true }]) {
+      const targets = new Map();
+      const rows = [{ id: "first", ...pointer }, { id: "second", ...pointer, ...conflict }];
+      const projected = projectSessions(tool, { rows }, { targets });
+      assert.equal(projected.data.threads.length, 2);
+      assert.equal(targets.size, 0, tool);
+      assert.doesNotMatch(JSON.stringify(projected.data), new RegExp(id));
+    }
+    const targets = new Map();
+    projectSessions(tool, { rows: [{ id: "first", ...pointer }] }, { targets });
+    assert.equal(targets.size, 1);
+  }
+  const targets = new Map();
+  projectSessions("emdash", { rows: [
+    { id: "one", driver: "codex", linkedSession: id },
+    { id: "two", driver: "codex", linkedSession: id.toUpperCase() },
+    { id: "three", driver: "claude", linkedSession: id },
+  ] }, { targets });
+  assert.deepEqual([...targets.values()].map(t => t.session), ["three"]);
+});
+
+test("a legacy project label stays a label when the host chooses a trusted bridge folder", (t) => {
+  const f = fixtures();
+  t.after(f.close);
+  const targets = new Map();
+  const read = readTool("emdash", { ...f, targets });
+  assert.equal(read.data.projetos[0].nome, "Luna");
+  const [row] = targets.values();
+  assert.equal(row.cwd, undefined);
+  const bridge = f.write("bridge.mjs", "process.exit(1)");
+  const delivery = createDelivery({ root: f.home, allowed: ["emdash"], env: { CAMPUS_PROMPT_BRIDGE: bridge } });
+  assert.equal(delivery({ ...row, tool: "emdash", local: true }).route, "bridge");
+});
+
+test("a child session cannot replace a parent in the directory or receive a direct prompt", (t) => {
+  const f = fixtures();
+  t.after(f.close);
+  f.env.OPENCODE_DB = f.db("children/open.db", `CREATE TABLE session(id TEXT, directory TEXT, time_updated INTEGER, parent_id TEXT);
+    INSERT INTO session VALUES ('parent', '/home/Atlas', 1, NULL), ('child', '/home/Atlas', 2, 'parent');`);
+  f.env.HERMES_HOME = f.path("children");
+  f.db("children/state.db", `CREATE TABLE sessions(id TEXT, started_at INTEGER, parent_session_id TEXT);
+    INSERT INTO sessions VALUES ('parent', 1, NULL), ('child', 2, 'parent');`);
+  for (const tool of ["opencode", "hermes"]) {
+    const targets = new Map();
+    const read = readTool(tool, { ...f, targets });
+    assert.equal(read.data.threads.length, 1, tool);
+    assert.deepEqual([...targets.values()].map(t => t.session), ["parent"]);
+  }
+});
+
+test("a long successful text reply is drained, capped and marked, while receipts must fit in full", async (t) => {
+  const root = temp(t);
+  const script = join(root, "receiver.mjs");
+  writeFileSync(script, 'process.stdin.resume(); process.stdout.write("☀".repeat(300000));');
+  const env = { CAMPUS_CODEX_BIN: script, CAMPUS_T3_BIN: script };
+  const local = createDelivery({ allowed: all, root, env, t3CLI: true });
+  const target = { local: true, session: id, cwd: root };
+  const reply = await local({ ...target, tool: "codex" }).send(message);
+  assert.equal(reply.status, "completed");
+  assert.ok(reply.reply.startsWith("☀"));
+  assert.doesNotMatch(reply.reply, /�/);
+  assert.match(reply.reply, /truncated/i);
+  assert.ok(Buffer.byteLength(reply.reply) < 66000);
+  await assert.rejects(local({ ...target, tool: "t3" }).send(message));
+});
+
+test("an already cancelled request cannot start a receiver", async (t) => {
+  const root = temp(t);
+  const script = join(root, "receiver.mjs");
+  writeFileSync(script, 'console.log("ok")');
+  const local = createDelivery({ allowed: all, root, env: { CAMPUS_CODEX_BIN: script } });
+  await assert.rejects(local({ tool: "codex", session: id, cwd: root }).send(message, id, AbortSignal.abort()), { name: "AbortError" });
+});
+
+test("a wrapper and a native tab cannot send into the same conversation concurrently", async (t) => {
+  const root = temp(t);
+  const receiver = join(root, "receiver.mjs");
+  writeFileSync(receiver, "process.exit(1)");
+  const deliver = createDelivery({ root, allowed: all, env: { CAMPUS_CODEX_BIN: receiver } });
+  const started = Promise.withResolvers();
+  const done = Promise.withResolvers();
+  t.after(() => done.resolve({ status: "submitted" }));
+  const sources = new Map();
+  for (const tool of ["codex", "emdash"]) {
+    const room = { id: tool + "-one", projeto: "one", ambiente: tool + "-local", estado: "parado" };
+    const world = { modo: tool, salas: [room], ambientes: [{ id: room.ambiente, local: true }],
+      projetos: [{ id: room.projeto, ambiente: room.ambiente }], provedores: [] };
+    sources.set(tool, { id: tool, vivo: { atual: () => world, atualizar: () => world }, tela: () => ({}),
+      targetFor: () => ({ session: tool === "codex" ? id : "wrapper", driver: "codex", linkedSession: id, cwd: root }) });
+  }
+  const base = await start(t, { source: tool => sources.get(tool), close() {} }, target => {
+    const route = deliver(target);
+    assert.ok(route.send);
+    return { ...route, send: () => { started.resolve(); return done.promise; } };
+  });
+  const offer = async tool => (await fetch(base + "/tela/" + tool + "-one?tool=" + tool).then(json)).prompt;
+  const one = await offer("codex");
+  const two = await offer("emdash");
+  assert.ok(one?.ticket && two?.ticket);
+  const first = send(base, one.ticket);
+  try {
+    await Promise.race([started.promise, first.then(() => assert.fail("sender never started"))]);
+    assert.equal((await offer("emdash")).ticket, undefined);
+    assert.equal((await send(base, two.ticket)).status, 409);
+  } finally {
+    done.resolve({ status: "submitted" });
+    assert.equal((await first).status, 200);
+  }
+});
+
+async function fullConnection(t, remote = false) {
+  const f = await fixture(t);
+  const row = { threadId: id, projectId: "proj", title: "A room", status: "running", model: "model", providerInstanceId: "driver",
+    activeRunId: "current", latestRunId: "current", pendingRequestCount: 0, archived: false, settled: false };
+  Object.assign(f.room, { estado: "trabalhando", modelo: row.model, provedor: row.providerInstanceId, atualizadaEm: 100 });
+  const project = { id: row.projectId, title: f.project.nome };
+  const link = { environmentId: "branch", label: "Cloud", status: "reachable", access: "approval-required",
+    expiresAt: new Date(400000).toISOString() };
+  if (remote) {
+    f.world.ambientes.push({ id: "branch", nome: "Cloud", local: false, alcancavel: true, conversasLidas: true,
+      vinculo: { expiraEm: 400000, acesso: link.access } });
+    f.room.id = prefixo("branch") + id;
+    f.room.provedor = prefixo("branch") + row.providerInstanceId;
+    f.project.id = f.room.projeto = prefixo("branch") + "proj";
+    f.room.ambiente = f.project.ambiente = "branch";
+  }
+  const reads = [];
+  const source = { async chamar(name, args) {
+    reads.push({ name, args });
+    if (name === "t3_environment_links") return { environmentId: "host", links: [{ ...link }] };
+    if (name === "t3_environment_read") return { environmentId: args.environmentId ?? "host", label: "Local" };
+    if (name === "t3_project_list") return { projects: [{ ...project }] };
+    if (name === "t3_thread_read") return { thread: { ...row }, items: [] };
+    throw new Error("Unexpected call");
+  } };
+  f.primary.targetFor = verifiedThreadTarget(source, () => f.clock.ms);
+  return { ...f, row, reads, link, projectRow: project, source };
+}
+
+test("full T3 checks this exact thread at review and dispatch even outside the activity sample", async t => {
+  const f = await fullConnection(t);
+  for (const [object, field, next] of [
+    ...Object.entries({ pendingRequestCount: 1, pendingQuestionRequestIds: ["q"], waitingForInput: true, readOnly: true,
+      archived: true, settled: true, projectId: "new", threadId: "another", relationshipToParent: "subagent",
+      delegatedFrom: { threadId: "parent" }, activeRunId: "new", status: "unknown", providerInstanceId: "other", model: "other",
+      title: "Moved" }).map(([key, value]) => [f.row, key, value]),
+    [f.row, "pendingRequestCount", undefined], [f.projectRow, "archivedAt", "now"], [f.projectRow, "deletedAt", "now"],
+    [f.projectRow, "title", "Changed"], [f.world, "fontes", [{ id: "atividade", estado: "em-obras" }]],
+    [f.world, "fontes", [{ id: "threads", estado: "em-obras" }]], [f.source, "chamar", () => { throw new Error(SECRET); }],
+  ]) {
+    const token = await f.ticket();
+    assert.ok(token, field);
+    const saved = object[field];
+    object[field] = next;
+    assert.equal((await send(f.base, token)).status, 409, field);
+    if (field !== "activeRunId") assert.equal(await f.ticket(), undefined, field);
+    object[field] = saved;
+  }
+  assert.equal(f.calls.length, 0);
+  const before = f.reads.length;
+  const ticket = await f.ticket();
+  f.room.atualizadaEm++;
+  assert.equal((await send(f.base, ticket)).status, 200);
+  assert.equal(f.calls.length, 1);
+  const checks = f.reads.slice(before).filter(read => read.name === "t3_thread_read");
+  assert.equal(checks.length, 2);
+  assert.ok(checks.every(({ args }) => args.threadId === id && !args.environmentId && args.limit === 1));
+});
+
+test("a refreshed linked route must still be reachable, writable, scoped and unexpired", async t => {
+  const f = await fullConnection(t, true);
+  for (const change of [{ status: "unreachable" }, { access: "read-only" }, { access: "full-access" },
+    { expiresAt: "invalid" }, { expiresAt: new Date(0).toISOString() }, { environmentId: "moved" }]) {
+    const ticket = await f.ticket();
+    assert.ok(ticket);
+    const original = { ...f.link };
+    Object.assign(f.link, change);
+    assert.equal((await send(f.base, ticket)).status, 409);
+    Object.assign(f.link, original);
+  }
+  assert.equal(f.calls.length, 0);
+  assert.equal((await send(f.base, await f.ticket())).status, 200);
+  assert.equal(f.calls[0].target.environment, "branch");
+  assert.equal(f.calls[0].target.session, id);
+  assert.ok(f.reads.filter(r => r.name === "t3_thread_read" || r.name === "t3_project_list")
+    .every(({ args }) => args.environmentId === "branch"));
+});
+
+test("disabling desktop access drops cached screens and discards an in-flight content response", async t => {
+  const gate = Promise.withResolvers(), started = Promise.withResolvers();
+  const room = { id, projeto: "proj", ambiente: "host", estado: "parado" };
+  const world = { modo: "t3", salas: [room], ambientes: [{ id: "host", local: true }], projetos: [], provedores: [] };
+  let level = "conteudo";
+  const primary = { id: "t3", vivo: { atual: () => world }, restrict() { level = "resumo"; },
+    async tela() {
+      if (level === "resumo") return { nivel: level };
+      started.resolve();
+      await gate.promise;
+      return { nivel: "conteudo", message: SECRET };
+    } };
+  const server = criarServidor({ porta: 0, tools: createTools({ primary, allowed: ["t3"] }),
+    desktop: { connect: (_, port, stop) => stop("t3"), dispose() {} },
+    prompts: createPrompts({ delivery: () => ({}), reviewTools: ["t3"] }) });
+  const base = "http://127.0.0.1:" + await server.abrir();
+  t.after(server.fechar);
+  const pending = fetch(base + "/tela/" + id).then(json);
+  await Promise.race([started.promise, pending.then(() => assert.fail("missing screen"))]);
+  const off = await fetch(base + "/desktop/project", { method: "POST" });
+  gate.resolve();
+  assert.equal(off.status, 200);
+  assert.doesNotMatch(JSON.stringify(await pending), new RegExp(SECRET));
+  assert.deepEqual((await fetch(base + "/tela/" + id).then(json)).nivel, "resumo");
+});
+
+test("a cancellation reaches an in-flight T3 operation without retry", async t => {
+  const started = Promise.withResolvers();
+  const controller = new AbortController();
+  let signal, sends = 0;
+  const t3Send = createThreadSender({ token: "fake", prazoMs: 1200, async fetch(_, init) {
+    const { method } = JSON.parse(init.body);
+    if (method === "initialize") return Response.json({ result: {} });
+    if (method === "notifications/initialized") return new Response(null, { status: 202 });
+    sends++;
+    signal = init.signal;
+    started.resolve();
+    return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+  } });
+  const route = createDelivery({ allowed: ["t3"], env: {}, t3Send })({ tool: "t3", session: id, local: true });
+  const request = route.send(message, "test", controller.signal);
+  await started.promise;
+  controller.abort();
+  assert.equal(signal.aborted, true);
+  await assert.rejects(request);
+  await assert.rejects(route.send(message, "test2", controller.signal));
+  assert.equal(sends, 1);
+});
+
+test("full T3 needs a separate delivery transport, including in a mixed picker", async t => {
+  const root = temp(t);
+  const file = join(root, "fictional");
+  writeFileSync(file, "fictional-reader", { mode: 0o600 });
+  const env = { T3_CAMPUS_TOKEN_FILE: file, T3_CAMPUS_URL: "http://127.0.0.1:1/mcp", HOME: root };
+  const options = { quiet: true };
+  const args = ["--tool", "t3", "--prompts", "t3", "--port", "0"];
+  await assert.rejects(principal(args, env, options), /CAMPUS_T3_SEND_TOKEN_FILE/);
+  await assert.rejects(principal(args, { ...env, CAMPUS_T3_SEND_TOKEN_FILE: file }, options), /separate/);
+  const service = await principal(["--tools", "t3,pi", "--prompts", "t3,pi", "--port", "0"], env, options);
+  t.after(service.close);
+  const catalog = await fetch("http://127.0.0.1:" + service.port + "/tools.json").then(json);
+  assert.deepEqual(catalog.reviewTools, ["pi"]);
+});
+
+test("screen polling cannot evict a reviewed prompt, extend its lifetime or change its route", async t => {
+  const f = await fixture(t);
+  const offer = (screen = id) => fetch(f.base + "/tela/" + id, { headers: { "X-Campus-Screen": screen } }).then(json).then(r => r.prompt);
+  const first = await offer();
+  const sibling = await offer(SESSION);
+  assert.ok(first.ticket);
+  assert.notEqual(first.ticket, sibling.ticket);
+  for (let i = 0; i < 270; i++) {
+    const active = await offer();
+    assert.equal(active.ticket, first.ticket);
+    assert.equal(active.expiresAt, first.expiresAt);
+  }
+  assert.equal((await send(f.base, sibling.ticket)).status, 200);
+  assert.equal((await send(f.base, first.ticket)).status, 409);
+  const busy = await offer();
+  f.room.estado = "trabalhando";
+  const queued = await offer();
+  assert.notEqual(busy.ticket, queued.ticket);
+  assert.match(queued.note, /queue/);
+  f.room.estado = "parado";
+  assert.equal((await send(f.base, busy.ticket)).status, 409);
+  const last = await offer();
+  f.clock.ms += 180000;
+  const next = await offer();
+  assert.notEqual(last.ticket, next.ticket);
+  assert.equal(next.expiresAt, f.clock.ms + 180000);
+  assert.equal((await send(f.base, last.ticket)).status, 409);
+  assert.equal(f.calls.length, 1);
 });

@@ -5,7 +5,7 @@
 //   await nav.avaliar("1 + 1"); await nav.fechar();
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -19,6 +19,95 @@ import { lerPacote, pastaDoPacote } from "../../servidor/pacote.js";
 export const NAVEGADOR = process.env.CHROMIUM ?? "/usr/bin/chromium";
 export const BANDEIRAS_SEM_PLACA = ["--headless=new", "--no-first-run", "--disable-extensions", "--disable-gpu", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--hide-scrollbars", "--force-device-scale-factor=1"];
 const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+// Only classify startup failures. Raw Chrome logs can contain profile paths
+// and URLs, so never include them in the public job log.
+function browserFailure(log) {
+  if (/no usable sandbox|failed to move to new namespace|running as root without/i.test(log)) return ", sandbox unavailable";
+  if (/cannot open shared object file/i.test(log)) return ", missing library";
+  if (/processsingleton|profile appears to be in use/i.test(log)) return ", profile unavailable";
+  if (/no space left on device/i.test(log)) return ", disk full";
+  if (/resource temporarily unavailable|cannot allocate memory/i.test(log)) return ", insufficient resources";
+  if (/remote debugging is disallowed|devtools.*disabled by policy/i.test(log)) return ", remote debugging disabled";
+  return "";
+}
+
+export async function waitForDevTools(child, profile, timeout = 30_000) {
+  const path = join(profile, "DevToolsActivePort");
+  const deadline = performance.now() + timeout;
+  let error, log = "";
+  const failed = (cause) => { error = cause; };
+  const capture = (chunk) => { log = (log + chunk).slice(-8192); };
+  child.once("error", failed);
+  child.stderr.on("data", capture);
+  try {
+    for (;;) {
+      if (error) throw new Error(`Chrome could not start (${error.code ?? "unknown error"})`);
+      const reason = child.signalCode || (child.exitCode === null ? "" : `exit ${child.exitCode}`);
+      if (reason) throw new Error(`Chrome exited before DevTools was ready (${reason}${browserFailure(log)})`);
+      try {
+        const [port, socket = ""] = readFileSync(path, "utf8").split(/\r?\n/);
+        if (/^[1-9]\d{0,4}$/.test(port) && Number(port) <= 65535 &&
+            /^\/devtools\/browser\/[a-f\d-]{36}$/i.test(socket)) return [port, socket];
+      } catch (err) {
+        if (err.code !== "ENOENT") throw err;
+      }
+      if (performance.now() >= deadline) {
+        throw new Error(`Chrome did not expose a DevTools endpoint in ${timeout} ms${browserFailure(log)}`);
+      }
+      await espera(100);
+    }
+  } finally {
+    child.off("error", failed);
+    child.stderr.off("data", capture);
+    child.stderr.resume();
+  }
+}
+
+// The port file can appear before the target list or the page is ready.
+export async function connectToBrowser(port, browserPath, url, timeout = 15_000) {
+  const deadline = performance.now() + timeout;
+  const origin = `127.0.0.1:${port}`;
+  let endpoint = `ws://${origin}${browserPath}`;
+  if (url) {
+    endpoint = null;
+    const prefix = url.split("?")[0];
+    while (!endpoint && performance.now() < deadline) {
+      const remaining = Math.max(1, Math.ceil(deadline - performance.now()));
+      try {
+        const response = await fetch(`http://${origin}/json`, {
+          redirect: "error", signal: AbortSignal.timeout(Math.min(remaining, 2000)),
+        });
+        const targets = await response.json();
+        if (response.ok && Array.isArray(targets)) {
+          endpoint = targets.find(t => t?.type === "page" && t.url?.startsWith(prefix)
+            && t.webSocketDebuggerUrl?.startsWith(`ws://${origin}/devtools/page/`))?.webSocketDebuggerUrl;
+        }
+      } catch {
+        // A partial response is expected during a cold browser start.
+      }
+      if (!endpoint) await espera(Math.min(100, Math.max(0, deadline - performance.now())));
+    }
+    if (!endpoint) throw new Error("Chrome started without opening the requested test page");
+  }
+  const ws = new WebSocket(endpoint);
+  return new Promise((resolve, reject) => {
+    const fail = () => {
+      clearTimeout(timer);
+      reject(new Error("Chrome did not open the test connection"));
+    };
+    const timer = setTimeout(() => {
+      fail();
+      ws.close();
+    }, Math.max(1, deadline - performance.now()));
+    ws.onerror = ws.onclose = fail;
+    ws.onopen = () => {
+      clearTimeout(timer);
+      ws.onopen = ws.onerror = ws.onclose = null;
+      resolve(ws);
+    };
+  });
+}
 
 /**
  * @param forma pequena | real | cheia
@@ -45,7 +134,7 @@ export async function abrirNavegador({ forma = "real", agora = Date.UTC(2026, 0,
     url = `http://127.0.0.1:${porta}${comLeve}`;
   }
   const perfil = mkdtempSync(join(tmpdir(), "campus-nav-"));
-  const filho = spawn(NAVEGADOR, [...BANDEIRAS_SEM_PLACA, `--window-size=${largura},${altura}`, `--user-data-dir=${perfil}`, "--remote-debugging-port=0", ...bandeiras, escondida ? "about:blank" : url], { stdio: "ignore", detached: true });
+  const filho = spawn(NAVEGADOR, [...BANDEIRAS_SEM_PLACA, `--window-size=${largura},${altura}`, `--user-data-dir=${perfil}`, "--remote-debugging-port=0", ...bandeiras, escondida ? "about:blank" : url], { stdio: ["ignore", "ignore", "pipe"], detached: true });
   // Chromium owns a separate process group. An interrupted capture must
   // also close that group and remove only this fixture's temporary profile.
   let closing;
@@ -69,19 +158,8 @@ export async function abrirNavegador({ forma = "real", agora = Date.UTC(2026, 0,
   process.once("SIGINT", interrupt);
   process.once("SIGTERM", terminate);
   try {
-    for (let i = 0; i < 150 && !existsSync(join(perfil, "DevToolsActivePort")); i++) await espera(100);
-    const [portaCdp, caminhoCdp] = readFileSync(join(perfil, "DevToolsActivePort"), "utf8").split("\n");
-    let alvo;
-    for (let i = 0; i < 80 && !alvo && !escondida; i++) {
-      alvo = (await (await fetch(`http://127.0.0.1:${portaCdp}/json`)).json()).find((t) => t.type === "page" && t.url.startsWith(url.split("?")[0]));
-      if (!alvo) await espera(100);
-    }
-    // Escondida: fala com o navegador inteiro e abre a página numa aba de fundo, por uma sessão dela.
-    const ws = new WebSocket(escondida ? `ws://127.0.0.1:${portaCdp}${caminhoCdp}` : alvo.webSocketDebuggerUrl);
-    await new Promise((ok, erro) => {
-      ws.onopen = ok;
-      ws.onerror = erro;
-    });
+    const [portaCdp, caminhoCdp] = await waitForDevTools(filho, perfil);
+    const ws = await connectToBrowser(portaCdp, caminhoCdp, escondida ? null : url);
     let n = 0;
     const pendentes = new Map();
     // O processo pode fechar ou perder o contexto durante uma captura. Não
@@ -102,11 +180,11 @@ export async function abrirNavegador({ forma = "real", agora = Date.UTC(2026, 0,
       for (const id of pendentes.keys()) terminar(id, null, new Error("navegador desconectado durante a prova"));
     });
     let sessao;
-    const enviar = (method, params = {}) =>
+    const enviar = (method, params = {}, timeout = 120_000) =>
       new Promise((ok, falha) => {
         if (ws.readyState !== WebSocket.OPEN) return falha(new Error("navegador sem conexão"));
         const id = ++n;
-        const prazo = setTimeout(() => terminar(id, null, new Error(`o navegador não respondeu a ${method} em 120 s`)), 120_000);
+        const prazo = setTimeout(() => terminar(id, null, new Error(`Chrome did not respond to ${method} within ${timeout} ms`)), timeout);
         pendentes.set(id, { ok, falha, prazo });
         ws.send(JSON.stringify({ id, method, params, ...(sessao ? { sessionId: sessao } : {}) }));
       });
@@ -121,16 +199,18 @@ export async function abrirNavegador({ forma = "real", agora = Date.UTC(2026, 0,
       sessao = (await enviar("Target.attachToTarget", { targetId: criado.result.targetId, flatten: true })).result.sessionId;
     } else await trazerParaFrente();
     /** Avalia uma expressão na página (promessas são esperadas) e devolve o valor. */
-    const avaliar = async (expressao) => {
-      const r = await enviar("Runtime.evaluate", { expression: expressao, returnByValue: true, awaitPromise: true });
+    const avaliar = async (expressao, timeout) => {
+      const r = await enviar("Runtime.evaluate", { expression: expressao, returnByValue: true, awaitPromise: true }, timeout);
       if (r.result?.exceptionDetails) throw new Error(`na página: ${r.result.exceptionDetails.exception?.description ?? r.result.exceptionDetails.text}`);
       return r.result?.result?.value;
     };
     /** Espera uma expressão ficar verdadeira. */
     const esperarPor = async (expressao, ms = 20000) => {
-      for (let t = 0; t < ms; t += 100) {
-        if (await avaliar(expressao).catch(() => false)) return true;
-        await espera(100);
+      const deadline = performance.now() + ms;
+      while (performance.now() < deadline) {
+        const remaining = Math.max(1, Math.ceil(deadline - performance.now()));
+        if (await avaliar(expressao, remaining).catch(() => false)) return true;
+        await espera(Math.min(100, Math.max(0, deadline - performance.now())));
       }
       throw new Error(`a página não chegou a: ${expressao}`);
     };

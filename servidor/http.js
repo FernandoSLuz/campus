@@ -10,6 +10,7 @@ import { createGzip } from "node:zlib";
 import { basename, dirname, extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { cabecalhoDaSala } from "../nucleo/screen.js";
 import { directRequest } from "./prompts.js";
 import { licenseNotices } from "./credits.js";
 import { builtInStyle } from "../pagina/pacote.js";
@@ -44,25 +45,6 @@ const SEGURANCA = {
  * da sua rede privada dá a esta máquina). O servidor continua escutando só em 127.0.0.1: quem leva o
  * pedido até ele é o túnel. Sem essa lista, só 127.0.0.1 e localhost entram.
  */
-/** O que o painel precisa saber da sala e o mundo já mostra: nome, estado, modelo, esforço, subagentes ativos. */
-function cabecalhoDaSala(sala, mundo) {
-  const nomeDoModelo = (id, provedor) => mundo.provedores.find((p) => p.id === provedor)?.modelos.find((m) => m.id === id)?.nome
-    ?? mundo.provedores.flatMap((p) => p.modelos).find((m) => m.id === id)?.nome ?? id ?? null;
-  return {
-    id: sala.id,
-    nome: sala.nome,
-    estado: sala.estado,
-    modelo: sala.modelo ?? null,
-    modeloNome: nomeDoModelo(sala.modelo, sala.provedor),
-    provedorNome: (mundo?.provedores ?? []).find((p) => p.id === sala.provedor)?.nome ?? sala.provedor ?? null,
-    provedor: sala.provedor ?? null,
-    esforco: sala.esforco ?? null,
-    pedido: sala.pedido ? { tipo: sala.pedido.tipo, de: sala.pedido.de ?? null } : null,
-    tela: sala.tela ? { tipo: sala.tela.tipo } : null,
-    subagentes: { total: sala.subagentes?.total ?? 0, ativos: (sala.estagiarios ?? []).map((e) => ({ id: e.id, nome: e.nome, estado: e.estado, modelo: e.modelo ?? null, modeloNome: nomeDoModelo(e.modelo, e.provedor) })) },
-  };
-}
-
 /**
  * `tela` é `async (sala, mundo) => objeto`: lê a tela do computador de uma sala (a atividade de uma thread)
  * sob demanda. Sem ela, /tela/<id> responde 404. A resposta é guardada por `guardaTelaMs`: duas chamadas
@@ -115,7 +97,16 @@ export function criarServidor({ vivo: primaryWorld, porta = 4317, aceitar = [], 
     const responder = (status, corpo, tipo = "text/plain; charset=utf-8") => res.writeHead(status, { "content-type": tipo, "cache-control": "no-store", ...SEGURANCA }).end(corpo);
     if (!hospedeiros().has((req.headers.host ?? "").toLowerCase())) return responder(421, "address not accepted");
     if (desktop && req.method === "POST" && req.url === "/desktop/project") {
-      const result = await desktop.connect(req, servidor.address().port);
+      const result = await desktop.connect(req, servidor.address().port, (tool) => {
+        if (!prompts?.reviewTools?.includes(tool)) return { status: 403 };
+        if (prompts.sending) return { status: 409, reason: "sending" };
+        const source = tools?.source(tool);
+        source?.restrict?.();
+        screens.delete(source);
+        prompts.close();
+        prompts = null;
+        return { status: 200, disabled: true };
+      });
       return responder(result.status, JSON.stringify(result), TIPOS[".json"]);
     }
     if (prompts && req.method === "POST" && req.url === "/prompt") {
@@ -164,7 +155,10 @@ export function criarServidor({ vivo: primaryWorld, porta = 4317, aceitar = [], 
     if (caminho === "/tools.json") {
       const id = primaryWorld?.mundo?.modo ?? "demo";
       const catalog = tools?.list() ?? { defaultId: id, demoOnly: id === "demo", tools: [{ id, state: "ready" }] };
-      if (desktop && directRequest(req, servidor.address().port)) catalog.desktop = desktop.catalog();
+      if ((desktop || prompts) && directRequest(req, servidor.address().port)) {
+        if (desktop) catalog.desktop = desktop.catalog();
+        if (prompts?.reviewTools?.length) catalog.reviewTools = prompts.reviewTools;
+      }
       return responder(200, JSON.stringify(catalog), TIPOS[".json"]);
     }
     let source = primary;
@@ -180,7 +174,7 @@ export function criarServidor({ vivo: primaryWorld, porta = 4317, aceitar = [], 
       // The same immutable snapshot that supplied the counters. Never load chat
       // content or make a separate tour of the linked environments for a search.
       try {
-        if (!vivo.mundo) await vivo.atual();
+        if (!vivo.mundo || source.refreshArchive) await vivo.atual();
         return responder(200, JSON.stringify(vivo.archive ?? []), TIPOS[".json"]);
       } catch {
         return responder(503, "archive unavailable");
@@ -216,11 +210,14 @@ export function criarServidor({ vivo: primaryWorld, porta = 4317, aceitar = [], 
       const sala = (mundo?.salas ?? []).find((s) => s.id === id && !s.arquivada);
       if (!sala) return json(404, JSON.stringify({ erro: "not a thread on the floor" }));
       try {
+        const access = prompts;
         const body = await lerTela(sala, mundo, source);
         // Never cache a capability with the shared conversation snapshot.
-        if (prompts && req.method === "GET" && directRequest(req, servidor.address().port)) {
-          return json(200, JSON.stringify({ ...JSON.parse(body), prompt: prompts.offer(source, sala, mundo) }));
-        }
+        const prompt = access && req.method === "GET" && directRequest(req, servidor.address().port)
+          ? await access.offer(source, sala, mundo, req.headers["x-campus-screen"]) : null;
+        // An old content request can finish after the desktop switched to read-only.
+        if (access !== prompts) return json(409, JSON.stringify({ erro: "Access changed. Reload the screen." }));
+        if (prompt) return json(200, JSON.stringify({ ...JSON.parse(body), prompt }));
         return json(200, body);
       } catch (erro) {
         return json(503, JSON.stringify({ erro: String(erro?.message ?? erro).slice(0, 200) }));
@@ -250,12 +247,32 @@ export function criarServidor({ vivo: primaryWorld, porta = 4317, aceitar = [], 
           if (!fechado) enviar("local", { mundo: local, mudancas: [{ tipo: "tudo" }] });
         });
         if (fechado) return;
-        enviar("mundo", { mundo, mudancas: [{ tipo: "tudo" }] });
+        // A push host can commit while the initial read is resolving. Use
+        // its current value with no await before registering the listener.
+        const latest = source.replaceable ? vivo.mundo ?? mundo : mundo;
+        enviar("mundo", { mundo: latest, mudancas: [{ tipo: "tudo" }] });
         if (vivo.emFalha) falhou();
       } catch {
         if (!fechado) falhou();
       }
-      if (!fechado) sair = vivo.ouvir((novidade) => enviar("mundo", novidade), falhou);
+      // A push host may replace the entire workspace faster than one tab
+      // can read it. Bound that tab's queue and resync from the committed
+      // world on drain. Other readers keep their normal incremental events.
+      let waiting = false;
+      function deliver(notice) {
+        if (fechado || waiting) return;
+        if (source.replaceable && res.writableNeedDrain) {
+          waiting = true;
+          res.once("drain", () => {
+            waiting = false;
+            if (fechado) return;
+            enviar("mundo", { mundo: vivo.mundo, mudancas: [{ tipo: "tudo" }] });
+            if (vivo.emFalha) falhou();
+          });
+        } else if (notice) enviar("mundo", notice);
+        else falhou();
+      }
+      if (!fechado) sair = vivo.ouvir(deliver, () => deliver(null));
       return;
     }
 

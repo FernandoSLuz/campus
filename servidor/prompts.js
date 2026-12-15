@@ -28,21 +28,27 @@ async function readRequest(req) {
   return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)));
 }
 
-export function createPrompts({ delivery, now = Date.now }) {
+export function createPrompts({ delivery, reviewTools = [], now = Date.now }) {
   const tickets = new Map();
   const active = new Map();
   let closed = false;
+  let revision = 0;
 
-  function destination(source, room, world) {
+  async function destination(source, room, world) {
+    if (reviewTools.length && !reviewTools.includes(source.id)) return { reason: "Sending is off for this tool." };
     if (closed || !room || source.vivo.emFalha || source.id !== world.modo || source.id === "demo" ||
         room.arquivada || room.estado === "encerrada" || world.loadingLinked) return null;
     const host = world.ambientes.find((item) => item.id === room.ambiente);
     const project = world.projetos.find((item) => item.id === room.projeto && item.ambiente === host?.id);
-    if (!host || !project || host.alcancavel === false || host.conversasLidas === false ||
+    if (!host || !project || project.arquivado || host.alcancavel === false || host.conversasLidas === false ||
         (!host.local && (!host.alcancavel || !host.conversasLidas ||
           (host.vinculo?.expiraEm != null && host.vinculo.expiraEm <= now())))) return null;
     if (room.pedido || room.estado === "precisa-de-voce") return { reason: "Answer requests in the original tool." };
-    const record = source.targetFor?.(room, world);
+    let record;
+    try { record = await source.targetFor?.(room, world); }
+    catch { return { reason: "The destination could not be verified." }; }
+    if (closed || source.vivo.emFalha) return null;
+    if (record?.reason) return { reason: record.reason };
     const running = room.estado === "trabalhando";
     if (running && !record?.allowQueue) return { reason: "This session is busy. Keep writing while it finishes." };
     if (!record?.session) return null;
@@ -50,21 +56,37 @@ export function createPrompts({ delivery, now = Date.now }) {
     const target = { ...record, tool, environment: host.id, local: !!host.local };
     const handler = delivery(target);
     if (!handler?.send) return { reason: handler?.reason ?? "Sending is unavailable." };
-    const key = JSON.stringify([tool, host.id, record.session]);
+    const key = JSON.stringify([target.local ? null : host.id, handler.identity ?? [tool, record.session]]);
     const label = [findTool(tool).name, host.nome, project.nome, room.nome].filter((s, i, a) => s && a.indexOf(s) === i).join(" / ");
-    const binding = JSON.stringify([target, room.id, running, running && record.updated ? record.updated : room.atualizadaEm, room.modelo, room.provedor, label, handler.route]);
+    const binding = JSON.stringify([target, room.id, running, running && record.updated ? record.updated : room.atualizadaEm, room.modelo, room.provedor, label, handler.route, handler.note, key]);
     return { key, binding, handler, label, running };
   }
 
-  function offer(source, room, world) {
-    const route = destination(source, room, world);
+  async function offer(source, room, world, screen) {
+    const before = revision;
+    const route = await destination(source, room, world);
+    if (closed || revision !== before) return { reason: "Refresh the destination before sending." };
+    // A random per-monitor id only groups reads. It never supplies a route
+    // or authorizes a write. Polling does not renew, mint or evict tickets.
+    const view = typeof screen === "string" && /^[a-f0-9-]{36}$/i.test(screen) ? screen : null;
+    const time = now();
+    let ticket;
+    for (const [id, entry] of tickets) {
+      if (entry.expires <= time) tickets.delete(id);
+      else if (view && entry.view === view && entry.source === source) {
+        if (route?.handler && entry.binding === route.binding) ticket = id;
+        else tickets.delete(id);
+      }
+    }
     if (!route?.handler) return route ?? { reason: "No live destination for this screen." };
     if (active.has(route.key)) return { reason: "A message is in progress." };
-    for (const [id, ticket] of tickets) if (ticket.expires <= now()) tickets.delete(id);
-    while (tickets.size >= 256) tickets.delete(tickets.keys().next().value);
-    const ticket = randomUUID();
-    tickets.set(ticket, { source, roomId: room.id, key: route.key, binding: route.binding, expires: now() + LIFETIME });
-    return { ticket, label: route.label, route: route.handler.route, note: route.running ? "This will queue behind the active turn." : route.handler.note };
+    if (!ticket) {
+      if (tickets.size >= 256) return { reason: "Too many open reviews. Try again in a few minutes." };
+      ticket = randomUUID();
+      tickets.set(ticket, { source, view, roomId: room.id, key: route.key, binding: route.binding, expires: time + LIFETIME });
+    }
+    return { ticket, expiresAt: tickets.get(ticket).expires, label: route.label, route: route.handler.route,
+      note: route.running ? "This will queue behind the active turn." : route.handler.note };
   }
 
   async function accept(req, port, invalidate) {
@@ -87,14 +109,15 @@ export function createPrompts({ delivery, now = Date.now }) {
     if (active.size >= 3) return { status: 429, body: { error: "Other sends are in progress. Please wait." } };
     const { source, roomId, key } = entry;
     const controller = new AbortController();
+    revision++;
     active.set(key, controller);
     for (const [id, ticket] of tickets) if (ticket.key === key) tickets.delete(id);
     let sending = false;
     try {
       const world = await source.vivo.atualizar();
       const room = world.salas.find((item) => item.id === roomId);
-      const route = destination(source, room, world);
-      if (req.socket.destroyed || entry.expires <= now() || !route?.handler || route.binding !== entry.binding) return stale;
+      const route = await destination(source, room, world);
+      if (closed || controller.signal.aborted || req.socket.destroyed || entry.expires <= now() || !route?.handler || route.binding !== entry.binding) return stale;
       sending = true;
       const body = await route.handler.send(payload.message, randomUUID(), controller.signal);
       return { status: 200, body };
@@ -107,7 +130,7 @@ export function createPrompts({ delivery, now = Date.now }) {
     }
   }
 
-  return { offer, accept, close() {
+  return { offer, accept, reviewTools: [...reviewTools], get sending() { return active.size !== 0; }, close() {
     closed = true;
     for (const controller of active.values()) controller.abort();
     tickets.clear();

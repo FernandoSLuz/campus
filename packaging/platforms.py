@@ -31,6 +31,8 @@ def kb(root):
 
 
 def windows(chain, app, work, out, version, arches):
+    # Cache the NSIS verifier so the next step can run offline.
+    chain.archive("7zip")
     nsis = chain.debs("nsis", "nsis-common")
     icon = work / "Campus.ico"
     subprocess.run(
@@ -67,20 +69,29 @@ def windows(chain, app, work, out, version, arches):
     for arch in arches:
         chain.runtime("win", arch, stage / "runtime")
         remove = work / "remove.nsh"
+        guard = work / "guard.nsh"
         # Deleting only manifest entries leaves user-created files untouched.
+        directories = []
         with remove.open("w") as script:
             for f in sorted(stage.rglob("*"), reverse=True):
                 rel = str(f.relative_to(stage)).replace("/", "\\")
                 if any(c in rel for c in '$"\n\r*?'):
                     raise ValueError("Invalid installer path")
+                if f.is_dir():
+                    directories.append(rel)
                 command = "Delete" if f.is_file() else "RMDir"
                 script.write(f'{command} "$INSTDIR\\{rel}"\n')
+        # Inspect parents before children and before the first deletion.
+        with guard.open("w") as script:
+            for rel in reversed(directories):
+                script.write(f'!insertmacro CheckDirectory "$INSTDIR\\{rel}"\n')
         flags = ["-DARM"] if arch == "arm64" else []
         compile_script(
             "setup.nsi",
             out / f"Campus-{version}-Windows-{arch}.exe",
             f"-DSTAGE={stage}",
             f"-DREMOVE={remove}",
+            f"-DGUARD={guard}",
             f"-DSIZE={kb(stage)}",
             *flags,
         )
@@ -286,7 +297,7 @@ def macos(chain, app, work, out, version, arches):
             "install-location": "/Applications",
             "auth": "root",
             "relocatable": "false",
-            "overwrite-permissions": "true",
+            "overwrite-permissions": "false",
         },
     )
     xml.SubElement(
@@ -294,9 +305,8 @@ def macos(chain, app, work, out, version, arches):
         "payload",
         {"numberOfFiles": str(len(files) + 1), "installKBytes": str(kb(payload))},
     )
-    info = xml.SubElement(component, "bundle-version")
     xml.SubElement(
-        info,
+        component,
         "bundle",
         {
             "id": identity,
@@ -305,12 +315,11 @@ def macos(chain, app, work, out, version, arches):
             "CFBundleVersion": bundle_version,
         },
     )
-    xml.SubElement(
-        xml.SubElement(component, "strict-identifier"), "bundle", {"id": identity}
-    )
-    xml.SubElement(
-        xml.SubElement(component, "upgrade-bundle"), "bundle", {"id": identity}
-    )
+    for policy in ("bundle-version", "upgrade-bundle", "strict-identifier"):
+        xml.SubElement(xml.SubElement(component, policy), "bundle", {"id": identity})
+    # This is a complete bundle replacement, never a partial update.
+    xml.SubElement(component, "update-bundle")
+    xml.SubElement(component, "atomic-update-bundle")
     xml.ElementTree(component).write(
         pkg / "PackageInfo", encoding="utf-8", xml_declaration=True
     )
