@@ -2,9 +2,17 @@
 
 Campus turns a small JSON export into a local, read-only workspace. Your application owns its storage, authentication and actions. It can show a single session without a custom Campus reader. The same export works in Isometric, Explore, Platform and Flight.
 
-Use Node.js 24 or 26. For RC3, download `Campus-0.1.0-rc.3-SDK.tgz` from the [release assets](install.md#pick-a-download). Run `npm install --ignore-scripts ./Campus-0.1.0-rc.3-SDK.tgz` in your project. The first install needs access to the npm registry for Three.js or a populated cache. The tarball is a local package. Do not install an unrelated package from the registry by name.
+## Install the SDK
 
-The commands below use a source checkout with `npm ci --ignore-scripts`. For the installed SDK, use `npx --no-install campus` in place of `node bin/campus.mjs`. The offline demo and RC2 installers do not expose this API.
+With Node.js 24 or 26, download `Campus-0.1.0-rc.3-SDK.tgz` from the [release assets](install.md#pick-a-download). Place it next to your project’s `package.json` and run the following command.
+
+```sh
+npm install --ignore-scripts ./Campus-0.1.0-rc.3-SDK.tgz
+```
+
+Use the downloaded file to avoid installing an unrelated registry package by name. npm needs registry access or a populated cache for Three.js. The SDK provides the CLI, `campus/api` and `campus/embed`. The offline demo and RC2 installers do not expose this API.
+
+For a Campus source checkout, run `npm ci --ignore-scripts` and substitute `node bin/campus.mjs` for `npx --no-install campus` below.
 
 ## Try it in a minute
 
@@ -18,19 +26,19 @@ Save this as `workspace.json` in a private directory.
 }
 ```
 
-From the checkout, run these commands and open the printed loopback URL.
+Run these commands in your project and open the printed loopback URL.
 
 ```sh
-node bin/campus.mjs snapshot workspace.json --check
-node bin/campus.mjs snapshot workspace.json
+npx --no-install campus snapshot workspace.json --check
+npx --no-install campus snapshot workspace.json
 ```
 
 Change `running` to `completed` and save. The same room updates. To empty the workspace, send `{"version":1,"sessions":[]}`. Press Ctrl+C to close the viewer.
 
-A [full example](../examples/snapshot/workspace.json) includes two environments, provider limits, a subagent, requests and history. Try it in a different view.
+A [full example](../examples/snapshot/workspace.json) includes two environments, provider limits, a subagent, requests and history. Save that file as `full.json` and try it in a different view.
 
 ```sh
-node bin/campus.mjs snapshot examples/snapshot/workspace.json --mode flight --pack orbital
+npx --no-install campus snapshot full.json --mode flight --pack orbital
 ```
 
 ## Pick a connection
@@ -63,7 +71,7 @@ The pipe keeps workspace metadata out of command arguments and requires no share
 
 ### Node.js and TypeScript
 
-Run [the Node example](../examples/snapshot/host.mjs) with `node examples/snapshot/host.mjs` from the checkout. To use the API in another project, run `npm pack` in the checkout, then install the resulting local tarball in that project with `npm install --ignore-scripts /path/to/campus-package.tgz` using its actual filename. No public npm installation is required.
+[Install the SDK](#install-the-sdk) and save this example as `viewer.mjs`. Run `node viewer.mjs` to print the URLs, update a session and shut down. To keep a viewer open, use the [CLI example](#try-it-in-a-minute). A session needs only an ID and title. Its status defaults to `idle`.
 
 ```js
 import { startCampus } from "campus/api";
@@ -84,6 +92,8 @@ await view.close();
 - `viewer.port` and `viewer.url` identify the viewer. `viewer.urlFor({ mode, pack })` can open other views of the same data. Options are optional. The defaults are port `0` (a free loopback port), mode `isometric` and pack `studio`. Modes also include `explore`, `platform` and `flight`. The second pack is `orbital`.
 - `viewer.update(next)` validates and commits synchronously. A failure throws `SnapshotError` with `path` and leaves the last valid data in place. `viewer.close()` is safe to call twice. Updates after close fail.
 - `validateSnapshot(value)` returns a detached copy of valid input or throws `SnapshotError`. Use it for untyped data. `SNAPSHOT_VERSION` is `1`. See the [TypeScript declarations](../api/index.d.ts) and [JSON Schema](../api/snapshot-v1.schema.json), also exported as `campus/snapshot-v1.schema.json`.
+
+If you’re developing Campus itself, run [the Node example](../examples/snapshot/host.mjs) with `node examples/snapshot/host.mjs` from the checkout. To test a custom build in another project, run `npm pack` in the checkout and install the resulting tarball using its actual filename.
 
 ## Workspace format v1
 
