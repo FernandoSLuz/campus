@@ -54,6 +54,14 @@ try {
   assert.equal(await read("document.querySelector('#tool-list [data-tool=codex]').dataset.state"), "detected");
   assert.equal(await read("document.querySelector('#tool-list [data-tool=claude]').dataset.state"), "detected");
   assert.equal(await read("document.querySelector('#tool-list [data-tool=orca]').dataset.state"), "disabled");
+  for (const id of ["orca", "t3"]) {
+    await click(`#tool-list [data-tool=${id}]`);
+    const command = await read("document.getElementById('tool-command').textContent");
+    assert.equal(command, "npm start -- --tool " + id + (id === "t3" ? ' --t3-project "/path/to/project"' : ""));
+    assert.match(await read("document.getElementById('tool-result').textContent"), /Campus source folder/);
+    assert.ok(await read("document.getElementById('tool-connect').hidden"));
+    await click("#tool-back");
+  }
   await read("document.querySelector('#tool-list [data-tool=claude]').focus()");
   for (const type of ["rawKeyDown", "keyUp"]) {
     await nav.enviar("Input.dispatchKeyEvent", { type, key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
@@ -63,6 +71,8 @@ try {
   assert.ok(await read("document.getElementById('tool-detail').hidden"));
   await click("#tool-list [data-tool=codex]");
   assert.equal(await openedSource(), false, "selecting a card must not connect yet");
+  assert.ok(await read("document.getElementById('tool-command').hidden"));
+  assert.equal(await read("document.getElementById('tool-command').textContent"), "");
   assert.equal(await read("document.getElementById('tool-connect').disabled"), false);
   await read("document.getElementById('tool-connect').disabled=true; dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))");
   await wait("document.querySelector('#tool-list [data-tool=pi]') && document.getElementById('tool-detail').hidden");

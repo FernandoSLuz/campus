@@ -43,6 +43,14 @@ try{
  await nav.enviar("Network.emulateNetworkConditions",{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
  await nav.enviar('Page.navigate',{url:demo.href});
  await inspect("explore","escritorio-facetado");
+ await read(()=>document.getElementById("choose-tool").click());
+ await wait('document.querySelector("#tool-list [data-tool=codex]")');
+ await read(()=>document.querySelector("#tool-list [data-tool=codex]").click());
+ assert.ok(await read(()=>document.getElementById("tool-command").hidden));
+ assert.match(await read(()=>document.getElementById("tool-result").textContent), /desktop app/);
+ await read(()=>document.querySelector("#tool-picker form button").click());
+ // The dialog closes before its queued close event restores movement.
+ await wait(game+'.coberta === false && !document.querySelector("dialog[open]")');
  await read(()=>{document.querySelector('#tela').focus();return true});
  const z=await nav.avaliar(game+'.player.z');
  await key("KeyW","w",87,"rawKeyDown");await wait(`${game}.player.z < ${z-.4}`);await key("KeyW","w",87,'keyUp');

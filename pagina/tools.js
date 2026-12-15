@@ -165,14 +165,16 @@ export function toolPicker(onCover) {
       if (["cursor", "antigravity"].includes(tool.id)) byId("project-note").textContent += " Signed-in delivery is unverified.";
       chooseProject.textContent = reviewed ? "Choose another trusted folder…" : "Enable reviewed prompts…";
     }
-    command.hidden = enabled || chooser;
-    command.textContent = command.hidden ? "" : t3 ? "campus --t3-project . --tool t3" : "campus --tool " + tool.id;
+    command.hidden = enabled || Boolean(catalog.desktop || catalog.static);
+    command.textContent = command.hidden ? "" : "npm start -- --tool " + tool.id + (t3 ? ' --t3-project "/path/to/project"' : "");
     const same = tool.id === currentId && connected;
     result.textContent = same ? coverage : readFolder ? "" :
       available === "missing" ? "No local data found. Save a session on this host, then check again." :
       available === "unreadable" ? "Check access to your saved sessions, then try again." :
-      enabled ? "" : catalog.static ? "Run this command on the computer with your tool after installing Campus."
-      : "Enable this tool on the Campus host to connect.";
+      enabled ? "" : catalog.static ? "Open the Campus desktop app on the computer with your sessions and choose " + tool.name + "."
+      : catalog.desktop ? "Install the tool on this computer and restart Campus."
+      : "To enable this tool, restart the server from the Campus source folder with this command." +
+        (t3 ? " Replace the example path with your T3 project folder." : "");
     connect.hidden = !enabled && !readFolder;
     connect.textContent = same ? "Return to world" : demo ? "Open demo" : readFolder ? "Browse a T3 project…"
       : ["missing", "unreadable"].includes(available) ? "Check again" : "Browse sessions";

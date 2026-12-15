@@ -8,7 +8,9 @@ To turn off desktop sending, select **Campus**, choose your active tool and use 
 
 ## Enable a local connection
 
-Select **Enable reviewed prompts…** in the [desktop window](install.md) or start Campus on the computer that runs your tool. In a source checkout, substitute `npm start --` for `campus`. Choose a trusted folder containing your project.
+In the [desktop app](install.md#your-first-session), select your tool, choose **Enable reviewed prompts…** and pick the trusted folder that contains your project. This works without a terminal. Windows and macOS installers do not add a `campus` shell command.
+
+For a local web session, run one of these commands from your trusted project with a Linux system package. In a [source checkout](install.md#run-from-source) on any platform, run `npm start --` in place of `campus` from the Campus folder and replace `.` with the full path to your trusted project in quotes.
 
 ```sh
 campus --tool t3 --t3-project . --prompts t3 --screen content
