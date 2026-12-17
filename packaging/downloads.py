@@ -12,7 +12,7 @@ from pathlib import Path
 from toolchain import sha256
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGE = json.loads((ROOT / "package.json").read_text())
+PACKAGE = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
 VERSION = PACKAGE["version"]
 if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?", VERSION):
     raise ValueError("Expected a stable or release candidate version")
@@ -68,8 +68,8 @@ def manifest(folder, items, *, verify):
 
 def build_site(temp):
     """Build solely from this checkout. Ignore all previous browser output."""
-    installed = json.loads((ROOT / "node_modules/three/package.json").read_text())["version"]
-    lock = json.loads((ROOT / "package-lock.json").read_text())
+    installed = json.loads((ROOT / "node_modules/three/package.json").read_text(encoding="utf-8"))["version"]
+    lock = json.loads((ROOT / "package-lock.json").read_text(encoding="utf-8"))
     if installed != PACKAGE["dependencies"]["three"] or installed != lock["packages"]["node_modules/three"]["version"]:
         raise ValueError("Run npm ci before building")
     if VERSION != lock["version"] or VERSION != lock["packages"][""]["version"]:

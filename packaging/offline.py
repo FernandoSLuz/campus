@@ -13,18 +13,18 @@ site = Path(sys.argv[2]) if len(sys.argv) > 2 else root / "dist-site"
 out = Path(sys.argv[1]) if len(sys.argv) > 1 else root / "dist" / "Campus.html"
 out.parent.mkdir(exist_ok=True, parents=True)
 assert site.joinpath("index.html").is_file()
-page = (site / "index.html").read_text()
+page = (site / "index.html").read_text(encoding="utf-8")
 icon = base64.b64encode((site / "campus.svg").read_bytes()).decode()
 page = page.replace(
     'href="campus.svg"', 'href="data:image/svg+xml;base64,' + icon + '"'
 )
 files = {
-    p.relative_to(site).as_posix(): p.read_text() for p in sorted(site.rglob("*.js"))
+    p.relative_to(site).as_posix(): p.read_text(encoding="utf-8") for p in sorted(site.rglob("*.js"))
 }
 assert not any("servidor/" in x or "adaptadores/t3" in x for x in files)
 print(len(files), "static modules")
 manifests = {
-    str(p.parent.name): json.loads(p.read_text())
+    str(p.parent.name): json.loads(p.read_text(encoding="utf-8"))
     for p in sorted(site.rglob("pack.json"))
 }
 assert len(manifests) == 3
@@ -88,7 +88,7 @@ for key, src in files.items():
     files[key] = qualify(src, key)
 page = re.sub(
     r'<link rel="stylesheet" href="([a-z.-]+)">',
-    lambda m: "<style>\n" + (site / m[1]).read_text() + "\n</style>",
+    lambda m: "<style>\n" + (site / m[1]).read_text(encoding="utf-8") + "\n</style>",
     page,
 )
 page = page.replace(
@@ -119,7 +119,7 @@ page = (
   var s = document.createElement("script");
   s.type = "importmap";s.textContent=JSON.stringify({imports});
 """.replace("__MODULES__", js(files)).replace(
-        "__CREDITS__", js((site / "licenses.txt").read_text())
+        "__CREDITS__", js((site / "licenses.txt").read_text(encoding="utf-8"))
     )
     + page[b:]
 )
@@ -132,5 +132,5 @@ page = page.replace(
 ).replace('await import("./app.js")', 'await import("bundle/app.js")')
 assert 'id="offline-credit"' in page
 assert "modulepreload" not in page
-out.write_text(page)
+out.write_text(page, encoding="utf-8", newline="\n")
 print(out.name, len(out.read_bytes()), hashlib.sha256(out.read_bytes()).hexdigest())

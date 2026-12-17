@@ -49,7 +49,7 @@ def web(out, site):
                 subprocess.run([sys.executable, ROOT / "packaging/offline.py", target, site], check=True)
             elif kind == "sdk":
                 subprocess.run(
-                    ["npm", "pack", "--ignore-scripts", "--offline", "--pack-destination", scratch, "--silent"],
+                    [shutil.which("npm") or "npm", "pack", "--ignore-scripts", "--offline", "--pack-destination", scratch, "--silent"],
                     cwd=ROOT, check=True,
                 )
                 (package,) = scratch.glob("*.tgz")

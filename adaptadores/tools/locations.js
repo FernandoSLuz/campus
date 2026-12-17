@@ -77,7 +77,7 @@ function findStore(id, env, home, platform) {
       // Resolve only from absolute PATH entries, never the project or cwd.
       const program = platform === "win32" ? "orca.exe" : orcaName(platform);
       const options = env.CAMPUS_ORCA_BIN ? [env.CAMPUS_ORCA_BIN]
-        : (env.PATH ?? "").split(delimiter).filter(isAbsolute).map((dir) => join(dir, program));
+        : (env.PATH ?? env.Path ?? "").split(delimiter).filter(isAbsolute).map((dir) => join(dir, program));
       for (const path of options) {
         if (!isAbsolute(path)) continue;
         try {

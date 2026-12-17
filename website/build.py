@@ -105,7 +105,7 @@ def render():
     author = re.search(r"^Copyright \(c\) \d{4} (.+)$", license_text, re.MULTILINE)
     if not author:
         raise ValueError("Expected the developer credit in LICENSE")
-    funding = (ROOT / ".github/FUNDING.yml").read_text()
+    funding = (ROOT / ".github/FUNDING.yml").read_text(encoding="utf-8")
     coffee = re.search(r"^buy_me_a_coffee:\s*([a-zA-Z0-9_-]+)\s*$", funding, re.MULTILINE)
     if not coffee:
         raise ValueError("Expected a public funding handle")
@@ -117,7 +117,7 @@ def render():
         "controls": controls, "pictures": pictures, "installers": installers(),
         "tools": "".join(f"<li>{escape(name)}</li>" for name in tools),
     }
-    page = re.sub(r"{{(\w+)}}", lambda m: context[m[1]], (HERE / "index.html").read_text())
+    page = re.sub(r"{{(\w+)}}", lambda m: context[m[1]], (HERE / "index.html").read_text(encoding="utf-8"))
     links = Links()
     links.feed(page)
     expected = {key for key, (kind, _) in downloads(TARGETS).items() if kind not in ("web", "offline")}

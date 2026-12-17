@@ -1,6 +1,6 @@
 // Fictional stores for the same readers used by the CLI. Never point a test
 // at a developer's home, provider binary, API key or running daemon.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -11,7 +11,7 @@ export const SESSION = "12345678-00aa-0000-1111-123456abcdef";
 export const STAMP = Date.UTC(2026, 0, 15, 15, 30);
 
 export function fixtures() {
-  const home = mkdtempSync(join(tmpdir(), "campus-tools-"));
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "campus-tools-")));
   const path = (file) => join(home, file);
   function write(file, content) {
     mkdirSync(dirname(path(file)), { recursive: true });
