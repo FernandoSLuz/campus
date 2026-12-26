@@ -2086,7 +2086,8 @@ export async function embeddedPanel() {
   if (!embedded) throw new Error("Expected an embedded viewer");
   await openingScene;
   let disposed = false;
-  let inView = !!window.frameElement?.getClientRects().length;
+  const frame = window.frameElement;
+  let inView = !!frame?.getClientRects().length;
   function syncVisibility() {
     if (disposed) return;
     const visible = inView && !document.hidden;
@@ -2094,11 +2095,15 @@ export async function embeddedPanel() {
     if (visible) ligarFluxo();
     else desligarFluxo();
   }
-  const visibility = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver((entries) => {
+  // Observe the same-origin host's frame. Scrolling to a desk below the
+  // canvas can move the entire root box outside its own viewport, even
+  // though the panel is still visible and must receive host updates.
+  const Observer = frame?.ownerDocument.defaultView?.IntersectionObserver;
+  const visibility = !Observer ? null : new Observer((entries) => {
     inView = entries.at(-1).isIntersecting;
     syncVisibility();
   });
-  visibility?.observe(document.documentElement);
+  visibility?.observe(frame);
   document.addEventListener("visibilitychange", syncVisibility);
   syncVisibility();
   function dispose() {

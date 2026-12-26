@@ -113,6 +113,13 @@ try {
   assert.deepEqual(await read("opened"), ["design"]);
   await key("Escape", "Escape", 27);
   await wait("!inside('dialog[open]')");
+  // Scrolling the iframe's own list past its canvas leaves the host panel visible.
+  await read(`(async () => {
+    const view = child();
+    view.scrollTo(0, view.document.body.scrollHeight);
+    await new Promise(resolve => view.requestAnimationFrame(() => view.requestAnimationFrame(() => resolve(true))));
+  })()`);
+  await check("child().scrollY > child().innerHeight && !!child().campus.estado.fluxo");
   await check(`(() => {
     const next = structuredClone(workspace);
     next.sessions[1].status="approval"; delete next.sessions[1].tokensPerSecond;

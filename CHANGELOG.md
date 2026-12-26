@@ -16,6 +16,11 @@
 - HDR environment lighting, textured surfaces, shadows and tone mapping give the worlds more depth. Capable devices also get bloom, temporal smoothing and motion blur. Reduced motion disables blur.
 - On small screens, use touch controls to inspect agents and navigate projects. A personal HTML export captures one moment. Keep it private. The downloadable demo uses fictional projects.
 
+### Fixes
+
+- Embedded panels keep receiving updates while you scroll through their session list. Hiding the entire panel still pauses updates.
+- The agent summary scrolls out of the way of the sidebar controls. When software rendering stalls repeatedly, Campus lowers the scene resolution during movement and restores it at rest.
+
 ### Update Campus
 
 - Windows Setup recognizes unchanged RC3 installations on x64 and ARM64 and still checks for edited program files. Windows and macOS installers remain unsigned. See the [installation guide](docs/install.md).

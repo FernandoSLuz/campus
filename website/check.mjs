@@ -44,6 +44,16 @@ async function viewport(width, height) {
   await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 700 });
   await read("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))");
 }
+async function openChangelog() {
+  await read("document.querySelector('.version').click()");
+  await wait(`(() => {
+    const box = document.querySelector('#changelog').getBoundingClientRect();
+    const heading = document.querySelector('#news-title').getBoundingClientRect();
+    const padding = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop);
+    return location.hash === '#changelog' && box.top >= -1 && box.top <= padding + 1 &&
+      heading.top >= 0 && heading.bottom <= innerHeight;
+  })()`);
+}
 async function checkWidth() {
   const containers = "html,body,main,header,footer,.wrap,.news>div,.views,.gallery,.files,.files a,.downloads,.code-title,pre,"
     + "summary,figcaption,footer .links,footer .links a,.credits,.credits p";
@@ -131,8 +141,7 @@ try {
     await read("scrollTo(0,0)");
     if ([390, 1025, 768].includes(width)) await shot("home-" + width);
     if ([1440, 390, 320].includes(width)) {
-      await read("document.querySelector('.version').click()");
-      await wait("location.hash==='#changelog' && Math.abs(document.querySelector('#changelog').getBoundingClientRect().top)<40");
+      await openChangelog();
       await shot("changelog-" + width);
     }
     for (const name of views) {
@@ -160,8 +169,7 @@ try {
   assert.equal(await read("getComputedStyle(document.documentElement).fontSize"), "32px");
   for (const width of [390, 320]) {
     await viewport(width, 844);
-    await read("document.querySelector('.version').click()");
-    await wait("location.hash==='#changelog' && Math.abs(document.querySelector('#changelog').getBoundingClientRect().top)<40");
+    await openChangelog();
     await shot("changelog-large-" + width);
     for (const name of views) {
       await read(`document.querySelector('label[for="show-${name}"]').click()`);
