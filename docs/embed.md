@@ -4,7 +4,7 @@ Put a workspace in an editor tab, side panel or dashboard. Pass Campus the same 
 
 ## Try the working example
 
-The quickest path is the [release assets](install.md#pick-a-download). Extract `Campus-0.1.0-rc.3-Embed-Example.zip` into an empty directory. Serve that directory with a static HTTP server and open `/campus-example/`. No sign-in, SDK or build is needed. For production, serve the separate `campus/` directory from `Campus-0.1.0-rc.3-Embed.zip` on your app’s origin. Skip to [Mount a panel](#mount-a-panel).
+The quickest path is the [release assets](install.md#pick-a-download). Extract `Campus-0.1.0-rc.4-Embed-Example.zip` into an empty directory. Serve that directory with a static HTTP server and open `/campus-example/`. No sign-in, SDK or build is needed. For production, serve the separate `campus/` directory from `Campus-0.1.0-rc.4-Embed.zip` on your app’s origin. Skip to [Mount a panel](#mount-a-panel).
 
 To build it yourself, use this checkout with Node.js 24 or 26 and `npm ci --ignore-scripts`. For the [local SDK](integration.md), use `npx --no-install campus` in place of `node bin/campus.mjs`.
 
