@@ -64,7 +64,7 @@ export function movementBudget(software) {
     // Allow that cadence. Only prolonged stalls should soften small buffers.
     // Software WebGL can miss the normal timing window entirely. Ignore a
     // single pause, but react to a sustained crawl while keeping the HUD sharp.
-    if (software && stalls < 3) stalls = elapsed >= 125 && elapsed < 2000 ? stalls + 1 : 0;
+    if (software && stalls < 3) stalls = elapsed >= 125 ? stalls + 1 : 0;
     if (stalls === 3) return Math.min(motionDensity(width, height, native, { software, light, slow: true }),
       Math.max(.45, Math.sqrt(245_000 / (width * height))));
     const late = !software && area <= 360_000 ? 45 : 25;

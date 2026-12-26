@@ -61,6 +61,7 @@ for (const pack of ["escritorio-facetado", "estacao-orbital"]) {
     return leitura;
   }
   async function tocar(seletor, toque = false, acima = 0) {
+    await avaliar(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))));
     const { x, y } = await avaliar((s, acima) => {
       const r = document.querySelector(s).getBoundingClientRect();
       return { x: r.left + r.width / 2, y: acima ? r.top - acima : r.top + r.height / 2 };
@@ -99,11 +100,12 @@ for (const pack of ["escritorio-facetado", "estacao-orbital"]) {
         const doPredio = await avaliar(() => {
           const e = campus.estado;
           const ambiente = e.mundo.projetos.find((p) => p.id === e.andar).ambiente;
-          return Boolean(ambiente && document.querySelector("#uso").open && document.querySelector("#uso-ambiente").value === ambiente
-            && document.querySelector("#uso-limites").getAttribute("aria-pressed") === "true"
-            && document.querySelector("#uso [role=meter]"));
+          return { expected: ambiente, selected: document.querySelector("#uso-ambiente").value,
+            open: document.querySelector("#uso").open, limits: document.querySelector("#uso-limites").ariaPressed,
+            meter: Boolean(document.querySelector("#uso [role=meter]")) };
         });
-        assert.ok(doPredio, "o letreiro da ala não abriu o consumo desse ambiente");
+        assert.ok(doPredio.expected && doPredio.selected === doPredio.expected && doPredio.open &&
+          doPredio.limits === "true" && doPredio.meter, JSON.stringify({pack, width, doPredio}));
         await avaliar(() => document.querySelector("#uso").close());
         await nav.esperarPor("!campus.cena.medidas().coberta");
         if (width === 390) {

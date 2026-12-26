@@ -317,9 +317,11 @@ try {
   // In side view there is no depth control. A player left at the near edge
   // of the lane must still be able to board the same car with Enter.
   await key("KeyA", "a", 65, "rawKeyDown");
-  // This walk starts beyond the first checkpoint. Verify progress through
-  // the central plaza before waiting for the west landing on software GL.
-  await wait(`${game}.player.x <= 0`);
+  // Require progress on every leg of the longest walk. A stalled player
+  // still times out even if the host takes seconds per software GL frame.
+  for (let x = Math.floor(edge.player.x) - 1; x >= -1; x--) {
+    await wait(`${game}.player.x <= ${x}`);
+  }
   await wait(`${game}.nearby === "lift"`);
   await key("KeyA", "a", 65, "keyUp");
   await wait(`${game}.player.vx === 0`);

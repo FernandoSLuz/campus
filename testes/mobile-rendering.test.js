@@ -233,6 +233,8 @@ test("a CPU renderer with consecutive long frames recovers during movement and r
   assert.equal(frame(17), scale);
   assert.equal(frame(0, false), 1);
   assert.equal(frame(450), 1);
+  assert.equal(frame(2200), 1);
+  assert.equal(frame(2100), scale, "very slow frames must not reset the counter");
   const device = movementBudget(false);
   for (const dt of [0, 350, 370, 400]) assert.equal(device(1050, 800, 1, false, true, dt), 1);
 });

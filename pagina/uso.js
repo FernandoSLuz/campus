@@ -511,10 +511,21 @@ export function criarPainelDeUso({ aoCobrir, aoVerRack, aoVerSala, temCena }) {
   limites.addEventListener("click", () => { emAtividade = false; desenhar(true); });
   for (const filtro of [ambiente, periodo]) filtro.addEventListener("change", () => desenhar(true));
   // O rack abre no pointerup. Somente um novo gesto no fundo pode fechar a janela.
-  dialogo.addEventListener("click", (e) => {
-    if (e.target !== dialogo) return;
+  let backdrop = null;
+  const outside = (e) => {
+    if (e.target !== dialogo) return false;
     const r = dialogo.getBoundingClientRect();
-    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialogo.close();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  dialogo.addEventListener("pointerdown", (e) => {
+    backdrop = outside(e) && e.button === 0 ? e.pointerId : null;
+  });
+  dialogo.addEventListener("pointercancel", () => { backdrop = null; });
+  dialogo.addEventListener("close", () => { backdrop = null; });
+  dialogo.addEventListener("click", (e) => {
+    const startedOutside = backdrop !== null && (e.pointerId == null || backdrop === e.pointerId);
+    backdrop = null;
+    if (startedOutside && outside(e)) dialogo.close();
   });
   dialogo.addEventListener("close", () => { if (!dialogo.open) aoCobrir(false); });
   corpo.addEventListener("click", (e) => {

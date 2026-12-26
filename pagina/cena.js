@@ -267,7 +267,7 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
       pedirQuadro();
     }, Math.max(1, proximo - agora));
   }
-  // Only resize at a frame boundary. A single unanimated step stays sharp.
+  // Only resize at a frame boundary. Hardware keeps a single step sharp.
   // After a drag, orbit or zoom, restore full size even in Events only or Off.
   let input = false, pinch = false, lastMotion = -Infinity, missed = 0, moving = false, settle;
   function stopMotion() {
@@ -283,10 +283,9 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
     input = false;
     const gap = now - lastMotion;
     lastMotion = now;
-    // On software WebGL, a single full-size redraw can exceed the idle
-    // delay. Recognise the next input as part of that same slow gesture.
-    const repeated = perfil.software && gap <= 650;
-    if (gap > 160 && !sequence && !repeated && !moving) {
+    // A software frame can take longer than the gap between gestures.
+    // Budget explicit camera input immediately and restore detail at rest.
+    if (!perfil.software && gap > 160 && !sequence && !moving) {
       missed = 0;
       return;
     }
@@ -294,7 +293,7 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
     // resolution through this gesture to avoid reallocating on every frame.
     // Animated moves are a sequence from their very first frame. Avoid painting
     // a full-size software frame and then reallocating twice mid-gesture.
-    if ((sequence || repeated) && perfil.software) missed = 2;
+    if (perfil.software) missed = 2;
     else if (missed < 2) {
       // Keep ordinary 30 Hz pinch gestures sharp on hardware phones.
       const late = v.leve && !perfil.software ? 45 : 22;
