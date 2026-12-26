@@ -2,7 +2,7 @@
 
 ## One workspace, four ways to move
 
-Select **Campus** to [choose a tool](tools.md). Each view uses the same session directory. A tool without a request queue or a provider meter omits those actions. Choose **History** to reach sessions outside the current map.
+Select **Campus** to [choose a source](tools.md). Each view uses the same session directory. A tool without a request queue or a provider meter omits those actions. Choose **History** to reach sessions outside the current map.
 
 Open **Gameplay** in the header or in **View** on a smaller screen. Choose the look separately in **Style**. The links below assume the local demo from the [quick start](../README.md#try-the-demo). Change the same query parameters on a connected installation.
 
@@ -26,6 +26,8 @@ Each mode loads one renderer. When you switch modes or styles, Campus passes the
 Start beside the campus transit kiosk or the station transport beacon. Interact to search for a destination by name, project or environment. Fast travel puts the player at a physical stop. Arriving never opens a chat, follows a link or approves a request. Use the nearby action separately. Return to the transit point from anywhere. Keep the text list, next request, archived chats and data centers available even when graphics are unavailable.
 
 **Explore** starts in the courtyard. Enter through the covered doorway and follow the central aisle. Numbered workspaces open off the aisle, and each monitor identifies the session. Look to the side and walk into a bay to inspect it. Switching between first and third person preserves both your position and the direction you face.
+
+On routes with rail service, select **Tram** in Studio or **Maglev** in Orbital, or press **T**. Pick a stop to ride there.
 
 **Platform** starts at the street map. Run right past the studios to reach the stairs or go left for the lift. Look for the upper walkway to find the data center and archive. A separate directory lets you switch projects. Jumping is optional. Use the same stairs or lift to return to the street.
 

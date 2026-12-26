@@ -234,3 +234,15 @@ body:has(#uso[open]) { overflow: hidden; }
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
+
+.provider-spec {
+  margin-top:12px; padding:12px 14px; background:color-mix(in srgb,var(--enamel) 8%,var(--fundo,transparent));
+  border-inline-start:4px solid var(--enamel); border-radius:4px 12px 12px 4px; overflow-wrap:anywhere;
+}
+.provider-spec h4 { margin:0 0 8px; font-size:var(--apoio); letter-spacing:.025em; }
+.provider-spec p { margin:5px 0; }
+.provider-model { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; column-gap:12px; }
+.provider-model bdi { font-weight:630; }
+.provider-model span { color:var(--apagado); font-size:var(--apoio); }
+.provider-observed { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:10px; font-size:var(--apoio); }
+.provider-observed span { padding:2px 8px; border:1px solid var(--linha); border-radius:8px; }

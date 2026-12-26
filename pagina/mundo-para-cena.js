@@ -49,7 +49,9 @@ export function andares(mundo, { andar = null } = {}) {
 /** O andar que a cena mostra: o da sala em foco; senão o do pedido mais antigo; senão o mais cheio. */
 export function andarEmFoco(mundo, salaAtual = null) {
   const daSala = (id) => salasNoAndar(mundo).find((s) => s.id === id)?.projeto ?? null;
-  return daSala(salaAtual) ?? daSala(mundo.fila[0]?.sala) ?? [...mundo.projetos].sort((a, b) => b.salas - a.salas || (a.id < b.id ? -1 : 1))[0]?.id ?? null;
+  const preferred = mundo.modo === "projects" && mundo.salas.find(s => !s.arquivada &&
+    (s.estado === "trabalhando" && s.processing !== false || s.subagentes?.ativos));
+  return daSala(salaAtual) ?? daSala(mundo.fila[0]?.sala) ?? preferred?.projeto ?? [...mundo.projetos].sort((a, b) => b.salas - a.salas || (a.id < b.id ? -1 : 1))[0]?.id ?? null;
 }
 
 

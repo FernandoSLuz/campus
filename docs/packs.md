@@ -43,6 +43,7 @@ Packs must never import from `nucleo/` directly. Instead, import from:
   - `corrente.js` — single-pass lighting for live cable paths
   - `pegadas.js` — shared walking paths for the request queue
   - `pontes.js` — modular bridges, landing gates and disconnected spans
+  - `provider-design.js` — shared connector shapes and material colors for equipment, stations and vehicles
   - `identidades.js` — static, attributed vector marks and connector names, also available without WebGL
   - `formato.js` — `FORMATO` (`1`) and `MODULOS_DA_BASE`
   - `kit.js` — `pincel()`, `rotulo()`, `sprite()`, `brilho()`, `sombra()`, `placaDeParede()`

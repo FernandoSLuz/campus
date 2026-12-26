@@ -299,6 +299,7 @@ export function toolPicker(onCover) {
   }
   function open(problem = "", inventory = null) {
     if (dialog.open || document.querySelector("dialog[open]")) return;
+    if (currentId === "projects") return byId("proximo").click();
     if (currentId === "snapshot") return byId("abrir-guia").click();
     selected = null;
     connect.disabled = true;
@@ -324,6 +325,14 @@ export function toolPicker(onCover) {
       current.hidden = false;
       current.textContent = tool.name;
       current.title = tool.name;
+      if (world.modo==="projects") {
+        current.textContent = world.frozen ? "Saved view" : world.sourceName || "All sources";
+        current.title = world.frozen && world.sourceName ? "Saved · "+world.sourceName : current.textContent;
+        opener.title="Choose a source";
+        opener.setAttribute("aria-label","Choose a source");
+        opener.setAttribute("aria-controls","agent-board");
+        return;
+      }
       opener.title = "Read-only workspace · " + tool.name;
       opener.setAttribute("aria-label", "About this read-only workspace · " + tool.name);
       opener.setAttribute("aria-controls", "guia");

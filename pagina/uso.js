@@ -7,6 +7,9 @@ import { janelaComPeriodo, nomeDaJanela, periodoAdicional, voltaEmTexto } from "
 
 import { emblema, marcaDoProvedor } from "/base/identidades.js";
 
+import { providerSignal } from "./world-signals.js";
+import { providerDesign } from "/base/provider-design.js";
+
 const U = T.uso;
 const el = (id) => document.getElementById(id);
 const juntar = (...partes) => partes.filter(Boolean).join(" · ");
@@ -291,10 +294,35 @@ function semCatalogo(grupo, mundo) {
   return item;
 }
 
-function ficha(l, mundo, { podeVer, atividade, lider = false, modelo = null, hasOtherReports = false }) {
+function catalogo(item,p,mundo,disabled) {
+  const info = providerSignal(p,mundo.salas,disabled);
+  if (!info.models.length && info.agents == null && !info.tools.length && !info.available.length && !info.observed.length) return;
+  const block = no("section","provider-spec");
+  const design = providerDesign(p);
+  block.style.setProperty("--enamel","#"+design.accent.toString(16).padStart(6,"0"));
+  block.append(no("h4","",info.disabled ? "Last reported catalog" : "Reported capabilities"));
+  if (info.agents != null) block.append(no("p","",info.agents ? "Supports subagents" : "No subagent support"));
+  for(const m of info.models) {
+    const line=no("p","provider-model");
+    line.append(no("bdi","",m.name));
+    if(m.levels.length) line.append(no("span","","Effort · "+m.levels.join(" / ")));
+    block.append(line);
+  }
+  for (const [title, labels] of [[mundo.frozen ? "At capture" : "Tools in use", info.tools],
+    ["Available",info.available],["Observed across sessions",info.observed]]) {
+    if (!labels.length) continue;
+    const observed = no("div","provider-observed");
+    observed.append(no("strong","",title));
+    for (const label of labels) observed.append(no("span","",label));
+    block.append(observed);
+  }
+  item.append(block);
+}
+function ficha(l, mundo, { podeVer, atividade, lider = false, modelo = null, hasOtherReports = false, focused=false, disconnected=false }) {
   const item = no("article", "uso-ficha");
   item.dataset.instancia = l.p.id;
   item.append(cabecalho(l, podeVer, lider, atividade, modelo));
+  if (focused) catalogo(item,l.p,mundo,disconnected || l.maquina?.alcancavel===false);
   if (isSessionView(mundo) && !atividade && !l.janelas.length) {
     const rooms = mundo.salas.filter((s) => !s.arquivada && s.provedor === l.p.id);
     const tarefas = rooms.map((s) => ({ sala: s.id, modelo: s.modelo }));
@@ -413,7 +441,7 @@ export function criarPainelDeUso({ aoCobrir, aoVerRack, aoVerSala, temCena }) {
     const unico = !semConexao && !selecionada && !avulsas.length && maior(visiveis[0]) > 0 && maior(visiveis[0]) !== maior(visiveis[1]);
     const others = selecionada && !emAtividade && !selecionada.atual ? otherReports(selecionada.p, atuais) : [];
     for (const [i, l] of visiveis.entries()) conteudo.push(ficha(l, mundo, {
-      ...contexto, lider: unico && i === 0, hasOtherReports: !!others.length,
+      ...contexto, focused:selecionada?.p.id===l.p.id, disconnected:semConexao, lider: unico && i === 0, hasOtherReports: !!others.length,
     }));
     if (others.length) {
       conteudo.push(no("h3", "uso-criterio", U.linkedReports));
@@ -457,6 +485,7 @@ export function criarPainelDeUso({ aoCobrir, aoVerRack, aoVerSala, temCena }) {
     const mapped = isSessionView(mundo) && [mundo.salas.map((s) =>
       [s.id, s.provedor, s.modelo, s.nome, s.projeto, s.atualizadaEm]), mundo.projetos.map((p) => [p.id, p.nome])];
     const chave = JSON.stringify([semConexao, temCena(), mundo.loadingLinked, mapped, mundo.fontes?.map((f) => [f.id, f.estado]), mundo.ambientes.map((a) => [a.id, a.nome, a.alcancavel]),
+      mundo.salas.filter(s=>s.ferramenta && !s.arquivada).map(s=>[s.id,s.provedor,s.ferramenta.tipo]),
       dados.semProvedor.map(tarefas),
       dados.linhas.map((l) => [l.p, l.trabalhando, l.janelas.map((j) => [j.vencida, voltaEmTexto(j.voltaEm, mundo.agora)]), tarefas(l)])]);
     if (assinatura === chave) return;

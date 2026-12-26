@@ -19,7 +19,7 @@ export function findStops(places, query, filter = "all", limit = pageSize) {
     if (filter !== "all" && filter !== kind && !(filter === "thread" && kind === "request") &&
         !(filter === "provider" && kind === "usage")) continue;
     if (terms.length) {
-      const source = fold([stop.label, stop.path, stop.caption, stop.typeLabel, names[kind]].join(" "));
+      const source = fold([stop.label, stop.path, stop.caption, stop.context, stop.equipment?.models.map(m=>m.name).join(" "), stop.typeLabel, names[kind]].join(" "));
       if (!terms.every((term) => source.includes(term))) continue;
     }
     matches.push(stop);
@@ -74,10 +74,17 @@ export function travelPanel(dialog, cover, markProvider) {
         button.lastChild.dir = "auto";
       }
       existing.delete(stop.id);
+      if (stop.platform) {
+        button.dataset.platform = stop.platform;
+        button.style.setProperty("--line-color", stop.design ? "#" + stop.design.accent.toString(16).padStart(6,"0") : "var(--acento, #81bfa9)");
+      } else {
+        delete button.dataset.platform;
+        button.style.removeProperty("--line-color");
+      }
       const kind = categories[stop.kind] ?? stop.kind;
       const name = stop.typeLabel ?? names[kind];
       const caption = stop.detail || stop.caption;
-      const info = [!caption?.split(" · ").includes(name) && name, stop.path, caption,
+      const info = [!caption?.split(" · ").includes(name) && name, stop.path, caption, stop.context,
         stop.balances?.length > 3 && `+${stop.balances.length - 3} more`].filter(Boolean);
       if (button.firstChild.textContent !== stop.label) {
         button.firstChild.textContent = stop.label;
@@ -140,6 +147,7 @@ export function travelPanel(dialog, cover, markProvider) {
   });
 
   function context() {
+    dialog.classList.toggle("rail-directory", session.owner === "rail");
     text(el("travel-from"), [session.from, session.prompt].filter(Boolean).join(" · "));
     all.hidden = !session.all;
   }

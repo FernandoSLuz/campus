@@ -70,6 +70,7 @@ const MEDIDOS = [
 ];
 // Nativas que a medida não viu como `dynamic_tool` (o T3 as entrega como comando ou arquivo) e as do T3 de cada tipo.
 const NATIVAS = [
+  ["code_interpreter", "codigo"],
   ["Bash", "terminal"], ["Edit", "edicao"], ["Write", "edicao"], ["MultiEdit", "edicao"], ["apply_patch", "edicao"], ["Grep", "leitura"], ["Glob", "leitura"],
   ["WebSearch", "busca"], ["WebFetch", "busca"], ["Agent", "delegacao"], ["Task", "delegacao"], ["shell", "terminal"],
   ["mcp__t3-code__html_render", "visual"], ["mcp__t3-code__device_open", "aparelho"], ["mcp__t3-code__device_screenshot", "aparelho"],

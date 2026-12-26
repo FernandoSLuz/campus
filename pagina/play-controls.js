@@ -25,7 +25,7 @@ export function actionPrompt(button) {
 // CSS controls grow with text size and move when a toolbar wraps. Read
 // their boxes together on resize, never in the animation or input loops.
 export function instrumentLayout(hud, wake) {
-  const controls = [...hud.querySelectorAll(".play-tools, .flight-speed, #move-stick, #play-jump, #play-action, #play-hint"),
+  const controls = [...hud.querySelectorAll(".play-tools, .chart-zoom, .flight-speed, #move-stick, #play-jump, #play-action, #play-hint"),
     document.getElementById("camera-lista")];
   let rem = 16, boxes = [], inset = 0, height = 0, toolbar = 0;
   const observer = new ResizeObserver(() => {
@@ -70,6 +70,7 @@ export function controls(canvas, hud, {
   canLock = () => true,
   onLockedClick = null,
   toggleSecondary = null,
+  transit = null,
   onRoll = null,
   wake,
   look = () => {},
@@ -89,6 +90,7 @@ export function controls(canvas, hud, {
     "KeyW", "KeyS", "KeyA", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
     "ShiftLeft", "ShiftRight", "KeyV", "KeyR", "Enter",
     ...(platform ? ["Space"] : ["KeyQ", "KeyE"]),
+    ...(transit ? ["KeyT"] : []),
     ...(flight ? ["KeyC", "KeyQ", "KeyE", "Space"] : []),
   ]);
   function focus() { canvas.focus({ preventScroll: true }); }
@@ -159,6 +161,9 @@ export function controls(canvas, hud, {
       case "KeyR":
         releaseLock();
         return home();
+      case "KeyT":
+        releaseLock();
+        return transit?.();
       case "KeyV":
         return change();
       case "KeyC":

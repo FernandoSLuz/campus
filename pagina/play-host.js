@@ -18,6 +18,11 @@ export function start(canvas, host, style) {
   return {
     mostrar(world, changes, next) {
       directory = workspaceDirectory(world, host);
+      // A rail arrival can occupy an extension bay without calling visit().
+      // Preserve it on the next feed tick while the traveller is still there.
+      const at = directory.places.get(game.location());
+      if (next === floor && (at?.room || at?.provider) &&
+          (at.floor == null || at.floor === next) && (!at.environment || at.environment === environment)) selected = at.id;
       if (next !== floor || !directory.destinations.has(selected)) selected = null;
       floor = next;
       environment = directory.floors.get(next)?.environment ?? (directory.environments.has(environment) ? environment : null);

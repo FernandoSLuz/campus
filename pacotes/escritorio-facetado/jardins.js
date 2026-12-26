@@ -21,15 +21,24 @@ const cores = {
 };
 
 const superficie = `
+  // Stable world coordinates keep short waves attached to the shoreline
+  // when the user rotates the map or opens a different floor.
+  float ripples(vec2 p) {
+    vec2 cell = floor(p), f = fract(p);
+    f = f*f*(3.-2.*f);
+    return mix(mix(sorte(cell), sorte(cell+vec2(1,0)), f.x),
+               mix(sorte(cell+vec2(0,1)), sorte(cell+vec2(1,1)), f.x), f.y);
+  }
   vec3 pintar(vec2 p, float px) {
     float d = margem(p, raio, 1.4);
     float largura = max(.035, px);
     vec2 q = p + raio;
     float bloco = sorte(floor(q / 1.65));
     float luz = .5 + .25 * sin(.23 * p.x + .16 * p.y) + .25 * sin(.35 * p.y - .07 * p.x);
-    vec3 gramado = mix(mix(grama, claro, .16 + .67 * luz), cal, .23);
+    vec3 gramado = mix(grama, claro, .12 + .66 * luz) * vec3(.58,.91,.72);
+    gramado *= .81 + .26 * ripples(p * .67) + .09 * ripples(p * 4.);
     gramado *= .98 + .021 * sorte(floor(p * .66)) + .015 * bloco;
-    vec3 piso = mix(patio, granito, .16 + .35 * bloco);
+    vec3 piso = mix(patio, granito, .16 + .35 * bloco) * vec3(1.,.86,.73);
     piso = mix(piso, junta, .39 * juntas(q / 1.65, px / 1.65));
     #if CAMPUS == 1
       // Alameda de cedros, caminho entre os prédios e passeio à beira d'água.
@@ -52,16 +61,31 @@ const superficie = `
     // na rotação, e os reflexos curtos desaparecem à distância.
     float costa = d - 8.5 + .96 * sin(p.x * .22 + .4 * p.y) + .72 * sin(.15 * p.y - .21 * p.x);
     if (costa > -.35) {
-      vec3 rio = mix(mix(agua, espuma, .24), profundo * .76, smoothstep(.0, 13., costa));
-      vec2 cel = vec2(p.x * .58 + p.y * .16, p.y * 1.85);
+      #ifdef CAMPUS_SURFACE
+        campusWater = smoothstep(0., .1 + largura, costa);
+      #endif
+      float bank = ripples(.45*p);
+      float depth = smoothstep(.05, 7., costa + 2.1*bank);
+      vec3 rio = mix(agua * vec3(.38,1.35,1.28), profundo * vec3(.026,.22,.46), depth);
+      vec2 current = mat2(.707,.707,-.707,.707) * p;
+      float swell = ripples(current*vec2(.12,.68));
+      float wave = ripples(current*vec2(.53,2.6) + 2.2*swell);
+      float light = smoothstep(.6,.92,wave) * (.18 + .82*swell);
+      rio *= .71 + .32 * swell + .20 * wave;
+      rio += espuma * light * (.041 + .13 * (1.-depth));
+      float crest = abs(costa - .41 - .43*wave);
+      rio += espuma * (1. - smoothstep(.015,.10+px,crest)) * .57 * bank;
+      rio *= .53 + .47 * smoothstep(.0,1.15,costa);
+      vec2 cel = current * vec2(.57, 1.45);
       cel.x += sorte(vec2(1., floor(cel.y)));
       cel.y += .12 * sin(.82 * p.x - .28 * p.y);
       vec2 meio = abs(fract(cel) - .5);
       float reflexo = 1. - smoothstep(.015, .065 + px, meio.y);
       reflexo *= (1. - smoothstep(.06,.26,meio.x)) * smoothstep(.67, .96, sorte(floor(cel)));
-      rio = mix(rio, espuma, reflexo * .51 * min(1., .1 / px));
+      rio = mix(rio, espuma, reflexo * .31 * min(1., .1 / px));
       rio *= .98 + .04 * luz;
-      cor = mix(cor, espuma, smoothstep(-.35, -.08, costa));
+      cor *= 1. - .27 * smoothstep(-.65,-.35,costa);
+      cor = mix(cor, mix(espuma,junta,.34), smoothstep(-.34,-.24,costa));
       cor = mix(cor, rio, smoothstep(.0, .08 + largura, costa));
     }
     return cor;
@@ -83,6 +107,12 @@ function jardineiro(m, sombra) {
     copa(.22, 1.81, -.11, .81, media, a);
     if (!alta) copa(-.12, 2.26, -.12, .63, clara, .98);
     else copa(.12, 2.65, -.09, .49, clara, 1.63);
+    // Alternate small shoots and side branches, within the original crown.
+    if (i % 3 !== 0) {
+      copa(.64, 1.55, .27, .44, escura, 1.19);
+      copa(-.55, 1.94, -.24, .39, media, 1.28);
+      copa(.04, 2.16, .45, .35, clara, 1.09);
+    }
     sombra(x + s * .43, z + s * .33, s * 3.8, s * 2.9, y + .015, .27);
   }
   function moita(x, z, s, i, y = 0) {

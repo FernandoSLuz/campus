@@ -11,6 +11,7 @@ export const MODULOS_DA_BASE = Object.freeze([
   "pegadas.js",
   "pontes.js",
   "identidades.js",
+  "provider-design.js",
   "formato.js",
   "geometria.js",
   "gestos.js",

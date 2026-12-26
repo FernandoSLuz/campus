@@ -1,3 +1,4 @@
+import { projectSignal } from "./world-signals.js";
 import { workspaceDirectory, roomKey, archiveKey, archiveCopy, environmentStatus } from "./play-directory.js";
 
 export const planetKey = (id) => `planet/${id}`;
@@ -6,7 +7,7 @@ export const separation = 44;
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export function buildAtlas(world, host) {
-  const { places, floors } = workspaceDirectory(world, host);
+  const { places, floors, harnessFor } = workspaceDirectory(world, host);
   const bodies = new Map(), planets = [], moons = new Map();
   const add = (body) => { bodies.set(body.id, body); return body; };
   const home = (world.ambientes.find((a) => a.local) ?? world.ambientes[0])?.id;
@@ -15,7 +16,7 @@ export function buildAtlas(world, host) {
     const i = planets.length;
     const planet = add({
       id: planetKey(env.id), kind: "planet", environment: env.id, label: env.nome,
-      caption: environmentStatus(env),
+      caption: environmentStatus(env,world.modo),
       offline: env.alcancavel === false, action: "Browse system",
       x: i % columns * separation, z: Math.floor(i / columns) * separation,
       y: -1.6, radius: 4.35, index: i, moons: [], providers: [],
@@ -45,6 +46,22 @@ export function buildAtlas(world, host) {
     const item = add({ ...place, environment, crew: crew.get(place.id) ?? 0 });
     if (place.kind === "provider") bodies.get(planetKey(environment))?.providers.push(item);
     if (place.floor) moons.get(place.floor)?.satellites.push(item);
+  }
+  const rooms = new Map();
+  for(const room of world.salas) if (!room.arquivada) {
+    if (!rooms.has(room.projeto)) rooms.set(room.projeto,[]);
+    rooms.get(room.projeto).push(room);
+  }
+  for(const planet of planets) {
+    const local = [];
+    for(const moon of planet.moons) {
+      const list=rooms.get(moon.floor) ?? [];
+      moon.stats=projectSignal(list,harnessFor);
+      moon.context=moon.stats.summary;
+      local.push(...list);
+    }
+    planet.stats=projectSignal(local,harnessFor);
+    planet.context=planet.stats.summary;
   }
   return { bodies, planets, home };
 }
@@ -94,7 +111,7 @@ export function orbitalScene(atlas, target) {
     bodies.push(...group);
   }
   const key = JSON.stringify(bodies.map((n) =>
-    [n.id, n.kind, n.x, n.y, n.z, n.radius, Math.min(3, n.crew ?? 0)]));
+    [n.id, n.kind, n.x, n.y, n.z, n.radius, Math.min(3, n.crew ?? 0), n.design?.key, n.task?.type, n.equipment?.models.length, n.equipment?.agents, n.equipment?.disabled]));
   return { systems, bodies, key, byId: new Map(bodies.map((n) => [n.id, n])) };
 }
 

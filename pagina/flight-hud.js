@@ -1,16 +1,26 @@
 import { chartEntries } from "./flight-data.js";
 import { actionPrompt, instrumentLayout } from "./play-controls.js";
+import { emblema } from "../pacotes/base/identidades.js";
 
 const el = (id) => document.getElementById(id);
 const categories = { planet: "Planet", moon: "Project", room: "Chat", request: "Request", provider: "Provider", archive: "Archive" };
+const connector = node => node.task?.connector || node.task?.provider || node.task?.source;
+function activity(node) {
+  const { task, equipment } = node;
+  if (task) return task.request || task.task || task.title ||
+    (task.observed?.length ? "Seen " + task.observed[0] : node.caption);
+  if (equipment) return equipment.status || equipment.tools?.[0] ||
+    (equipment.observed?.length ? "Seen " + equipment.observed[0] : null);
+}
 const help = [
   ["Pilot (Chase / Cockpit)", "Click the scene to lock & hide the mouse for mouse steering (Esc releases cursor). Fly with WASD or arrows, hold Shift for afterburner boost, Q/E for barrel roll, and Space to brake."],
   ["Two flight views + Star map", "Press C to switch between Inside Cockpit (live MFDs & holographic HUD) and chase view. Press V for the Galaxy Star Map. Press R to search the Star chart."],
+  ["Explore the map", "Pinch or scroll to zoom, then drag to pan. Fit shows all planets. Select a label to fly there."],
   ["Dock", "Press Enter, click while mouse-locked, or use the action button to browse a planet or moon, open a chat, check usage or browse the archive."],
   ["Read the sky", "Each planet is an environment. Moons are projects. Satellites are chats, with companion drones for subagents and a gold halo for requests. Cyan rings carry active provider stations. Asteroids hold archived chats."],
 ];
 
-export function flightHUD(canvas, { go, travel, wake }) {
+export function flightHUD(canvas, { go, travel, wake, zoom }) {
   const fragment = el("player-ui").content.cloneNode(true);
   const hud = fragment.querySelector(".play-hud");
   canvas.parentElement.append(hud);
@@ -37,6 +47,19 @@ export function flightHUD(canvas, { go, travel, wake }) {
   secondary.title = "Switch to inside Cockpit view (C)";
   change.before(secondary);
 
+  const chartControls = document.createElement("div");
+  chartControls.className="chart-zoom";
+  chartControls.hidden=true;
+  for (const [label,icon,factor] of [["Zoom out","−",1.45],["Fit all systems","Fit",0],["Zoom in","+",1/1.45]]) {
+    const b=document.createElement("button");
+    b.type="button";
+    b.title=label;
+    b.setAttribute("aria-label",label);
+    b.textContent=icon;
+    b.addEventListener("click",()=>zoom(factor));
+    chartControls.append(b);
+  }
+  hud.append(chartControls);
   const speed = document.createElement("span");
   speed.className = "flight-speed";
   speed.setAttribute("aria-hidden", "true");
@@ -83,7 +106,7 @@ export function flightHUD(canvas, { go, travel, wake }) {
 
   function refreshHint() {
     if (isWide) {
-      hint.textContent = "Select a planet to warp there  ·  V to return to flight";
+      hint.textContent = "Pinch or scroll to zoom · Drag to pan · Select a destination to fly";
     } else if (isLocked) {
       hint.textContent = `${isCockpit ? "Cockpit" : "Chase"} · Mouse steer · WASD fly · Shift boost · Q/E roll · C view · Esc release`;
     } else {
@@ -146,14 +169,35 @@ export function flightHUD(canvas, { go, travel, wake }) {
       button.dataset.kind = node.kind;
       button.dataset.status = node.status ?? "";
       button.lastChild.textContent = node.label;
-      button.title = `Fly to ${node.label} · ${node.caption}`;
+      const name = connector(node), tool = activity(node);
+      button.activity = [name, tool].filter(Boolean).join(" · ");
+      button.title = [...new Set(["Fly to "+node.label, name, tool, node.caption, node.context].filter(Boolean))].join(" · ");
+      if (button.markKey !== node.design?.key) {
+        button.markKey = node.design?.key;
+        button.mark?.remove();
+        button.mark = emblema(button.markKey);
+        if (button.mark) button.firstChild.after(button.mark);
+        button.classList.toggle("has-brand", Boolean(button.mark));
+      }
+      if (node.design) {
+        const accent = "#" + node.design.accent.toString(16).padStart(6,"0");
+        button.style.setProperty("--brand", accent);
+        if (node.kind === "provider") button.style.setProperty("--accent", accent);
+      } else button.style.removeProperty("--accent");
     }
     if (button.hidden) button.hidden = false;
     const tracked = Boolean(targetInfo);
-    const type = node.offline ? "Offline" : categories[node.kind] ?? "Target";
+    const alert = node.stats?.requests ? node.stats.requests+" waiting" : node.stats?.failed ? node.stats.failed+" failed" : null;
+    const flag = node.stats?.requests ? "▲ " + node.stats.requests : "! " + node.stats?.failed;
+    const type = node.offline || node.equipment?.disabled ? node.equipment?.status || "Offline" :
+      isWide && alert ? (node.kind==="moon" ? "Moon" : categories[node.kind]) + " " + flag :
+      button.activity || (isWide && node.kind === "provider" ? "Station" :
+      node.kind === "provider" && node.mainBalance?.left ? node.mainBalance.left :
+      categories[node.kind] || "Target");
+    button.classList.toggle("needs-action",!!alert && isWide && !node.offline);
     const dense = Boolean(placement.dense);
     if (button.dataset.dense !== String(dense)) button.dataset.dense = String(dense);
-    const summary = tracked ? `${dense ? "" : type.toUpperCase() + " · "}${targetInfo.range} m` : type;
+    const summary = tracked ? targetInfo.range + " m" + (dense ? "" : " · " + type) : type;
     if (button.firstChild.textContent !== summary) button.firstChild.textContent = summary;
     if (changed || button.dataset.selected !== String(tracked)) {
       button.dataset.selected = String(tracked);
@@ -229,6 +273,7 @@ export function flightHUD(canvas, { go, travel, wake }) {
       isWide = Boolean(wide);
       reticle.hidden = true;
       secondary.hidden = isWide;
+      chartControls.hidden=!isWide;
       if (isWide) prompt.show(null);
       change.textContent = isWide ? "Fly" : "Overview";
       change.title = (isWide ? "Return to flight" : "Galaxy Star Map") + " (V)";
@@ -269,9 +314,9 @@ export function flightHUD(canvas, { go, travel, wake }) {
       const h = Math.max(44, Math.ceil(13 + 1.23 * (Math.max(12, .7 * rem) + .89 * rem)));
       // Reserve the top of the glass for the current course. Never lay
       // contact names over the cockpit instruments or the dorsal reticle.
-      const panel = cockpit ? height * .681 : height - 9;
+      const panel = cockpit ? height * .681 : height - (wide ? 66 : 9);
       if (target && targetInfo) {
-        const fullWidth = Math.min(width - 24, Math.max(160, Math.round(rem * 11.77)));
+        const fullWidth = Math.min(width - 24, Math.max(160, Math.round(rem * (target.design ? 17.75 : 11.77))));
         const top = controls.underToolbar;
         // At large type sizes the toolbar can wrap to two rows. Keep a
         // usable course and range on one line in the remaining strip.
@@ -310,9 +355,15 @@ export function flightHUD(canvas, { go, travel, wake }) {
         if (ahead && (Math.hypot(point.leadX / width, point.leadY / height) > .145 ||
             point.approachingLimb || x + point.leadX < gap || x + point.leadX > width - gap ||
             y + point.leadY < gap || y + point.leadY > panel - gap)) continue;
-        const min = 22 + Math.max(12, .7 * rem) * 6.78;
-        const limit = Math.min(width - 16, Math.max(min, Math.min(width * .39, rem * (node.kind === "planet" ? 12 : 9.25))));
-        const w = Math.round(Math.min(limit, Math.max(min, 31 + rem * .52 * node.label.length)));
+        const station = wide && node.kind === "provider";
+        const branded = Boolean(node.design);
+        const min = 22 + Math.max(12, .7 * rem) * (branded ? 8 : station ? 5.48 : 6.78);
+        const name = connector(node);
+        const chars = branded ? (name ? name.length + 3 : 0) + (activity(node)?.length ?? 0) : 0;
+        const limit = Math.min(width - 16, Math.max(min, Math.min(width * (name ? .56 : .39),
+          rem * (name ? 14 : node.kind === "planet" ? 12 : 9.25))));
+        const w = Math.round(Math.min(limit, Math.max(min, (branded ? 49 : 31) + rem * .52 * node.label.length,
+          46 + .42 * rem * chars)));
         const middle = Math.max(gap, Math.min(width - w - gap, x - w / 2));
         const radius = Math.min(r, height * .26);
         // Once an orbit fills the windscreen, let its tag slide onto the
@@ -347,6 +398,14 @@ export function flightHUD(canvas, { go, travel, wake }) {
           ["right", sideX(x + radius + 10, true), edgeY(y - h / 2)],
           ["left", sideX(x - radius - w - 10, false), edgeY(y - h / 2)],
         ];
+        if (station) {
+          // A moon or the planet itself can occupy the entire near side.
+          // Find the closest clear row or column and draw a leader to it.
+          for (const span of [34,64,92,120,150]) {
+            candidates.push(["right", x+radius+span, y-h/2], ["left", x-radius-w-span, y-h/2],
+              ["top", middle, y-radius-h-span], ["below", middle, y+radius+span]);
+          }
+        }
         let placement;
         const prior = retained?.slotIndex ?? -1;
         for (let i = -1; i < candidates.length; i++) {
@@ -388,7 +447,7 @@ export function flightHUD(canvas, { go, travel, wake }) {
           })) continue;
           if (placed.some((p) => Math.abs(p.top - top) < h + gap && left < p.left + p.w + gap && p.left < left + w + gap)) continue;
           placement = { side, slot, left, top, w };
-          if (cockpit && planet && (side === "right" || side === "left")) {
+          if ((cockpit && planet || station) && (side === "right" || side === "left")) {
             // A sideways offset around the aiming area can put a moon
             // closer to the tag than the planet. Lead back to its limb.
             const right = side === "right";
@@ -399,6 +458,15 @@ export function flightHUD(canvas, { go, travel, wake }) {
                 !placed.some((p) => lineY > p.top && lineY < p.top + h &&
                   lineX < p.left + p.w && lineX + span > p.left)) placement.leader = span;
           }
+          if(station && slot>=4 && (side==="top" || side==="below")) {
+            const below=side==="below";
+            const span=Math.round((below ? top-y : y-top-h)-r-4);
+            const lineY=below ? top-span : top+h;
+            if (!controls.occupied(x,lineY,1,span) &&
+                !placed.some(p=>x>p.left && x<p.left+p.w && p.top+h>lineY && p.top<lineY+span))
+              placement.leader=span;
+          }
+          if (station && slot>=4 && !placement.leader) { placement=null; continue; }
           break;
         }
         if (!placement) continue;

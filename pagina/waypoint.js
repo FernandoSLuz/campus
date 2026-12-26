@@ -2,7 +2,7 @@
 // consume it on the next load and resolve it against that document's world.
 // Never serialize a host callback, source link, query string or chat content.
 const slot = (url) => "campus.arrival:" + url.pathname;
-const route = (url) => ["mode", "pack", "shape"].map((k) => url.searchParams.get(k));
+const route = (url) => ["mode", "pack", "shape", "source"].map((k) => url.searchParams.get(k));
 const valid = (id) => typeof id === "string" && id.length < 4096 && /^(?:room|provider|project|environment|archive)\/.+/u.test(id);
 
 export function leaveFor(page, url, id, source, now = Date.now()) {

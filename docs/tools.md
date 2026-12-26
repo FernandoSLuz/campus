@@ -1,12 +1,14 @@
-# Choose a tool
+# Choose a source
 
-A **tool** owns a collection of sessions. A **provider** runs a model. For example, a project opened in T3 Code can have sessions using Codex and Claude. Opening Codex directly shows its local session store. The two sources can describe some of the same work. Campus keeps them separate so counts, links and permissions retain their original meaning.
+A **source** supplies projects and sessions. A **harness** such as Claude Code or Pi controls the agent loop and its tools. T3 Code is a workspace for several harnesses. In T3, a provider instance selects a configured integration. In Pi, a model provider identifies a route to the model. A model name alone identifies neither the harness nor the billing account.
 
-You can [draft a prompt and review its destination](prompts.md) from any session screen. Reading metadata never starts an agent.
+The single-app picker reads each source separately. The [combined view](../README.md#see-several-local-projects-together) reconciles verified shared sessions across the selected local sources.
+
+The combined view is read-only. On a supported single-source connection, you can [draft a prompt and review its destination](prompts.md). Reading metadata never starts an agent.
 
 ## Get connected
 
-In the [desktop app](install.md), launch Campus and choose one tool. **Browse sessions** reads the local index. For T3 Code with its local CLI, **Browse a T3 project…** opens a folder in read-only mode. Select a folder inside a project known to the CLI. **Enable reviewed prompts…** is a separate choice for a trusted folder. It enables prompt review in this window and lets you open recent messages in that T3 project. The following terminal steps are for a source checkout.
+In the [desktop app](install.md), launch Campus and choose one source. **Browse sessions** reads the local index. For T3 Code with its local CLI, **Browse a T3 project…** opens a folder in read-only mode. Select a folder inside a project known to the CLI. **Enable reviewed prompts…** is a separate choice for a trusted folder. It enables prompt review in this window and lets you open recent messages in that T3 project. The following terminal steps are for a source checkout.
 
 1. Install Node.js 24 or 26 and run `npm ci --ignore-scripts` from the checkout.
 2. On the computer that stores the sessions, run a command from the table below.

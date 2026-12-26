@@ -1,7 +1,20 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { MARCAS, temMarca } from "../pacotes/base/identidades.js";
 
 const HAS_CANVAS = typeof document !== "undefined" && typeof document.createElement === "function";
+const marks = new Map();
+function paintBrand(ctx, key, x, y) {
+  if (!temMarca(key) || typeof Path2D === "undefined") return false;
+  const { caixa, caminho } = MARCAS[key];
+  if (!marks.has(key)) marks.set(key, new Path2D(caminho));
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(24 / caixa, 24 / caixa);
+  ctx.fill(marks.get(key), "evenodd");
+  ctx.restore();
+  return true;
+}
 
 function makeCanvas(w, h) {
   if (!HAS_CANVAS) return null;
@@ -72,6 +85,55 @@ export function createCockpit({ theme = "orbital" } = {}) {
   addBox(solidParts, steel, 0, 0.418, -0.82, 0.82, 0.012, 0.036, [-0.14, 0, 0]);
   addBox(trimParts, accentHex, 0, 0.412, -0.805, 0.36, 0.005, 0.006);
 
+  // Layered instrument housings, inner pressure seals, latch cams and
+  // overhead switches share the two existing cockpit batches.
+  const panel = (hex,x,y,z,w,h,d,tilt=0) => addBox(solidParts,hex,x,y,z,w,h,d,[0,0,tilt]);
+  const strip = (hex,x,y,z,w,h,d,tilt=0) => addBox(trimParts,hex,x,y,z,w,h,d,[0,0,tilt]);
+  const ivory = warm ? 0xe7b36e : 0x9db9ce, black=0x061329;
+  for (const s of [-1,1]) {
+    for (const [off,tint,w] of [[.029,black,.022],[-.029,steel,.011],[-.038,black,.009]]) {
+      addBox(solidParts,tint,s*(.65+off),.08,-.848,w,.875,.031,[.1,-s*.24,s*.24]);
+    }
+    for(let j=0;j<6;j++) {
+      const y=-.183+j*.101;
+      const x=s*(.649-(y-.08)*.242);
+      const z=-.804+(y-.08)*.101;
+      panel(hullDark,x,y,z,.057,.031,.016,s*.245);
+      panel(ivory,x,y,z+.011,.024,.012,.009,s*.245);
+      strip(j<2?accentHex:steel,x-s*.033,y,z-.01,.005,.039,.006,s*.245);
+    }
+    // A saddle under each side glass anchors the display to its console.
+    addBox(solidParts,black,s*.421,-.319,-.951,.373,.231,.05,[0,-s*.34,0]);
+    addBox(solidParts,steel,s*.425,-.21,-.955,.362,.013,.055,[0,-s*.34,0]);
+    addBox(solidParts,hullMid,s*.427,-.428,-.837,.365,.066,.225,[.26,-s*.34,0]);
+    for(let j=0;j<8;j++) {
+      const x=s*(.252+j*.043);
+      const z=-.807+j*.013;
+      panel(black,x,-.407,z,.039,.046,.07);
+      panel(j===7?0xcd552e:steel,x,-.391,z+.004,.032,.027,.038);
+      strip(j===7?0xff9151:j%3===0?accentHex:ivory,x,-.383,z+.024,.017,.005,.003);
+    }
+    panel(black,s*.207,-.356,-.926,.043,.231,.053);
+    for(let i=0;i<6;i++) {
+      const y=-.275-i*.03;
+      panel(steel,s*.208,y,-.891,.026,.018,.021);
+      strip(i===0?accentHex:ivory,s*.207,y,-.877,.012,.005,.005);
+    }
+    panel(black,s*.334,.428,-.793,.226,.055,.044);
+    for(let i=0;i<6;i++) {
+      const x=s*(.258+i*.03);
+      panel(steel,x,.424,-.763,.021,.033,.029);
+      strip(i===1?0xffb14e:accentHex,x,.409,-.746,.012,.006,.006);
+    }
+    for(let i=0;i<4;i++){
+      const x=s*(.085+i*.028);
+      panel(hullMid,x,.427,-.789,.021,.024,.053);
+      strip(i<2?accentHex:steel,x,.415,-.76,.013,.006,.014);
+    }
+  }
+  panel(black,0,-.464,-.905,.445,.063,.115);
+  panel(steel,0,-.446,-.849,.402,.008,.022);
+  for(let j=-6;j<=6;j++) panel(hullMid,j*.029,-.467,-.836,.016,.025,.024);
   const frameMesh = new THREE.Mesh(
     mergeGeometries(solidParts),
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.45 }),
@@ -94,7 +156,7 @@ export function createCockpit({ theme = "orbital" } = {}) {
           vec2 p = vUv * 2.0 - 1.0;
           float edge = smoothstep(0.66, 1.04, length(p * vec2(0.92, 1.05)));
           float sweep = exp(-abs(p.y - p.x * 0.45 - 0.56) * 18.0) * 0.075;
-          gl_FragColor = vec4(mix(tint, vec3(0.85, 0.94, 1.0), 0.5), edge * 0.13 + sweep);
+          gl_FragColor = vec4(mix(tint, vec3(0.85, 0.94, 1.0), 0.5), (edge * 0.085 + sweep) * smoothstep(-.83,-.48,p.y));
         }`,
     }),
   );
@@ -131,9 +193,9 @@ export function createCockpit({ theme = "orbital" } = {}) {
   // Left (Orbital Radar), Center (Systems/Status), Right (Live Provider Usage Bars)
   const mfdMesh = new THREE.Mesh(
     mergeGeometries([
-      makeMfdQuad(0.0, 0.33, 0.329, 0.181, -0.42, -0.309, -0.879, 0.34),
+      makeMfdQuad(0.0, 0.33, 0.329, 0.181, -0.42, -0.309, -0.86, 0.34),
       makeMfdQuad(0.335, 0.665, 0.37, 0.192, 0, -0.342, -0.917, 0),
-      makeMfdQuad(0.67, 1.0, 0.329, 0.181, 0.42, -0.309, -0.879, -0.34),
+      makeMfdQuad(0.67, 1.0, 0.329, 0.181, 0.42, -0.309, -0.86, -0.34),
     ], false),
     mfdMat,
   );
@@ -160,6 +222,22 @@ export function createCockpit({ theme = "orbital" } = {}) {
   holoMesh.renderOrder = 9;
   rig.add(holoMesh);
 
+  // Keep glass, bezel and keys together. Only the lower shell is widened
+  // for a portrait display. The narrow outer consoles slide under the rim.
+  const shell = [frameMesh,trimMesh].map(mesh=>{
+    const pos=mesh.geometry.attributes.position;
+    const base=pos.array.slice();
+    return ratio=>{
+      for(let i=0;i<pos.count;i++){
+        if(base[i*3+1]>-.16) continue;
+        const x=base[i*3], r=Math.abs(x);
+        const slide=Math.min(.23,r)*Math.max(0,Math.min(1,(.65-r)/.42));
+        pos.setX(i,x+Math.sign(x)*slide*(ratio-1));
+      }
+      pos.needsUpdate=true;
+    };
+  });
+  let consoleScale;
   let lastPaint = -1, lastReadout, lastHorizon;
 
   function trim(ctx, text, maxW) {
@@ -251,14 +329,22 @@ export function createCockpit({ theme = "orbital" } = {}) {
     ctx.fillRect(356, 115, 312, 70);
     ctx.font = "700 18px monospace";
     ctx.fillStyle = nearby ? "#ffcd75" : "#a2c8ee";
-    ctx.fillText(nearby ? "DOCK IN RANGE" : "FLIGHT PATH", 367, 138);
+    const task = nearby?.task;
+    const desk = task && [task.connector || task.provider || task.source, task.title || task.task ||
+      (task.observed?.length ? "Seen " + task.observed[0] : nearby.caption)].filter(Boolean).join(" · ");
+    const dock = nearby?.equipment?.disabled ? nearby.equipment.status :
+      nearby?.equipment?.status || nearby?.equipment?.tools?.[0] || nearby?.equipment?.summary || desk ||
+      (nearby?.stats?.requests ? nearby.stats.requests+" waiting" : nearby?.stats?.summary);
+    ctx.fillText(trim(ctx,(dock || (nearby ? "DOCK IN RANGE" : "FLIGHT PATH")).toUpperCase(),290),367,138);
     ctx.fillStyle = "#ffffff";
     ctx.font = "650 25px system-ui, sans-serif";
-    ctx.fillText(trim(ctx, nearby?.label ?? "Free flight", 289), 367, 170);
+    ctx.fillText(trim(ctx, nearby?.id===planet?.id ? "Browse system" : nearby?.label ?? "Free flight", 289), 367, 170);
 
     // The detail view owns the full list of limits. These four short rows
     // use the same most constrained balance and never infer missing data.
-    const provs = (planet?.providers ?? []).slice(0, 4);
+    const list = planet?.providers ?? [];
+    const focus = list.find(p=>p.id===nearby?.id);
+    const provs = (focus ? [focus,...list.filter(p=>p!==focus)] : list).slice(0,4);
     if (!provs.length) {
       ctx.font = "650 23px system-ui, sans-serif";
       ctx.fillStyle = "#aec9e2";
@@ -267,19 +353,21 @@ export function createCockpit({ theme = "orbital" } = {}) {
       provs.forEach((pr, idx) => {
         const y = 43 + idx * 37;
         const reading = pr.mainBalance;
-        const value = reading?.left?.replace(/\s+left$/i, "") ?? (pr.status === "active" ? "RUN" : "—");
-        const tint = !reading ? "#abc8de" : reading.fraction <= .15 ? "#ff737e" :
+        const value = pr.equipment?.disabled ? "OFF" : reading?.left?.replace(/\s+left$/i, "") ?? (pr.status === "active" ? "RUN" : "—");
+        const tint = pr.equipment?.disabled ? "#91a5c8" : !reading ? "#abc8de" : reading.fraction <= .15 ? "#ff737e" :
           reading.fraction <= .35 ? "#ffc358" : accentCss;
         ctx.font = "700 22px monospace";
         ctx.fillStyle = tint;
         ctx.textAlign = "right";
         ctx.fillText(value, 1003, y + 22);
         ctx.textAlign = "left";
-        const available = 284 - ctx.measureText(value).width;
+        const available = 251 - ctx.measureText(value).width;
         ctx.font = "650 23px system-ui, sans-serif";
         ctx.fillStyle = "#f2f8ff";
-        ctx.fillText(trim(ctx, pr.label, available), 706, y + 22);
-        if (!reading) return;
+        ctx.fillText(trim(ctx, pr.label, available), 738, y + 22);
+        ctx.fillStyle = pr.design && !pr.equipment?.disabled ? "#"+pr.design.accent.toString(16).padStart(6,"0") : "#718794";
+        if (!paintBrand(ctx, pr.design?.key, 706, y)) ctx.fillRect(712,y+4,8,18);
+        if (!reading || pr.equipment?.disabled) return;
         ctx.fillStyle = "#244363";
         ctx.fillRect(706, y + 27, 296, 5);
         ctx.fillStyle = tint;
@@ -366,10 +454,12 @@ export function createCockpit({ theme = "orbital" } = {}) {
     const single = camera.aspect < 1.16 || width < 720;
     const stretch = camera.aspect / 1.52;
     root.scale.set(size * stretch, size, 1);
-    const gauge = single ? Math.min(1, camera.aspect * 1.39,
-      Math.max(.45, (width - 194) * camera.aspect / (.37 * width))) : Math.min(1.35, stretch);
-    mfdMesh.scale.set(gauge / stretch, single ? gauge : 1, 1);
-    mfdMesh.position.y = single ? -.342 * (1 - gauge) : 0;
+    const ratio = single ? Math.max(1, Math.min(1.87, (width - 192) * 4.14 / width, 1 / stretch)) : 1;
+    if (consoleScale !== ratio) {
+      consoleScale = ratio;
+      for (const fit of shell) fit(ratio);
+      mfdMesh.scale.x = ratio;
+    }
     mfdMesh.geometry.setDrawRange(single ? 6 : 0, single ? 6 : 18);
     const reticle = Math.min(1, 1.08 * camera.aspect);
     holoMesh.scale.set(reticle / stretch, reticle, 1);

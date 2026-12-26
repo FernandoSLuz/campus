@@ -111,10 +111,12 @@ export function montarSecoes(doc, tela) {
     const s = tela.session;
     const when = (stamp) => stamp != null ? new Date(stamp).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : null;
     const facts = el(doc, "dl", { class: "session-facts" });
-    for (const [term, value] of [["Tool", s.source ?? findTool(s.tool)?.name], ["Project", s.project],
-      ["Model", s.model], ["Provider", s.provider], ["Last update", when(s.updated)], ["Created", when(s.created)],
+    for (const [term, value] of [[s.indexOnly ? "Source" : "Tool", s.source ?? findTool(s.tool)?.name], ["Project", s.project],
+      ["Harness",s.harness], ["Also in",s.alsoIn], [s.tool==="t3" && s.indexOnly ? "Reported model" : "Model", s.model],
+      [s.indexOnly ? "Model provider" : "Provider", s.provider ?? (s.indexOnly ? "Not reported" : null)], ["Last update", when(s.updated)], ["Created", when(s.created)],
       ["Steps", s.steps], ["Messages", s.messages], ["Tool calls", s.calls],
-      ["Request", s.request && T.pedido[s.request]], ["Requested by", s.requestFrom], ["Activity", s.activity], ["Output (tokens/s)", s.tokensPerSecond]]) {
+      ["Request", s.request && T.pedido[s.request]], ["Requested by", s.requestFrom], ["Activity", s.activity],
+      ["Observed",s.observed], ["Available here",s.available], ["Output (tokens/s)", s.tokensPerSecond]]) {
       if (value != null) facts.append(el(doc, "dt", {}, term), el(doc, "dd", {}, String(value)));
     }
     const parts = [facts];
@@ -199,7 +201,7 @@ export function montarSecoes(doc, tela) {
 export function montarSubtitulo(doc, tela) {
   const sala = tela.sala ?? {};
   if (tela.session) return el(doc, "p", { class: "tl-sub" },
-    [estadoDaSala(doc, sala.estado, sala.estado === "parado" && !tela.session.source ? "Saved" : null),
+    [estadoDaSala(doc, sala.estado, sala.estado === "parado" && (!tela.session.source || tela.session.indexOnly) ? "Saved" : null),
       " · " + (tela.session.source ?? findTool(tela.session.tool).name)]);
   const modelo = sala.modeloNome ?? sala.modelo ?? tela.modelo;
   const partes = [modelo ? ` · ${modelo}` : ` · ${T.modeloNaoInformado}`, ` · ${T.esforcoEmFrase(sala.esforco ? (T.esforco[sala.esforco] ?? sala.esforco) : null)}`];
@@ -212,7 +214,7 @@ export function montarSubtitulo(doc, tela) {
 /**
  * @param opcoes { aoFechar(idDaSala), buscar = fetch, raiz = document.body, intervaloMs }
  */
-export function criarTela({ readSession = null, compose = false, aoFechar = () => {}, actions = null, buscar = (...a) => fetch(...a), raiz = document.body, intervaloMs = INTERVALO_MS } = {}) {
+export function criarTela({ projectScreen = data => data, readSession = null, compose = false, aoFechar = () => {}, actions = null, buscar = (...a) => fetch(...a), raiz = document.body, intervaloMs = INTERVALO_MS } = {}) {
   const doc = raiz.ownerDocument ?? document;
   const titulo = el(doc, "h2", { id: "tl-titulo", class: "tl-titulo" });
   const sub = el(doc, "div", { class: "tl-sub-caixa" });
@@ -347,7 +349,7 @@ export function criarTela({ readSession = null, compose = false, aoFechar = () =
         let texto = await resposta.text();
         if (minha !== geracao) return;
         mostrarAviso(null);
-        const dados = JSON.parse(texto);
+        const dados = projectScreen(JSON.parse(texto));
         if (composer) {
           composer.receive(doc.documentElement?.dataset?.staticDemo ? null : dados.prompt);
           if (dados.prompt) {

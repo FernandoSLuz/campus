@@ -177,7 +177,7 @@ export const INGLES = {
   cotaEmObras: (motivo) => `Usage under construction: ${motivo}.`,
   // O sensor (marco 3): a ferramenta em uso, a doca de PRs, a sala de máquinas e os visitantes.
   sensor: {
-    ferramenta: { terminal: "Terminal", edicao: "Editing files", leitura: "Reading code", busca: "Web search", navegador: "Browser", aparelho: "Device", visual: "Visual answer", pr: "Pull request", agenda: "Scheduled task", delegacao: "Subagents", pergunta: "Question", mcp: "MCP tool", generico: "Tool" },
+    ferramenta: { terminal: "Terminal", edicao: "Editing files", leitura: "Reading code", busca: "Web search", navegador: "Browser", aparelho: "Device", visual: "Visual answer", pr: "Pull request", agenda: "Scheduled task", delegacao: "Subagents", pergunta: "Question", mcp: "MCP tool", codigo: "Code runner", generico: "Tool" },
     emUso: (nome, rotulo) => (rotulo && rotulo !== nome ? `${nome} (${rotulo})` : nome),
     prs: "Pull requests",
     pr: { aberto: "Open", rascunho: "Draft", mesclado: "Merged", fechado: "Closed" },

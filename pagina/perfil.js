@@ -93,6 +93,7 @@ export function watchViewport(canvas, onChange) {
 // surface that changes resolution. Text, hit areas and HUD use CSS pixels.
 const settings = ["auto", "economy", "detail"];
 let resolution = "auto";
+export const currentResolution = () => resolution;
 export function pixelDensity(width, height, dpr, light, ceiling = 1.5, preference = resolution) {
   const base = light ? 1 : Math.min(ceiling, dpr || 1);
   if (preference === "economy") return Math.min(base, 1, Math.max(.5, Math.sqrt(900_000 / (width * height))));

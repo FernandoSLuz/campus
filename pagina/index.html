@@ -38,7 +38,7 @@ try {
 <body>
 <header class="topo">
   <div class="assinatura">
-    <h1><button type="button" id="choose-tool" aria-label="Choose a tool" aria-haspopup="dialog" aria-controls="tool-picker">Campus</button></h1>
+    <h1><button type="button" id="choose-tool" aria-label="Choose a source" aria-haspopup="dialog" aria-controls="tool-picker">Campus</button></h1>
     <p id="current-tool" class="selo" hidden></p>
     <p class="selo" id="modo" data-texto="demo" data-rotulo="selo" hidden>Demo data</p>
   </div>
@@ -138,6 +138,7 @@ try {
   <p id="anuncio" class="so-leitor" role="status" aria-live="polite" aria-atomic="true"></p>
   <aside class="lateral" id="lista-lateral" data-rotulo="rotuloDaLista" aria-label="The world as text">
     <div class="indice">
+      <div id="agent-glance" hidden></div>
       <p id="resumo" class="resumo"></p>
       <nav id="atalhos" aria-label="Jump to section">
         <button type="button" data-destino="mesa">Desk</button>
@@ -187,6 +188,23 @@ try {
     <p id="play-hint"></p>
   </div>
 </template>
+<dialog id="agent-board" class="folha" aria-labelledby="agent-title">
+  <form method="dialog">
+    <div><h2 id="agent-title">Agents</h2><span id="agent-date"></span></div>
+    <button type="submit" aria-label="Close agents" autofocus>×</button>
+  </form>
+  <div id="agent-tabs" role="group" aria-label="Filter by provider or source"></div>
+  <div id="source-filters" hidden>
+    <label>Project<select id="source-project" aria-label="Project"></select></label>
+    <label>Harness<select id="source-harness" aria-label="Harness"></select></label>
+  </div>
+  <input id="agent-query" type="search" autocomplete="off" placeholder="Project, agent, model or tool" aria-label="Search agents">
+  <div id="source-actions" hidden></div>
+  <div id="agent-tools"></div>
+  <p id="agent-count" role="status"></p>
+  <div id="agent-list"></div>
+</dialog>
+
 <dialog id="travel" class="folha" aria-labelledby="travel-title" aria-describedby="travel-from">
   <form method="dialog">
     <h2 id="travel-title">Destinations</h2>
@@ -229,7 +247,7 @@ try {
 </dialog>
 <dialog class="folha" id="tool-picker" aria-labelledby="tool-title" aria-describedby="tool-description">
   <form method="dialog">
-    <div class="tool-heading"><span class="tool-brand">CAMPUS</span><h2 id="tool-title">Choose a tool</h2></div>
+    <div class="tool-heading"><span class="tool-brand">CAMPUS</span><h2 id="tool-title">Choose a source</h2></div>
     <svg class="tool-art" aria-hidden="true" viewBox="0 0 480 168" fill="none" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <linearGradient id="tool-sky" x2="0.85" y2=".48"><stop stop-color="#146976"/><stop offset="1" stop-color="#359887"/></linearGradient>
@@ -258,20 +276,20 @@ try {
       <g fill="#3a9d72"><circle cx="144" cy="122" r="14"/><circle cx="383" cy="127" r="19"/><circle cx="113" cy="159" r="19"/><circle cx="419" cy="158" r="17"/></g>
       <path stroke="#112c30" stroke-width="4" d="M154 132v36m245-35v35m0-21 11-13"/>
     </svg>
-    <button type="submit" autofocus aria-label="Close tool picker">×</button>
+    <button type="submit" autofocus aria-label="Close source picker">×</button>
   </form>
   <div class="tool-body">
     <p id="tool-description">Choose the app that saved your session. For Codex inside T3, choose <strong>T3 Code</strong>. For the Codex CLI, choose <strong>Codex</strong>.</p>
     <search class="tool-search">
-      <input id="tool-filter" type="search" autocomplete="off" aria-label="Filter tools" placeholder="Find a tool">
+      <input id="tool-filter" type="search" autocomplete="off" aria-label="Filter sources" placeholder="Find a source">
       <button type="button" id="tool-refresh">Refresh</button>
     </search>
     <p id="tool-status" role="status"></p>
     <button id="tool-home" type="button" hidden>Open this workspace</button>
-    <div id="tool-list" role="radiogroup" aria-label="Available tools"></div>
+    <div id="tool-list" role="radiogroup" aria-label="Available sources"></div>
   </div>
   <div id="tool-detail" hidden>
-    <button type="button" id="tool-back">‹ All tools</button>
+    <button type="button" id="tool-back">‹ All sources</button>
     <h3 id="tool-name" tabindex="-1"></h3>
     <p id="tool-explainer"></p>
     <p id="tool-access"></p>
@@ -292,8 +310,16 @@ try {
   <form method="dialog"><h2 id="guia-titulo" data-texto="guiaTitulo">Campus guide</h2>
     <button type="submit" data-rotulo="fechar" autofocus>×</button>
   </form>
+  <details id="release-notes">
+    <summary>What’s new in Campus <span>0.1.0-rc.4</span></summary>
+    <p><b>Find your agent.</b> On desktop, choose T3 Code for one local T3 project. Choose Claude Code or Pi for standalone sessions.</p>
+    <p><b>Follow a project.</b> In the read-only combined view from a source checkout, open <b>Sources</b> and filter by Project or Harness. Verified matches count once in <b>All sources</b>.</p>
+    <p><b>Ride the rails.</b> In Explore, select Tram or Maglev where available, or press <kbd>T</kbd>. Pick a stop to travel there.</p>
+    <p><b>On your phone.</b> Use touch controls to visit desks in all four views. A saved HTML file shows the moment it was exported.</p>
+  </details>
+  <section id="world-key" hidden></section>
   <p id="guide-switch">Choose the app that owns your sessions. You can switch tools from the Campus menu. Each tab has its own connection.</p>
-  <button type="button" id="guide-choose" aria-haspopup="dialog" aria-controls="tool-picker">Choose a tool</button>
+  <button type="button" id="guide-choose" aria-haspopup="dialog" aria-controls="tool-picker">Choose a source</button>
   <dl id="guide-source" hidden></dl>
   <dl id="guia-passos"></dl>
   <h3 data-texto="legenda">Legend</h3>

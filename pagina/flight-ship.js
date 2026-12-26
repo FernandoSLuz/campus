@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { SUN_DIR } from "./flight-sky.js";
 
 // The hull, canopy and engines use separate materials so the ship can animate in a few batches.
 export function createShip({ theme = "orbital" } = {}) {
@@ -110,67 +109,69 @@ export function createShip({ theme = "orbital" } = {}) {
     loft([[-0.55, side * 0.39, 0.13, 0.024, 0.014], [0.30, side * 0.35, 0.22, 0.044, 0.024]], hull);
   }
 
-  // Both materials follow the same wing sweep while boosting.
+  // The physical hull and smoked canopy share the scene's lights and HDRI.
+  // Keep navigation lights in the canopy batch and the wing sweep in both.
   const sweepUniform = { value: 0 };
-  const skin = new THREE.ShaderMaterial({
-    side: THREE.DoubleSide, vertexColors: true,
-    uniforms: { accent: { value: new THREE.Color(trim) }, sunDir: { value: SUN_DIR }, sweep: sweepUniform },
-    vertexShader: `varying vec3 n, sight, paint, local;
-      uniform float sweep;
-      void main(){
-        vec3 pos = position;
-        float wingSpan = max(0.0, abs(pos.x) - 0.88);
-        pos.z += wingSpan * sweep * 0.26;
-        local = pos;
-        paint = color;
-        vec3 swept = normal;
-        if (wingSpan > 0.0) swept.x -= sign(pos.x) * sweep * 0.26 * normal.z;
-        n = mat3(modelMatrix) * swept;
-        vec4 world = modelMatrix * vec4(pos, 1.0);
-        sight = isOrthographic ? vec3(0.0, 0.7784, 0.6272) : cameraPosition - world.xyz;
-        gl_Position = projectionMatrix * viewMatrix * world;
-      }`,
-    fragmentShader: `varying vec3 n, sight, paint, local;
-      uniform vec3 accent, sunDir;
-      void main(){
-        vec3 normal = normalize(n) * (gl_FrontFacing ? 1.0 : -1.0);
-        vec3 eye = normalize(sight);
-        vec3 key = normalize(sunDir);
-        vec3 bounce = reflect(-eye, normal);
-        float facing = clamp(dot(normal, eye), 0.0, 1.0);
-        float fresnel = pow(1.0 - facing, 2.8);
-        float sun = max(0.0, dot(normal, key));
-        float spec = max(0.0, dot(key, bounce));
-        float panel = smoothstep(-0.2, 0.85, bounce.y - 0.3 * bounce.x);
-        float nozzle = smoothstep(.66, 1.05, local.z) * (1.0 - smoothstep(.14, .48, abs(abs(local.x) - .58)));
-        float rib = pow(max(0.0, cos(16.0 * atan(local.y - .03, abs(local.x) - .58))), 3.0);
-        float strip = exp(-14.0 * abs(bounce.y + 0.22 * bounce.x - 0.40));
-        float seam = abs(fract((local.z - 0.28 * abs(local.x)) * 2.4) - 0.5);
-        float joint = 1.0 - smoothstep(0.0, max(0.018, fwidth(seam)), seam);
-        vec3 base = paint * (0.20 + sun * 0.96) * (0.94 - 0.30 * joint);
-        vec3 light = vec3(0.58, 0.78, 1.0) * (0.19 * panel + 0.24 * strip + 0.62 * fresnel);
-        light += vec3(1.0, 0.90, 0.76) * (1.55 * pow(spec, 34.0) + 0.48 * pow(spec, 8.0));
-        base *= 1.0 - .35 * nozzle * rib;
-        light += accent * nozzle * (.11 + .15 * rib);
-        #ifdef GLAZED
-          // Only the canopy mirrors the sky. Navigation lamps retain their own hues.
-          if (local.z < .12 && abs(local.x) < .32 && paint.g < .2) {
-            float horizon = 1.0 - smoothstep(.012, .1, abs(bounce.y - .23));
-            base = paint * (.28 + 1.15 * panel) + vec3(.014,.027,.045);
-            light = light * .74 + horizon * vec3(.30, .45, .61) + .22 * fresnel * accent;
-          } else {
-            base = paint * 1.58;
-            light *= .25;
-          }
-        #endif
-        gl_FragColor = vec4(base + light, 1.0);
-        #include <colorspace_fragment>
-      }`,
-  });
-  const canopyMat = skin.clone();
-  canopyMat.defines = { GLAZED: 1 };
-  canopyMat.uniforms.sweep = sweepUniform;
-  batches.forEach((b, i) => bank.add(new THREE.Mesh(mergeGeometries(b), i ? canopyMat : skin)));
+  function bodywork(glazed) {
+    const material = new THREE.MeshStandardMaterial({
+      side: THREE.DoubleSide, vertexColors: true, metalness: glazed ? .04 : .47, roughness: glazed ? .112 : .39,
+    });
+    material.customProgramCacheKey = () => glazed ? "ship-canopy" : "ship-skin";
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.sweep = sweepUniform;
+      shader.uniforms.accent = { value: new THREE.Color(trim) };
+      shader.vertexShader = `uniform float sweep;
+        varying vec3 shipPoint;
+        ${shader.vertexShader
+          .replace("#include <beginnormal_vertex>", `
+            #include <beginnormal_vertex>
+            float wingSpan = max(0.0, abs(position.x) - .88);
+            if (wingSpan > 0.) objectNormal.x -= sign(position.x) * sweep * .26 * normal.z;
+          `)
+          .replace("#include <begin_vertex>", `
+            #include <begin_vertex>
+            transformed.z += wingSpan * sweep * .26;
+            shipPoint = position;
+          `)}`;
+      shader.fragmentShader = `uniform vec3 accent;
+        varying vec3 shipPoint;
+        ${shader.fragmentShader.replace("#include <metalnessmap_fragment>", `
+          #include <metalnessmap_fragment>
+          ${glazed ? `
+            // Glass is the only dark paint in this batch. The other
+            // vertices are distinct port, starboard and engine lights.
+            if (max(max(diffuseColor.r, diffuseColor.g), diffuseColor.b) > .35) {
+              // The end caps face the chase camera directly. Leave a
+              // visible turbine between the narrow core and the hot rim.
+              vec2 disc = (vec2(abs(shipPoint.x),shipPoint.y)-vec2(.58,.03))/vec2(.165,.14);
+              if (shipPoint.z > 1.01 && length(disc) < 1.04) {
+                float radius = length(disc);
+                float core = 1. - smoothstep(.06,.39,radius);
+                float rim = smoothstep(.71,.84,radius)*(1. - smoothstep(.92,1.02,radius));
+                float blades = .5 + .5 * cos(atan(disc.y,disc.x)*12. - radius*2.);
+                totalEmissiveRadiance += accent * (.09 + .32 * blades + rim * .94);
+                totalEmissiveRadiance += vec3(1.3,1.8,2.1)*core;
+              } else {
+                totalEmissiveRadiance += diffuseColor.rgb * 2.6;
+              }
+              diffuseColor.rgb *= .15;
+              roughnessFactor = .48;
+            }
+          ` : `
+            float seam = (shipPoint.z - .28 * abs(shipPoint.x)) * 2.4;
+            float footprint = max(.016, fwidth(seam));
+            float joint = (1. - smoothstep(0., footprint, abs(fract(seam) - .5))) * min(1., .066 / footprint);
+            float nozzle = smoothstep(.66, 1.05, shipPoint.z) * (1. - smoothstep(.14, .48, abs(abs(shipPoint.x) - .58)));
+            float rib = pow(max(0., cos(16. * atan(shipPoint.y - .03, abs(shipPoint.x) - .58))), 3.);
+            diffuseColor.rgb *= (1. - .42 * joint) * (1. - .35 * nozzle * rib);
+            roughnessFactor += .26 * joint;
+            totalEmissiveRadiance += accent * nozzle * (.08 + .13 * rib);
+          `}
+        `)}`;
+    };
+    return material;
+  }
+  batches.forEach((b, i) => bank.add(new THREE.Mesh(mergeGeometries(b), bodywork(i === 1))));
 
   // Both jets share a draw. Change plume radius in the shader so the exhaust
   // stays centered in each nozzle even while boosting.
@@ -190,7 +191,7 @@ export function createShip({ theme = "orbital" } = {}) {
       uniforms: {
         intensity: { value: 0.28 },
         time: { value: 0 },
-        tint: { value: new THREE.Color(trim).convertLinearToSRGB() },
+        tint: { value: new THREE.Color(trim) },
       },
       side: THREE.DoubleSide,
       transparent: true,
@@ -215,8 +216,10 @@ export function createShip({ theme = "orbital" } = {}) {
           float core = exp(-r * r * 2.4 - t * 2.8) * diamond * flicker;
           float halo = exp(-r * r * 0.45 - t * 1.9) * (0.45 + 0.55 * intensity);
           float tipFade = 1.0 - smoothstep(0.45, 1.0, t);
-          vec3 hot = vec3(0.95, 0.99, 1.0) * core * 1.35 + tint * (halo * 0.78 + core * 0.8);
-          gl_FragColor = vec4(hot, tipFade * (0.42 + 0.56 * intensity));
+          vec3 hot = vec3(0.95, 0.99, 1.0) * core * .78 + tint * (halo * .58 + core * .75);
+          gl_FragColor = vec4(hot, tipFade * (.25 + .7 * intensity));
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
         }`,
     }),
   );
