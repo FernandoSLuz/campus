@@ -116,6 +116,16 @@ figcaption a { flex: none; text-decoration-color: #94b6bc; }
   .views { display: none; }
 }
 
+.news {
+  padding-block: clamp(2rem, 4vw, 4rem); border-bottom: 1px solid var(--line);
+  display: grid; gap: 1.6rem 2rem; grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.news h2 { font-size: 2.15rem; }
+.news .eyebrow { margin-bottom: .6rem; text-transform: none; letter-spacing: .025em; }
+.news .text-link { margin-top: .4rem; }
+.news h3 { font-size: 1.24rem; margin-block: .2rem .65rem; line-height: 1.22; }
+@media (max-width: 73em) { .news { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 43em) { .news { grid-template-columns: minmax(0, 1fr); gap: 1.1rem; } }
 .tools { display: grid; grid-template-columns: minmax(12rem, 1fr) minmax(0, 3fr); gap: 1.75rem; align-items: center; padding-block: 2.7rem; }
 .tools h2 { font-size: 1.45rem; line-height: 1.18; max-width: none; letter-spacing: -.038em; }
 .tools .text-link { font-size: .95rem; }
