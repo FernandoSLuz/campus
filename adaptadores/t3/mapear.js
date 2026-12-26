@@ -219,6 +219,7 @@ export const FERRAMENTA_POR_TIPO_DE_ITEM = {
  * do próprio T3 (servidor `t3-code`, que aparece como `mcp__t3-code__nome` ou `t3-code.nome`).
  */
 export const PADROES_DE_FERRAMENTA = [
+  [/^(code_interpreter|run_code|execute_code)$/, "codigo"],
   // Tela: as mesmas famílias do sinal de tela aberta, mas larguíssimas de propósito (status, fechar, listar
   // também são o agente mexendo no navegador). O sinal de tela continua com os padrões de `ABRE_TELA`.
   [/^(preview_[a-z_]+|t3_preview_[a-z_]+|browser_[a-z_]+)$/, "navegador"],

@@ -74,19 +74,23 @@ export function sessionHeader(path) {
 export function json(raw) {
   try { return JSON.parse(raw); } catch { return null; }
 }
-export function records(file) {
+export function sessionSample(file) {
   const result = [];
   const chunks = read(file, 16_384, 49_152);
   // A session header can include long instructions. Retry only the first
   // record in that case, keeping the common path and the tail bounded.
   if (chunks.length === 2 && !chunks[0]) chunks[0] = prefix(file, 256 * 1024).split("\n", 1)[0];
+  let recentStart = 0;
   for (const chunk of chunks) {
+    recentStart = result.length;
     for (const line of chunk.split("\n")) {
       const event = json(line);
       if (event && typeof event === "object" && !Array.isArray(event)) result.push(event);
     }
   }
-  return result;
+  // The samples can have an arbitrary gap. An unmatched tool call from
+  // the first block cannot be considered live after that gap.
+  return { rows: result, recent: recentStart ? result.slice(recentStart) : result };
 }
 
 // One cache per worker. It retains only the projected metadata, never the raw

@@ -1,12 +1,14 @@
 import * as THREE from "three";
 import { createSteam } from "./steam.js";
 import { pixelDensity, movementBudget, nomeDoRenderizador, perfilDeDesenho, watchViewport } from "./perfil.js";
-import { createAvatar } from "./play-avatar.js";
+import { createBatchedAvatar } from "./play-avatar.js";
 import { controls } from "./play-controls.js";
 import { createHUD } from "./play-hud.js";
 import { createPlayer, stepPlayer, cameraDistance, clearApproach, inReach, inElevator, reconcilePlayer } from "./play-physics.js";
 import { routeFor, keepPositions } from "./play-route.js";
-import { applyStudioLighting } from "./play-world-art.js";
+import { depot, departures, journey, ridePose } from "./tram.js";
+import { createTram } from "./tram-car.js";
+import { createRendering } from "./rendering.js";
 
 function release(root) {
   root?.traverse((part) => {
@@ -35,18 +37,14 @@ export function createGame(canvas, host, { theme, mode, build }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !light && profile.antialias, alpha: false });
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(orbital ? 0x0b1228 : 0xb8dff2);
-  scene.fog = new THREE.FogExp2(orbital ? 0x0d1530 : 0xcce3ef, orbital ? 0.0085 : 0.0095);
+  scene.fog = new THREE.FogExp2(orbital ? 0x233968 : 0xc9e0e6, orbital ? .012 : platform ? .009 : .0085);
+  const sun = new THREE.DirectionalLight(orbital ? 0xcce8ff : 0xffdbab, orbital ? 3.4 : 3.9);
+  sun.position.set(...(orbital ? [9,13,6] : [-10,14,8]));
+  const rim = new THREE.DirectionalLight(orbital ? 0xffa575 : 0x91ceff, orbital ? 1.84 : .92);
+  rim.position.set(orbital ? -8 : 9, 5, -12);
+  scene.add(new THREE.HemisphereLight(orbital ? 0x94cdff : 0xc7e5ff, orbital ? 0x444586 : 0xc3a084, orbital ? 1.05 : .62), sun, rim);
 
-  let studioEnv = applyStudioLighting(renderer, scene, theme, { light });
-
-  // Architectural three-point lighting: sunlit key + sky/ground hemisphere + warm interior bounce
-  const sun = new THREE.DirectionalLight(orbital ? 0xddeeff : 0xfff2dc, orbital ? 2.15 : 2.35);
-  sun.position.set(12, 18, 10);
-  const fill = new THREE.DirectionalLight(orbital ? 0x62c4f5 : 0xffe2be, orbital ? 0.72 : 0.65);
-  fill.position.set(-10, 8, -9);
-  scene.add(new THREE.HemisphereLight(orbital ? 0xa9c8ff : 0xf2f8ff, orbital ? 0x1d2948 : 0xb8a38c, orbital ? 1.05 : 1.15), sun, fill);
-
-  const avatar = createAvatar({ theme });
+  const avatar = createBatchedAvatar({ theme });
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.08), new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
     vertexShader: `varying vec2 contact;
@@ -62,6 +60,11 @@ export function createGame(canvas, host, { theme, mode, build }) {
   shadow.rotation.x = -Math.PI / 2;
   const steam = createSteam(9);
   scene.add(avatar.root, shadow, steam.mesh);
+  const tram = platform ? null : createTram(orbital);
+  if (tram) scene.add(tram.mesh);
+  let ride, rideAction;
+  const reducedMotion = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
+  const rendering = createRendering(renderer,scene,{ theme, mode, sun, profile, subject: avatar.root.children[0] });
 
   let timer, nativeRatio, runningVents = [];
   const perspective = new THREE.PerspectiveCamera(56, 1, .06, 180);
@@ -71,10 +74,12 @@ export function createGame(canvas, host, { theme, mode, build }) {
   let boomLength, facing, turned = false;
   let pitch = 0, respawns = 0, currentEnvironment, lastStop, smoothCamY = 1.4, cameraSettling = false;
   const abort = new AbortController(), { signal } = abort;
-  const hud = createHUD(canvas, { platform, wake, go });
+  const hud = createHUD(canvas, { platform, wake, go, orbital, transit: tram && railDirectory });
   const input = controls(canvas, hud, {
     platform,
     pointerLock: !platform,
+    canLock: () => !ride,
+    transit: tram && railDirectory,
     wake,
     look,
     interact,
@@ -144,13 +149,20 @@ export function createGame(canvas, host, { theme, mode, build }) {
   }, { signal });
   canvas.addEventListener("webglcontextrestored", () => {
     suspended = false;
-    studioEnv?.dispose();
-    studioEnv = applyStudioLighting(renderer, scene, theme, { light });
+    rendering.restore();
     host.aoSuspender(false);
     resize();
   }, { signal });
 
   function arrive(index, spawn = false) {
+    if (ride) {
+      ride = rideAction = null;
+      hud.ride(false);
+      avatar.seat(false);
+    }
+    if (tram && (spawn || (Math.abs(layout.anchors[index].x - tram.mesh.position.x) < 1.04 &&
+        Math.abs(layout.anchors[index].z - tram.mesh.position.z) < 1.52))) tram.park();
+    rendering.invalidate();
     checkpoint = index;
     player = createPlayer(spawn ? layout.spawn : layout.anchors[index]);
     player.grounded = true;
@@ -167,6 +179,93 @@ export function createGame(canvas, host, { theme, mode, build }) {
     wake();
   }
   function home() { if (layout) arrive(0, true); }
+  function railOrigin() {
+    return layout.stops.reduce((best, stop) =>
+      Math.abs(player.z - stop.z) < Math.abs(player.z - best) ? stop.z : best, depot);
+  }
+  function railOptions() {
+    const places = departures(route,layout.stops,railOrigin());
+    // Large floors are paged by routeFor. A chosen room gets a real bay
+    // before departure, including when it was outside the first nine stops.
+    const onStage = new Set(route.map(p => p.id));
+    for (const p of directory.places.values()) {
+      if (onStage.has(p.id)) continue;
+      if (p.floor ? p.floor !== floor : p.kind !== "provider" || p.environment && p.environment !== currentEnvironment) continue;
+      places.set(p.id, { ...p, platform: "Extension" });
+    }
+    return places;
+  }
+  function railDirectory() {
+    if (ride || !layout?.stops || layout.stops.length < 2 || blocked()) return;
+    input.releaseLock();
+    host.travel.open({
+      owner: "rail", title: orbital ? "Station maglev" : "Campus tram",
+      from: route[0].caption, prompt: "Choose a stop on this floor. Use Skip ride to arrive immediately.",
+      places: railOptions(), go: board,
+    });
+  }
+  function board(id) {
+    if (ride || !layout?.stops || !railOptions().has(id)) return;
+    const origin = railOrigin();
+    if (!route.some(p => p.id === id)) update(directory,floor,id,false,null,currentEnvironment);
+    const stop = layout.stops.find(s => s.id === id);
+    if (!stop) return;
+    const dest = route[stop.index];
+    canvas.focus({ preventScroll: true });
+    lastStop = undefined;
+    model = null;
+    if (reducedMotion?.matches || Math.abs(stop.z - origin) < .8) return arrive(stop.index,id==="transit");
+    ride = journey(origin,stop);
+    rideAction = { id: "ride", action: "Skip ride", label: stop.index ? dest.label : "Main entrance",
+      caption: orbital ? "Station maglev" : "Campus tram" };
+    nearby = null;
+    input.reset();
+    hud.ride(true);
+    hud.progress(0);
+    hud.show(rideAction);
+    avatar.seat(true);
+    pitch = 0;
+    lastTime = 0;
+    rendering.invalidate();
+    wake();
+  }
+  function alight() {
+    const stop = layout.stops.find(s => s.id === ride.id);
+    if (!stop || !stop.index) return home();
+    tram.place(ridePose(ride,ride.duration),route[stop.index].design?.accent);
+    arrive(stop.index);
+  }
+  function drive(dt) {
+    ride.time += dt;
+    if (ride.time >= ride.duration || reducedMotion?.matches) { alight(); return; }
+    const pose = ridePose(ride,ride.time);
+    const {x,z,yaw,progress} = pose;
+    const dest = route.find(p => p.id === ride.id);
+    tram.place(pose,dest?.design?.accent);
+    const dx = Math.sin(yaw), dz = Math.cos(yaw);
+    avatar.root.position.set(x-.16*dx,.896,z-.16*dz);
+    avatar.root.rotation.y = yaw;
+    avatar.animate({time:elapsed,speed:0,verticalVelocity:0,grounded:true});
+    avatar.root.visible = !first;
+    shadow.visible = false;
+    Object.assign(player,{x,z,y:.48,yaw:Math.PI-yaw,vx:dx*pose.speed,vz:dz*pose.speed});
+    hud.progress(progress);
+    const tilt = ride.side * THREE.MathUtils.smoothstep(progress,.72,1);
+    if (first) {
+      perspective.position.set(x-dx*.197,1.681,z-dz*.197);
+      perspective.lookAt(x+dx*3+tilt*2,.87,z+dz*3);
+    } else {
+      // Follow inside the door jambs. The low angle keeps the whole seat
+      // in view underneath the lintel, even on portrait screens.
+      const follow = width < height ? 3.72 : 4.23;
+      const lateral = Math.sin(progress*Math.PI)*.74;
+      const cx = clamp(x-dx*2.15 + lateral*dz,-1.43,1.43);
+      const cz = clamp(z-dz*follow,-10.85,15.5);
+      perspective.position.set(cx,2.38,cz);
+      perspective.lookAt(x+dx*.89+tilt*1.04,1.15,z+dz*.89);
+    }
+    return perspective;
+  }
   function find() {
     const kiosk = route[0];
     if (!kiosk) return;
@@ -192,12 +291,17 @@ export function createGame(canvas, host, { theme, mode, build }) {
     floor = nextFloor;
     if (travel || changed) model = chosenModel == null ? null : { id: target, value: chosenModel };
     const previous = route[checkpoint]?.id;
-    const nextRoute = routeFor(directory, floor, target, theme, environment);
+    // A background refresh must keep the extension bay occupied while its
+    // passenger is en route. Explicit navigation always takes precedence.
+    const pinned = !changed && !travel && ride && directory.places.get(ride.id);
+    const stay = pinned && (pinned.floor == null || pinned.floor === floor) &&
+      (pinned.environment == null || pinned.environment === environment);
+    const nextRoute = routeFor(directory, floor, stay ? pinned.id : target, theme, environment);
     route = changed ? nextRoute : keepPositions(route, nextRoute);
     // A disappearing desk must never hand a pending action to the next
     // occupant of that bay. Return a stationary visitor to the directory.
     // Keep a passer-by, a jump, a stair trip or an active ride in motion.
-    const lostStop = player?.grounded && !player.vx && !player.vz && !player.stairTrip &&
+    const lostStop = !ride && player?.grounded && !player.vx && !player.vz && !player.stairTrip &&
       player.liftTarget == null && previous && nearby?.id === previous && !route.some((p) => p.id === previous);
     if (host.travel.active === "character") {
       host.travel.update(directory.destinations ?? directory.places, { from: `${route[0].label} · ${route[0].caption}` });
@@ -213,11 +317,11 @@ export function createGame(canvas, host, { theme, mode, build }) {
     const shape = JSON.stringify([
       currentEnvironment,
       floor,
-      route.map((p) => [p.id, p.kind, p.label, p.status]),
+      route.map((p) => [p.id, p.kind, p.label, p.status, p.design?.key, p.design?.accent, p.providerState, p.task?.type, p.task?.request, Math.min(3,p.task?.agents??0), p.equipment?.models.length, p.equipment?.agents]),
       (campus?.environments ?? []).map((e) => [e.id, e.label, e.offline, e.alarm, e.floorCount, e.threadCount,
         e.id === currentEnvironment ? e.floors.map((f) => [f.id, f.label]) : null]),
     ]);
-    const labels = JSON.stringify(route.map((p) => [p.id, p.label, p.status]));
+    const labels = JSON.stringify(route.map((p) => [p.id, p.label, p.status,p.cue,p.design?.key]));
     if (labels !== routeKey) {
       hud.setRoute(route);
       routeKey = labels;
@@ -225,11 +329,18 @@ export function createGame(canvas, host, { theme, mode, build }) {
     const rebuild = shape !== geometryKey;
     if (rebuild) {
       const nextLayout = build({ theme, dimension: side ? "2d" : "3d", destinations: route, campus });
+      if (tram) {
+        tram.mesh.visible = nextLayout.stops?.length > 1;
+        hud.railEnabled(tram.mesh.visible);
+        if (tram.mesh.visible) nextLayout.solids.push(tram.obstacle);
+      }
       nextLayout.obstacles = nextLayout.solids.concat(nextLayout.cameraWalls ?? []);
-      if (player && layout && !travel && !changed && !lostStop) reconcilePlayer(player, layout, nextLayout, previous);
+      if (player && !ride && layout && !travel && !changed && !lostStop) reconcilePlayer(player, layout, nextLayout, previous);
       release(layout?.root);
       layout = nextLayout;
       scene.add(layout.root);
+      rendering.prepare(layout.root);
+      rendering.invalidate();
       geometryKey = shape;
     } else {
       const env = campus?.environments.find((e) => e.id === currentEnvironment);
@@ -242,11 +353,21 @@ export function createGame(canvas, host, { theme, mode, build }) {
     });
     steam.setVents(runningVents, light);
     if (travel) arrive(Math.max(0, route.findIndex((p) => p.id === target)));
-    else if (!player || changed || lostStop) home();
+    else if (!player || changed || lostStop || (ride && !route.some(p => p.id === ride.id))) home();
+    else if (ride) {
+      const s = layout.stops.find(p => p.id === ride.id);
+      if (s.z !== ride.destination) {
+        const origin = ridePose(ride,ride.time).z;
+        ride = journey(origin,s);
+      }
+      const label = s.index ? route[s.index].label : "Main entrance";
+      if (rideAction.label !== label) rideAction = {...rideAction,label};
+    }
     else if (route[checkpoint]?.id !== previous) checkpoint = Math.max(0, route.findIndex((p) => p.id === previous));
     // A key already held when a live message arrives must never act on a
     // removed stop. Resolve its proximity again against the latest directory.
-    nearest();
+    if (!ride) nearest();
+    if (host.travel.active === "rail") host.travel.update(railOptions(), { from: route[0].caption });
     wake();
   }
   function change() {
@@ -268,7 +389,9 @@ export function createGame(canvas, host, { theme, mode, build }) {
     wake();
   }
   function interact() {
+    if (ride && !blocked()) return alight();
     if (!nearby || blocked() || !hud.shows(nearby)) return;
+    if (nearby.kind === "rail") return railDirectory();
     if (nearby.kind === "travel") return find();
     if (nearby.kind === "stairs") {
       player.takeStairs = true;
@@ -287,7 +410,7 @@ export function createGame(canvas, host, { theme, mode, build }) {
     (directory.destinations ?? directory.places).get(nearby.id)?.activate?.(model?.id === nearby.id ? model.value : null);
   }
   function look(dx, dy) {
-    if (platform || !player) return;
+    if (platform || !player || ride) return;
     // Compass bearings increase clockwise, just like E and mouse-right.
     player.yaw += dx;
     turned ||= !!dx;
@@ -310,6 +433,9 @@ export function createGame(canvas, host, { theme, mode, build }) {
       nearby = route[i];
       checkpoint = i;
     });
+    if (!nearby && tram?.mesh.visible && distance(player,tram.mesh.position) < 1.88) {
+      nearby = {id:"tram",kind:"rail",label:orbital ? "Station maglev" : "Campus tram",action:"Choose stop"};
+    }
     if (!nearby && layout.portals?.length) {
       let bestPortal = 2.25;
       for (const portal of layout.portals) {
@@ -431,9 +557,10 @@ export function createGame(canvas, host, { theme, mode, build }) {
     try {
       const dt = lastTime ? clamp((now - lastTime) / 1000, 0, .08) : 1 / 60;
       elapsed += dt;
-      const walking = move(dt);
-      const camera = cameraForPlayer(dt);
-      const moving = walking || cameraSettling;
+      const railCamera = ride && drive(lastTime ? clamp((now-lastTime)/1000,0,.24) : dt);
+      const walking = railCamera || move(dt);
+      const camera = railCamera || cameraForPlayer(dt);
+      const moving = Boolean(walking || cameraSettling);
       // A large prompt can cover the player's feet on a short display.
       // Shift the projection, leaving collision probes and jump physics alone.
       const offset = first ? 0 : clamp(hud.actionInset - height * .32, 0, height * .22);
@@ -445,10 +572,11 @@ export function createGame(canvas, host, { theme, mode, build }) {
       const animated = steam.fullFrame(ambient === "vivo" && !host.relogioManual, camera, now);
       const ratio = budget(width, height, nativeRatio, light, moving, lastTime && now - lastTime);
       if (ratio !== renderer.getPixelRatio()) renderer.setDrawingBufferSize(width, height, ratio);
-      renderer.render(scene, camera);
+      rendering.render(camera, { now, moving: Boolean(moving), light, focus: avatar.root.position,
+        radius: platform ? 18 : 16, motion: ambient });
       draws++;
       const points = [];
-      layout.anchors.forEach((a, i) => {
+      if (!ride) layout.anchors.forEach((a, i) => {
         // Do not project indoor labels through the entrance facade.
         if (!platform && player.z > 6.15 && a.labelZ < 5.4) return;
         if (platform && Math.abs(a.y - player.y) > 2.12) return;
@@ -469,8 +597,8 @@ export function createGame(canvas, host, { theme, mode, build }) {
         point.set(player.x, player.y + 1.86, player.z).project(camera);
         head = { x: (point.x + 1) * width / 2, y: (1 - point.y) * height / 2, r: height * .057 };
       }
-      hud.draw(points, nearby, width, height, head, moving, now);
-      if (lastStop !== nearby?.id) {
+      hud.draw(points, rideAction ?? nearby, width, height, head, moving, now);
+      if (!ride && lastStop !== nearby?.id) {
         lastStop = nearby?.id;
         host.onApproach?.(nearby);
       }
@@ -492,8 +620,10 @@ export function createGame(canvas, host, { theme, mode, build }) {
       boomLength, avatarVisible: avatar.root.visible, facing: avatar.root.rotation.y,
       viewDirection: (side ? flat : perspective).getWorldDirection(new THREE.Vector3()).toArray(),
       steam: steam.stats(covered || suspended || document.hidden),
-      coberta: covered, suspended, calls: renderer.info.render.calls, nearby: nearby?.id,
+      coberta: covered, suspended, calls: rendering.effects.totalCalls, effects: { ...rendering.effects }, nearby: nearby?.id,
       route: route.map((p) => p.id),
+      tram: tram && {x:tram.mesh.position.x,z:tram.mesh.position.z,stops:layout.stops,
+        destination:ride?.id ?? null, progress:ride ? ridePose(ride,ride.time).progress : null},
     }),
     dispose() {
       disposed = true;
@@ -503,9 +633,10 @@ export function createGame(canvas, host, { theme, mode, build }) {
       observer.disconnect();
       unwatch();
       hud.dispose();
-      studioEnv?.dispose();
+      rendering.dispose();
       release(avatar.root);
       release(shadow);
+      release(tram?.mesh);
       release(steam.mesh);
       release(layout?.root);
       renderer.dispose();

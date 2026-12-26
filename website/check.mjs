@@ -44,8 +44,18 @@ async function viewport(width, height) {
   await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 700 });
   await read("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))");
 }
+async function openChangelog() {
+  await read("document.querySelector('.version').click()");
+  await wait(`(() => {
+    const box = document.querySelector('#changelog').getBoundingClientRect();
+    const heading = document.querySelector('#news-title').getBoundingClientRect();
+    const padding = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop);
+    return location.hash === '#changelog' && box.top >= -1 && box.top <= padding + 1 &&
+      heading.top >= 0 && heading.bottom <= innerHeight;
+  })()`);
+}
 async function checkWidth() {
-  const containers = "html,body,main,header,footer,.wrap,.views,.gallery,.files,.files a,.downloads,.code-title,pre,"
+  const containers = "html,body,main,header,footer,.wrap,.news>div,.views,.gallery,.files,.files a,.downloads,.code-title,pre,"
     + "summary,figcaption,footer .links,footer .links a,.credits,.credits p";
   const overflow = await read(`[...document.querySelectorAll("${containers}")].filter(
     el=>el.scrollWidth>el.clientWidth+1).map(el => [el.tagName,el.className, el.scrollWidth, el.clientWidth])`);
@@ -71,6 +81,11 @@ try {
   for (const file of ["LICENSE", "THIRD_PARTY_NOTICES.md"]) {
     assert.ok(credits.includes(`${source}v${version}/${file}`), `Missing versioned ${file}`);
   }
+  assert.equal(await read("document.querySelector('.version').hash"), "#changelog");
+  assert.equal(await read("document.querySelector('#changelog .text-link').href"), source + "v" + version + "/CHANGELOG.md");
+  assert.ok((await read("document.querySelector('#changelog').innerText")).includes(version));
+  assert.ok(readFileSync(join(root, "CHANGELOG.md"), "utf8").includes("## " + version + "\n"));
+  assert.ok(readFileSync(join(root, "pagina/index.html"), "utf8").includes("What’s new in Campus <span>" + version + "</span>"));
   const guides = links.filter(link => new URL(link).pathname.includes("/docs/"));
   const paths = ["install.md", "install.md#run-from-source", "embed.md", "embed.md#mount-a-panel",
     "integration.md", "support.md", "tools.md#what-each-tool-supplies", "tools.md#host-and-privacy-settings", "prompts.md"];
@@ -125,6 +140,10 @@ try {
     await viewport(width, height);
     await read("scrollTo(0,0)");
     if ([390, 1025, 768].includes(width)) await shot("home-" + width);
+    if ([1440, 390, 320].includes(width)) {
+      await openChangelog();
+      await shot("changelog-" + width);
+    }
     for (const name of views) {
       await read(`document.querySelector('[value="${name}"]').click()`);
       assert.deepEqual(await read(active), ["view-" + name]);
@@ -150,6 +169,8 @@ try {
   assert.equal(await read("getComputedStyle(document.documentElement).fontSize"), "32px");
   for (const width of [390, 320]) {
     await viewport(width, 844);
+    await openChangelog();
+    await shot("changelog-large-" + width);
     for (const name of views) {
       await read(`document.querySelector('label[for="show-${name}"]').click()`);
       assert.deepEqual(await read(active), ["view-" + name]);

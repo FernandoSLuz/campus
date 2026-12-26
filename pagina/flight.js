@@ -1,8 +1,6 @@
 import * as THREE from "three";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { starMap } from "./star-map.js";
+import { createRendering } from "./rendering.js";
 import { controls } from "./play-controls.js";
 import { roomKey, providerKey, projectKey, environmentKey } from "./play-directory.js";
 import { pixelDensity, movementBudget, nomeDoRenderizador, perfilDeDesenho, watchViewport } from "./perfil.js";
@@ -24,8 +22,6 @@ export function start(canvas, host, { theme }) {
   let cockpitMode = params.get("camera") === "cockpit";
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !light && profile.antialias, powerPreference: "high-performance" });
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
 
   const scene = new THREE.Scene();
   const mapCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.05, 420);
@@ -48,36 +44,7 @@ export function start(canvas, host, { theme }) {
   rim.position.copy(SUN_DIR).multiplyScalar(-25);
   scene.add(new THREE.HemisphereLight(0xd2e4ff, 0x162244, 0.88), sun, rim);
 
-  // The mobile path draws the sky, atmosphere and engine glow directly.
-  // Keep the extra HDR buffers only for desktop GPUs with float attachments.
-  let composer = null, renderPass = null;
-  function releaseComposer() {
-    if (!composer) return;
-    // EffectComposer owns its targets. Each pass owns additional resources.
-    for (const pass of composer.passes) pass.dispose?.();
-    composer.dispose();
-    renderPass = composer = null;
-  }
-  function configureComposer() {
-    if (profile.software || light || width < 760 || height < 510 ||
-      matchMedia("(pointer: coarse)").matches || !renderer.extensions.has("EXT_color_buffer_float")) {
-      releaseComposer();
-      return;
-    }
-    try {
-      if (!composer) {
-        composer = new EffectComposer(renderer);
-        renderPass = new RenderPass(scene, camera);
-        composer.addPass(renderPass);
-        composer.addPass(new UnrealBloomPass(new THREE.Vector2(width, height), .36, .44, .88));
-        composer.addPass(new OutputPass());
-      }
-      composer.setPixelRatio(renderer.getPixelRatio());
-      composer.setSize(width, height);
-    } catch {
-      releaseComposer();
-    }
-  }
+  const rendering = createRendering(renderer,scene,{ theme, mode: "flight", sun, profile, subject: ship.root.children[0] });
 
   const forecast = new THREE.Vector3();
   const arm = new THREE.Vector3(), axis = new THREE.Vector3(), swivel = new THREE.Quaternion();
@@ -88,7 +55,14 @@ export function start(canvas, host, { theme }) {
   let aimX = 0, aimY = 0, smoothFov = 56, smoothChaseLag = 0;
   let boomLift = 0, boostTravel = 0, cameraSettling = false;
 
-  const hud = flightHUD(canvas, { go, travel: host.travel, wake });
+  const reduced = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
+  const chartView = starMap(canvas,{active:()=>overview && !blocked(),wake,signal,
+    animate:()=>ambient !== "parado" && !host.relogioManual && !reduced?.matches});
+  function steerTo(id) {
+    if (overview && chartView.target(points.find(p=>p.node.id===id),width,height)) return;
+    go(id);
+  }
+  const hud = flightHUD(canvas, { go:steerTo, travel: host.travel, wake, zoom:chartView.zoom });
   const input = controls(canvas, hud, {
     platform: true,
     flight: true,
@@ -118,6 +92,7 @@ export function start(canvas, host, { theme }) {
     if (atlas && !frame && !blocked()) frame = requestAnimationFrame(draw);
   }
   function pause() {
+    chartView.stop();
     clearTimeout(timer);
     cancelAnimationFrame(frame);
     frame = last = lastEffectFrame = 0;
@@ -136,7 +111,6 @@ export function start(canvas, host, { theme }) {
     height = canvas.clientHeight;
     if (!width || !height) return;
     renderer.setDrawingBufferSize(width, height, pixelDensity(width, height, devicePixelRatio, light));
-    configureComposer();
     wake();
   }
   canvas.addEventListener("campus:resolution", resize, { signal });
@@ -158,7 +132,7 @@ export function start(canvas, host, { theme }) {
     host.aoSuspender(true);
   }, { signal });
   canvas.addEventListener("webglcontextrestored", () => {
-    releaseComposer();
+    rendering.restore();
     background.invalidate();
     cockpit.invalidate();
     suspended = false;
@@ -217,6 +191,8 @@ export function start(canvas, host, { theme }) {
       disposeTree(system);
       system = replacement;
       scene.add(system);
+      rendering.prepare(system);
+      rendering.invalidate();
       orbitBuilds++;
       const stations = nextOrbits.bodies.filter((n) => n.kind === "provider").length;
       if (stations > signals.capacity) {
@@ -231,6 +207,7 @@ export function start(canvas, host, { theme }) {
   }
 
   function jump(id, chosenModel) {
+    rendering.invalidate();
     const body = atlas?.bodies.get(id);
     if (!body) return false;
     const next = atlas.bodies.get(planetKey(body.environment)) ?? planet;
@@ -279,6 +256,8 @@ export function start(canvas, host, { theme }) {
   function change() {
     if (blocked()) return;
     overview = !overview;
+    chartView.reset();
+    rendering.invalidate();
     if (overview) input.releaseLock();
     pause();
     points = [];
@@ -300,6 +279,8 @@ export function start(canvas, host, { theme }) {
       worlds = createPlanets(atlas.planets, theme, background.field, timeUniform);
       lanes = createJumpLanes(atlas.planets, theme);
       scene.add(worlds, lanes);
+      rendering.prepare(worlds);
+      rendering.prepare(lanes);
       worldsKey = key;
     }
     const next = atlas.bodies.get(moonKey(nextFloor));
@@ -354,9 +335,12 @@ export function start(canvas, host, { theme }) {
     const rightZ = -Math.sin(pilot.heading);
 
     if (overview) {
-      const cx = (bounds.right + bounds.left) / 2;
-      const cz = (bounds.front + bounds.back) / 2;
-      const span = Math.max((bounds.right - bounds.left - 24) / ratio, bounds.front - bounds.back - 23, 36);
+      const fit = Math.max((bounds.right-bounds.left-24)/ratio,bounds.front-bounds.back-23,36);
+      const view = chartView.pose;
+      const cx = (bounds.right + bounds.left)/2 + view.x*fit*ratio;
+      const cz = (bounds.front + bounds.back)/2 + view.y*fit*Math.hypot(36,29)/36;
+      const span = fit*view.span;
+      cameraSettling = chartView.moving;
       camera.top = span / 2;
       camera.bottom = -camera.top;
       camera.right = camera.top * ratio;
@@ -451,7 +435,8 @@ export function start(canvas, host, { theme }) {
 
     const scale = camera.projectionMatrix.elements[5] * height / 2;
     let count = 0;
-    const visible = overview ? atlas.planets : orbits.bodies;
+    const span = chartView.pose.span;
+    const visible = overview && span>.72 ? atlas.planets : orbits.bodies;
     // The chase camera swings around a stationary pilot. Use its actual
     // displacement to anticipate occultation, ignoring cuts and warp jumps.
     forecast.subVectors(camera.position, forecast);
@@ -459,6 +444,8 @@ export function start(canvas, host, { theme }) {
     else forecast.set(pilot.vx, pilot.vy, pilot.vz);
     forecast.multiplyScalar(.24).add(camera.position);
     for (const node of visible) {
+      if (overview && node.kind !== "planet" && (node.kind==="moon" ? span>.72 :
+          node.kind==="provider" ? span>.48 : span>.32)) continue;
       view.set(node.x, node.y, node.z).applyMatrix4(camera.matrixWorldInverse);
       const depth = overview ? 1 : -view.z;
       if (!overview && depth <= 0.35) continue;
@@ -503,6 +490,8 @@ export function start(canvas, host, { theme }) {
     frame = 0;
     if (!width || !height || blocked()) return;
     try {
+      const arrived = overview && chartView.step(now);
+      if (arrived) go(arrived);
       const command = input.sample();
       command.aimX = aimX;
       const dt = last ? Math.min(0.085, (now - last) / 1000) : 1 / 60;
@@ -548,13 +537,12 @@ export function start(canvas, host, { theme }) {
       });
 
       const native = pixelDensity(width, height, devicePixelRatio, light);
-      const density = budget(width, height, native, light, moving, last && now - last);
+      const density = budget(width, height, native, light, moving || overview && chartView.moving, last && now - last);
       if (renderer.getPixelRatio() !== density) {
         renderer.setDrawingBufferSize(width, height, density);
-        composer?.setPixelRatio?.(density);
       }
 
-      system.visible = !overview;
+      system.visible = true;
       if (lanes) lanes.visible = overview;
       // A still scene may have only one frame. Finish the lens adjustment
       // immediately instead of creeping toward its target on each refresh.
@@ -570,12 +558,7 @@ export function start(canvas, host, { theme }) {
       }
 
       const animate = signals.update(orbits.bodies, now, ambientMotion && !overview);
-      if (composer && !overview) {
-        renderPass.camera = camera;
-        composer.render();
-      } else {
-        renderer.render(scene, camera);
-      }
+      rendering.render(camera, { now, moving: moving || cameraSettling || !!aimX || !!aimY, light, cockpit: cockpit.root.visible, motion: ambient });
       draws++;
 
       if (!overview) {
@@ -591,6 +574,13 @@ export function start(canvas, host, { theme }) {
           p.rank = priority + (n.kind === "planet" || n.id === nearby?.id ? 32 : 0) + retained + Math.min(p.r * .06, 3) - p.depth * .083;
         }
         points.sort((a, b) => b.rank - a.rank || a.depth - b.depth);
+      }
+      if (overview && chartView.pose.span<=.72) {
+        // Give one station a chance at a legible slot before filling the
+        // chart with moon labels. Keep waiting projects ahead of idle ones.
+        const priority = {planet:7,request:6,provider:4,moon:2,room:1,archive:0};
+        const rank = p => p.node.kind==="moon" && p.node.stats?.requests ? 5 : priority[p.node.kind];
+        points.sort((a,b)=>rank(b)-rank(a) || b.r-a.r);
       }
       const target = !overview && atlas.bodies.get(selected);
       const location = target && (orbits.byId.get(selected) ?? atlas.bodies.get(planetKey(target.environment)));
@@ -621,9 +611,9 @@ export function start(canvas, host, { theme }) {
     if (event.pointerType === "mouse" && !input.locked) canvas.toggleAttribute("data-sobre-sinal", !!pick(event));
   }, { signal });
   canvas.addEventListener("click", (event) => {
-    if (blocked() || input.locked) return;
+    if (blocked() || input.locked || (overview && chartView.consumed)) return;
     const hit = pick(event);
-    if (hit) go(hit.node.id);
+    if (hit) steerTo(hit.node.id);
   }, { signal });
 
   return {
@@ -658,8 +648,8 @@ export function start(canvas, host, { theme }) {
     medidas: () => ({
       mode: "flight", theme, ambient, pilot: { ...pilot }, planetCount: atlas?.planets.length ?? 0,
       ship: { ...silhouette }, eye: camera.position.toArray(), fov: pilotCamera.fov, effectTime: timeUniform.value,
-      overview, cockpit: cockpitMode, bloom: Boolean(composer && !overview), pointerLocked: input.locked,
-      selected, nearby: nearby?.id, coberta: covered, suspended, draws, calls: renderer.info.render.calls,
+      overview, chart: { ...chartView.pose, moving:chartView.moving }, cockpit: cockpitMode, bloom: rendering.effects.passes > 0, pointerLocked: input.locked,
+      selected, nearby: nearby?.id, coberta: covered, suspended, draws, calls: rendering.effects.totalCalls, effects: { ...rendering.effects },
       pulses: signals.mesh.count, route: nodes.map((n) => n.id),
       projected: points.map((p) => p.node.id), orbitBuilds, systemId: planet?.id, orbitSize: orbits?.bodies.length ?? 0,
       systemCount: orbits?.systems.size ?? 0, pixelRatio: renderer.getPixelRatio(),
@@ -672,7 +662,7 @@ export function start(canvas, host, { theme }) {
       observer.disconnect();
       unwatch();
       hud.dispose();
-      releaseComposer();
+      rendering.dispose();
       background.dispose();
       cockpit.dispose();
       disposeTree(ship.root);

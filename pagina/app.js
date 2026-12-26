@@ -16,6 +16,8 @@ import { workspaceDirectory, roomKey, projectKey, providerKey, environmentKey } 
 import { travelPanel } from "./travel.js";
 import { leaveFor, takeArrival } from "./waypoint.js";
 import { embedded, isSessionView, sourcePath } from "./source.js";
+import { sourceView, sourceScreen } from "./sources.js";
+import { agentPanel } from "./agents.js";
 import { toolPicker } from "./tools.js";
 import { capabilitiesFor, toolFor, sessionCount } from "/nucleo/tools.js";
 
@@ -37,7 +39,7 @@ if (!embedded && parametros.get("desktop") === "1" && !document.documentElement.
 }
 // An explicit tool link already identifies a single source. With no source,
 // ask the host for capabilities only. A demo-only host keeps the original URL.
-let inventory = embedded ? { singleSource: true } : null;
+let inventory = embedded || document.documentElement.dataset.projects ? { singleSource: true } : null;
 if (!embedded && !document.documentElement.dataset.staticDemo && !parametros.has("tool")) {
   try {
     const response = await fetch("/tools.json", { cache: "no-store", signal: AbortSignal.timeout(6000) });
@@ -72,6 +74,10 @@ function currentStop() {
   return null;
 }
 function navigate(url) {
+  if (estado.mundo?.modo==="projects") {
+    if (estado.mundo.sourceId) url.searchParams.set("source",estado.mundo.sourceId.slice(6));
+    else url.searchParams.delete("source");
+  }
   url.searchParams.delete("view");
   if (embedded) {
     const id = currentStop();
@@ -179,11 +185,82 @@ function descrever(container, campos) {
 }
 escreverTextosFixos();
 
+// Read the current directory when the guide opens. Examples follow the
+// selected floor, including installations without threads or live usage.
+function worldKey() {
+  const key = el("world-key"), m = estado.mundo;
+  key.hidden = !m;
+  if (!m) return;
+  const places = mapDirectory();
+  const here = places.get(currentStop());
+  const project = m.projetos.find(p => p.id === (here?.floor ?? estado.andar));
+  const env = m.ambientes.find(a => a.id === (here?.environment ?? project?.ambiente)) ??
+    m.ambientes.find(a => a.local) ?? m.ambientes[0];
+  // A rack can serve several projects. Use an example from that provider
+  // on this machine, or leave the task empty when no thread belongs to it.
+  const projects = m.projetos.filter(p => p.ambiente === env?.id);
+  const projectIds = new Set(projects.map(p => p.id));
+  const floorId = projectIds.has(project?.id) ? project.id : projects[0]?.id;
+  const matching = noAndar(m).filter(r => projectIds.has(r.projeto) &&
+    (!here?.provider || r.provedor === here.provider));
+  const local = matching.filter(r => r.projeto === floorId);
+  const rooms = here?.provider && !local.length ? matching : local;
+  const room = rooms.find(r => r.id === here?.room) ?? rooms.find(r => r.pedido) ??
+    rooms.find(r => r.estado === "trabalhando" && r.processing !== false) ?? rooms[0];
+  const floor = projects.find(p => p.id === (room?.projeto ?? floorId));
+  const sample = room && places.get(roomKey(room.id));
+  const providers = m.provedores.filter(p => !p.ambiente || p.ambiente === env?.id);
+  const [title, machine, level, desk, rack] = {
+    flight: ["Flight", "Planet", "Moon", "Satellite", "Station"],
+    platform: ["Platform", "Building", "Stage", "Studio", "Server"],
+    explore: ["Explore", "Building", "Floor", "Desk", "Server"],
+    isometric: ["Isometric", "Building", "Floor", "Room", "Rack"],
+  }[mode];
+  function make(tag, text) {
+    const item = document.createElement(tag);
+    item.textContent = text;
+    return item;
+  }
+  const titleNode = make("h3", title + " map key");
+  const list = document.createElement("ol");
+  for (const [object, source, example] of [
+    [machine, "Environment", env?.nome], [level, "Project", floor?.nome],
+    [desk, isSessionView(m) ? "Session" : "Thread", sample?.label],
+    [rack, "Provider", places.get(providerKey(here?.provider ?? (room ? room.provedor : providers[0]?.id)))?.label],
+  ]) {
+    const li = document.createElement("li");
+    li.append(make("strong", object), make("span", source), make("bdi", example || "—"));
+    list.append(li);
+  }
+  key.replaceChildren(titleNode, list);
+  const cue = sample?.task;
+  if (cue?.task || cue?.request || cue?.agents) {
+    const p = make("p", [cue.title, cue.signal].filter(Boolean).join(" · "));
+    p.dir = "auto";
+    key.append(p);
+  }
+  if (!providers.length) return;
+  const links = document.createElement("div");
+  for (const provider of providers) {
+    const b = make("button", "");
+    b.type = "button";
+    identificarCentro(b, provider);
+    b.append(make("bdi", nomeDoCentro(provider)));
+    b.addEventListener("click", () => {
+      el("guia").close();
+      verProvedor(provider.id);
+    });
+    links.append(b);
+  }
+  key.append(make("h3", "Visit a provider"), links);
+}
+
 // As fichas modais mantêm o foco, o botão de saída e o texto integral
 // disponíveis por teclado, mesmo com a coluna lateral escondida.
 for (const [botao, id] of [["localizar", "local"], ["abrir-guia", "guia"], ["abrir-andares", "pisos"]]) {
   const folha = el(id);
   el(botao).addEventListener("click", () => {
+    if (id === "guia") worldKey();
     folha.showModal();
     folha.scrollTop = 0;
     if (id === "pisos") {
@@ -288,6 +365,8 @@ function semLeitura(mundo) {
     const tool = toolFor(mundo);
     if (capabilitiesFor(mundo).isolated) {
       if (motivo) return tool.name + " · " + motivo;
+      if (!mundo.totais.threads && mundo.modo==="projects") return mundo.ambientes[0]?.alcancavel===false
+        ? "Source unavailable. Choose another source." : "No saved sessions here. Open Sources to see projects.";
       if (!mundo.totais.threads) return "No sessions in this workspace yet. Waiting for the host.";
     }
     if (motivo) return `${tool.name} · ${motivo} ${tool.setup} Select Campus to switch tools.`;
@@ -522,6 +601,7 @@ function desenharAndares() {
 function atualizarTopo() {
   const m = estado.mundo;
   if (!m) return;
+  agents.update(estado);
   const vista = estado.cena?.nivel?.() ?? null;
   let partes, detalhe;
   const acao = el("acao-local");
@@ -651,7 +731,29 @@ function mundoDaVista(mundo) {
   return { ...mundo, projetos: [...mundo.projetos, vista] };
 }
 
-function receber({ mundo, mudancas }) {
+let selectedSource = parametros.has("source") ? "local-"+parametros.get("source") : "";
+function chooseSource(id) {
+  if (!estado.fullWorld || id===(estado.mundo.sourceId || "")) return;
+  if (id && !estado.fullWorld.ambientes.some(e=>e.id===id)) return;
+  selectedSource=id;
+  // Local filtering is not a change of connectivity or an agent event.
+  estado.semEventos=true;
+  estado.rack=estado.emptyEnvironment=estado.pinnedFloor=null;
+  estado.atual=estado.andar=null;
+  receber({mundo:estado.fullWorld,mudancas:[{tipo:"tudo"}]},true);
+  if (location.protocol!=="file:") {
+    const url=new URL(location.href);
+    if (id) url.searchParams.set("source",id.slice(6));
+    else url.searchParams.delete("source");
+    history.replaceState(history.state,"",url);
+  }
+}
+function receber({ mundo, mudancas }, localChange=false) {
+  if (mundo.modo==="projects") {
+    estado.fullWorld=mundo;
+    mundo=sourceView(mundo,selectedSource);
+    if (mundo.sourceId) mudancas=[{tipo:"tudo"}];
+  }
   const antes = estado.mundo;
   // Primeiro mundo, ou o primeiro depois de reconectar (aba que volta): ninguém entra andando.
   const eventos = estado.semEventos ? [] : entradasESaidas(antes, mundo);
@@ -659,13 +761,17 @@ function receber({ mundo, mudancas }) {
   if (isSessionView(mundo) && (!antes || antes.sourceName !== mundo.sourceName)) describeLocalTool(mundo);
   registrar(eventos);
   estado.mundo = mundo;
-  estado.desconectado = false;
+  if (!localChange) estado.desconectado = false;
   el("find").disabled = false;
   refreshDirectory();
-  estado.tentativa = 0;
-  painelUso.atualizar(mundo);
+  if (!localChange) estado.tentativa = 0;
+  painelUso.atualizar(mundo,estado.desconectado);
   archive.update(mundo);
   tools.update(mundo);
+  if (mundo.modo==="projects") {
+    el("proximo").querySelector("span").textContent="Sources";
+    el("travel-kind").querySelector('[value="environment"]').textContent="Sources";
+  }
   const noProviders = isSessionView(mundo) && !mundo.provedores.length;
   el("atalhos").querySelector('[data-destino="catalogo"]').hidden = noProviders;
   const kind = el("travel-kind");
@@ -696,7 +802,7 @@ function receber({ mundo, mudancas }) {
     estado.rack = null;
     estado.andar = andarEmFoco(mundo, estado.atual);
   }
-  aviso(semLeitura(mundo) ?? estado.erroDaCena);
+  aviso(estado.desconectado ? T.semServidor : semLeitura(mundo) ?? estado.erroDaCena);
   desenharAndares();
   // Quem usa leitor de tela ouve só o que é com ele: um pedido que entrou na fila.
   if (antes && !antes.loadingLinked) {
@@ -841,6 +947,13 @@ function describeLocalTool(world) {
     button.querySelector("kbd").hidden = true;
     button.querySelector("path").setAttribute("d", "M4 7h16l-4-4M20 17H4l4 4");
   }
+  if (world.modo==="projects") {
+    button.setAttribute("aria-controls","agent-board");
+    button.setAttribute("aria-label","Sources");
+    button.title="Sources";
+    button.querySelector("span").textContent="Sources";
+    button.querySelector("path").setAttribute("d","M5 19v-2a5 5 0 0 1 10 0v2M13 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0M17 5a3 3 0 0 1 0 6M17 13q4 1 4 6");
+  }
   el("atalhos").querySelector('[data-destino="mesa"]').textContent = "Source";
   el("atalhos").querySelector('[data-destino="salas"]').textContent = "Sessions";
   const kind = el("travel-kind");
@@ -858,7 +971,12 @@ function describeLocalTool(world) {
       el(legend).querySelector('[data-estado="encerrada"]')?.parentElement?.remove();
     }
   }
-  descrever(el("guide-source"), isolated ? [
+  descrever(el("guide-source"), world.modo==="projects" ? [
+    [tool.name,tool.reads+"."],
+    ["Sources","Choose an app, then a project and harness. All sources counts each verified native session once. A shared session can appear in both apps."],
+    ["Tools","Available here applies to one session. Observed shows sampled calls. Configured integrations may be disabled."],
+    ["Saved","No recent activity signal. Open History for sessions outside the map."],
+  ] : isolated ? [
     [tool.name, "Read-only workspace. The host chooses which sessions, requests and limits to share."],
     ["Requests", "Press N to find a request. Answer it in the original tool."],
     ["History", "Open History to browse sessions the host marked as archived."],
@@ -873,7 +991,7 @@ function describeLocalTool(world) {
     el(id).textContent = "Use the arrow keys to navigate the list. Press / to find a destination or ? for this guide.";
   }
 }
-el("proximo").addEventListener("click", () => capabilitiesFor(estado.mundo).requests ? proximoPedido(true) : tools.open());
+el("proximo").addEventListener("click", () => capabilitiesFor(estado.mundo).requests ? proximoPedido(true) : estado.mundo?.modo==="projects" ? agents.open() : tools.open());
 el("voltar-campus")?.addEventListener("click", () => {
   if (mode !== "isometric") return switchMode("isometric");
   if (!chamarCena((c) => c.irPara?.({ nivel: "campus" }))) return;
@@ -1066,6 +1184,12 @@ for (const radio of document.querySelectorAll('input[name="movimento"]')) {
 
 // O painel da tela do computador (pagina/tela.js). Ele cobre a cena: aberto, a cena para o laço; ao
 // fechar (botão, Esc, clique fora), ela redesenha e volta a animar, e o foco volta a quem abriu.
+const agents = agentPanel({
+  chooseSource, history: (id,term,harness)=>archive.show(id,term,harness),
+  visit: project => visitLocation(project.ambiente,project.id),
+  focus: id => { escolherNoDesenho(id); if (matchMedia("(max-width: 760px)").matches) window.scrollTo(0,0); },
+  cover: covered => chamarCena(c=>c.cobrir(covered || !!document.querySelector("dialog[open]"))),
+});
 const archive = createArchive((covered) => chamarCena((c) => c.cobrir(covered)), embedded);
 const tools = toolPicker((covered) => chamarCena((c) => c.cobrir(covered || !!document.querySelector("dialog[open]"))));
 el("guide-choose").addEventListener("click", () => {
@@ -1121,7 +1245,7 @@ function updateScreenLink(room) {
 }
 const painelDaTela = criarTela({
   compose: parametros.get("tool") !== "snapshot" && !inventory?.singleSource,
-  readSession: embedded?.screen, actions: screenActions,
+  readSession: embedded?.screen, actions: screenActions, projectScreen: data=>sourceScreen(estado.mundo,data),
   aoFechar: () => estado.cena?.cobrir(painelUso.aberto()),
 });
 const painelUso = criarPainelDeUso({
@@ -1962,7 +2086,8 @@ export async function embeddedPanel() {
   if (!embedded) throw new Error("Expected an embedded viewer");
   await openingScene;
   let disposed = false;
-  let inView = !!window.frameElement?.getClientRects().length;
+  const frame = window.frameElement;
+  let inView = !!frame?.getClientRects().length;
   function syncVisibility() {
     if (disposed) return;
     const visible = inView && !document.hidden;
@@ -1970,11 +2095,15 @@ export async function embeddedPanel() {
     if (visible) ligarFluxo();
     else desligarFluxo();
   }
-  const visibility = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver((entries) => {
+  // Observe the same-origin host's frame. Scrolling to a desk below the
+  // canvas can move the entire root box outside its own viewport, even
+  // though the panel is still visible and must receive host updates.
+  const Observer = frame?.ownerDocument.defaultView?.IntersectionObserver;
+  const visibility = !Observer ? null : new Observer((entries) => {
     inView = entries.at(-1).isIntersecting;
     syncVisibility();
   });
-  visibility?.observe(document.documentElement);
+  visibility?.observe(frame);
   document.addEventListener("visibilitychange", syncVisibility);
   syncVisibility();
   function dispose() {

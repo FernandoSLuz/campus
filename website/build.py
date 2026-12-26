@@ -19,17 +19,17 @@ ASSETS = f"{REPO}/releases/download/v{VERSION}/"
 
 # The order is also the radio group's keyboard order.
 VIEWS = {
-    "isometric": ("Map", "See which rooms need your attention.",
-                  "Isometric map with fictional agents, two open requests and provider balances.",
+    "isometric": ("Map", "See which desks need your attention.",
+                  "Studio island with two pending requests and provider balances.",
                   "M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z M9 3v15 M15 6v15"),
-    "explore": ("Explore", "Walk around or use a travel station.",
-                "First-person view with a travel directory in an orbital station.",
+    "explore": ("Explore", "Walk in or ride the campus tram.",
+                "A character beside the green tram at the Studio entrance.",
                 "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M16 8l-2.5 5.5L8 16l2.5-5.5z"),
-    "platform": ("Platform", "Take the lift between project floors.",
-                 "Side view of a project lift, desks and server racks on two floors.",
+    "platform": ("Platform", "Check provider usage one floor above the desks.",
+                 "An astronaut beside Claude and Antigravity racks above the project desks.",
                  "M3 21h18 M5 21V7l7-4 7 4v14 M9 10h1m4 0h1m-6 4h1m4 0h1 M11 21v-3h2v3"),
-    "flight": ("Flight", "Fly between environments and their projects.",
-               "A ship approaching labeled projects and planets in space.",
+    "flight": ("Flight", "Navigate by radar and check your limits in flight.",
+               "Cockpit radar and provider gauges facing the ringed planet Lyra Station.",
                "M14 5c2-2 5-2 7-2 0 2 0 5-2 7l-6 6-5-5z M10 9H6l-3 4 5-1 M15 14v4l-4 3 1-5 M6 16l-3 4 4-2 M16 8h.01"),
 }
 LINUX = {

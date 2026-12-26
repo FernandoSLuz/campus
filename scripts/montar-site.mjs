@@ -29,7 +29,7 @@ writeFileSync(join(destino, "licenses.txt"), licenseNotices());
 for (const arq of PAGINA_ARQUIVOS) {
   let conteudo = readFileSync(join(RAIZ, "pagina", arq), "utf8");
   if (arq.endsWith(".js")) {
-    conteudo = conteudo.replaceAll('from "../nucleo/', 'from "/nucleo/').replaceAll("from '../nucleo/", "from '/nucleo/");
+    conteudo = conteudo.replaceAll('from "../pacotes/base/', 'from "/base/').replaceAll('from "../nucleo/', 'from "/nucleo/').replaceAll("from '../nucleo/", "from '/nucleo/");
   }
   writeFileSync(join(destino, arq), conteudo, "utf8");
 }

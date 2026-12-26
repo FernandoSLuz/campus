@@ -2,10 +2,11 @@
 // estados e ações pelo teclado. Nenhum texto recebido é interpretado como HTML.
 import { Vector3 } from "three";
 import { threadLink } from "./archive.js";
-import { historyCount, isSessionView, sessionCount } from "/nucleo/tools.js";
+import { capabilitiesFor, historyCount, isSessionView, sessionCount } from "/nucleo/tools.js";
+import { harnessOf, toolNames } from "./world-signals.js";
 import { T, percentual } from "/nucleo/textos.js";
 import { janelaComPeriodo, nomeDaJanela, requestDestination, voltaEmTexto } from "/nucleo/texto.js";
-import { compararUso, escopoDaJanela, otherReports, outputSummary } from "/nucleo/uso.js";
+import { compararUso, escopoDaJanela, nomeDoCentro, otherReports, outputSummary } from "/nucleo/uso.js";
 import { emblema, marcaDoProvedor } from "/base/identidades.js";
 import { modeloDaSala } from "/base/modelos.js";
 
@@ -406,6 +407,8 @@ function preencher(el, item) {
     const sinal = no("span", "estado");
     sinal.dataset.estado = item.estado;
     faixa.append(sinal);
+    const badge = item.marca && emblema(item.marca);
+    if (badge) faixa.append(badge);
   } else if (item.tipo === "rack" || item.tipo === "centros") faixa.append(emblema(item.marca) ?? no("span", "uso-icone"));
   else if (item.tipo === "predio" && !item.semSimbolo) faixa.append(no("span", "sinal-casa"));
   if (item.texto) faixa.append(no("b", "", item.texto));
@@ -500,6 +503,7 @@ export function criarSinalizacao(canvas, pedirQuadro) {
   }
   let abreviados, fonteDosNomes, ambienteDoResumo, resumoDoAmbiente, reports;
   const externalRequests = new Set();
+  const connectors = new Map(), recentTools = new Map();
   let alvos = [], objects = [], anterior, ultimaCamera, ultimaVista, mundoLido, trabalho, ativos, roomById;
   function atualizar(v, cam, eixos, noMundo, linhasDaPlaca, estreito, mapUsage = null) {
     const c = v.campus;
@@ -510,9 +514,20 @@ export function criarSinalizacao(canvas, pedirQuadro) {
     if (mundoLido !== v.mundoInteiro && v.mundoInteiro) {
       mundoLido = v.mundoInteiro;
       roomById = new Map(mundoLido.salas.map((s) => [s.id, s]));
+      const catalog = new Map(mundoLido.provedores.map(p => [p.id,p]));
+      connectors.clear();
+      recentTools.clear();
       externalRequests.clear();
       for (const s of mundoLido.salas) {
+        const p = catalog.get(s.provedor);
+        const harness = harnessOf(s,p,mundoLido.modo);
+        if (harness || p) connectors.set(s.id, {
+          nome: harness || nomeDoCentro(p),
+          marca: marcaDoProvedor(harness ? { nome: harness } : p),
+          instance: harness && p?.nome !== harness ? p?.nome : null,
+        });
         if (s.pedido && threadLink(requestDestination(s))) externalRequests.add(s.id);
+        if (s.observed?.length) recentTools.set(s.id, toolNames(s.observed)[0]);
       }
       resumoDoAmbiente = null;
       reports = null;
@@ -556,10 +571,10 @@ export function criarSinalizacao(canvas, pedirQuadro) {
         x: l * (1 + ponto.x) / 2, y: a * (1 - ponto.y) / 2, distancia: ponto.x ** 2 + ponto.y ** 2,
         prioridade: peso, opcoes, ancora, focusPin });
     }
-    function etiqueta(texto, { estado, extra, detalhe, saldos, teto = 206, fixa = false, minimo = 0, semSimbolo = false, destaque = false } = {}) {
+    function etiqueta(texto, { estado, extra, detalhe, saldos, teto = 206, fixa = false, minimo = 0, semSimbolo = false, destaque = false, marca } = {}) {
       // Margens, pictograma, indicação de clique e contador são
       // indivisíveis. Apenas o título e a linha secundária podem dobrar.
-      const bordas = (semSimbolo ? 40 : 66) + Math.max(0, Math.ceil(8 * (escala - 1))) + (extra ? largura(extra) + 8 : 0);
+      const bordas = (semSimbolo ? 40 : 66) + (marca ? 22 : 0) + Math.max(0, Math.ceil(8 * (escala - 1))) + (extra ? largura(extra) + 8 : 0);
       const natural = destaque ? Math.ceil(largura(texto) * 15 / 14) + bordas + 4 : largura(texto) + bordas;
       const secundaria = largura(detalhe) + 24;
       const larguraFinal = Math.min(Math.round(teto * escala), Math.max(minimo, natural, secundaria), l - 14);
@@ -567,7 +582,7 @@ export function criarSinalizacao(canvas, pedirQuadro) {
       const complemento = secundaria > larguraFinal && !!detalhe;
       const altura = (quebra ? 48 : 30) + (detalhe ? complemento ? 36 : 19 : 0)
         + (saldos?.length ?? 0) * 30 + (destaque ? 5 : 0);
-      return { texto, estado, detalhe, extra, saldos, fixo: fixa, quebra, complemento, semSimbolo,
+      return { texto, estado, detalhe, extra, saldos, marca, fixo: fixa, quebra, complemento, semSimbolo,
         l: larguraFinal, a: Math.ceil(altura * escala) };
     }
     if (c.mostrado) {
@@ -678,6 +693,8 @@ export function criarSinalizacao(canvas, pedirQuadro) {
       // room names appear as their floor space grows, also at large text sizes.
       const sparse = v.dados.salas.length <= 2 && atScale("sparse", px, 8);
       const allNames = sparse || atScale("names", px, (estreito || v.dados.salas.length > 9 ? 32 : 23) * Math.min(1.45, escala));
+      const source = dados.sessionFloor && !capabilitiesFor(mundoLido).usage ? dados.ambiente.nome : null;
+      const sourceMark = source && marcaDoProvedor({ nome: source });
       // Keep a real path to the floor and the monitor underneath every
       // overview sign. A card for one room must never open its neighbour.
       const reserve = (pos, radius) => {
@@ -702,27 +719,44 @@ export function criarSinalizacao(canvas, pedirQuadro) {
         if (allNames || emFoco || prioridade[estado]) {
           const pos = [x, .25, z + 3.2];
           const model = detalhe || emFoco ? modeloDaSala(dados, s) : null;
-          const subtitle = model && unir(model.nome, model.esforco?.informado && model.esforco.curto);
-          const placa = etiqueta(title, {
-            estado, detalhe: subtitle, teto: emFoco ? 330 : detalhe ? 266 : 213, destaque: v.atual === s.id,
-          });
-          if (sparse) placa.lateral = true;
-          const options = compacto && !emFoco && !urgente && !sparse ? [sinal] : [placa, sinal];
-          propor("sala", s.id, pos, peso, options, null, null, title);
+          const connector = connectors.get(s.id);
+          const name = connector?.nome || source;
+          const marca = connector ? connector.marca : sourceMark;
+          const room = roomById.get(s.id);
+          const recent = recentTools.get(s.id);
+          const live = !mundoLido.disconnected && room?.processing !== false && (urgente || s.ferramenta);
+          const activity = live ? acao(s) : recent ? "Seen " + recent : null;
+          const modelLabel = model && unir(model.nome, model.esforco?.informado && model.esforco.curto);
+          const teto = emFoco ? 330 : detalhe ? 266 : 213;
+          const details = unir(name, activity, modelLabel);
+          const subtitle = largura(details) + 24 <= Math.min(teto * escala, l - 14) ? details :
+            unir(name, emFoco && live && actor?.ator ? modelLabel : activity || modelLabel);
+          const placa = etiqueta(title, { estado, marca, detalhe: subtitle, teto, destaque: v.atual === s.id });
+          const options = [];
+          if (!compacto || emFoco || urgente || sparse) {
+            if (sparse) placa.lateral = true;
+            options.push(placa);
+            if (subtitle) options.push(etiqueta(title, { estado, marca, teto, destaque: v.atual === s.id }));
+          }
+          options.push(sinal);
+          propor("sala", s.id, pos, peso, options, null, null,
+            unir(title, details, connector?.instance, source !== name && source));
         }
         if (!actor?.ator || !(emFoco || (detalhe && (urgente || estado === "trabalhando")))) continue;
         const quantidade = ativos?.get(s.id) ?? s.subagentes;
         const extra = detalhe && quantidade > 0 ? "+" + quantidade : null;
         const topo = actor.geo?.caixa.max.y ?? 2.6;
         const position = [actor.ator.x, topo + .16, actor.ator.z];
-        const speech = etiqueta(acao(s), { estado, extra, teto: emFoco ? 222 : 178, fixa: !emFoco });
+        const tool = emFoco && s.pedido && T.sensor.ferramenta[s.ferramenta?.tipo];
+        const status = mundoLido.modo === "projects" && estado === "parado" ? "Saved" : acao(s);
+        const speech = etiqueta(unir(status, tool && tool !== status && tool), { estado, extra, teto: emFoco ? 268 : 178, fixa: !emFoco });
         speech.lateral = emFoco;
         const options = [speech];
         // Keep the selected action readable before falling back to an icon.
-        if (emFoco && extra) options.push({ ...etiqueta(acao(s), { estado, teto: 178 }), lateral: true });
+        if (emFoco && extra) options.push({ ...etiqueta(status, { estado, teto: 178 }), lateral: true });
         options.push(sinal);
         propor("fala", s.id, position, peso + 6, options, null,
-          emFoco ? Math.round(project(...position).y) : null, unir(acao(s), title));
+          emFoco ? Math.round(project(...position).y) : null, unir(status, title));
       }
 
       // Waiting people can belong to another floor. Anchor a single control

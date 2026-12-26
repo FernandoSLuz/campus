@@ -76,7 +76,12 @@ const superficie = `
     #else
       float d = margem(p, raio, 2.05);
       float t = max(px, .015);
-      if (d > t) return ceu(p, px);
+      if (d > t) {
+        #ifdef CAMPUS_SURFACE
+          campusSky = 1.;
+        #endif
+        return ceu(p, px);
+      }
       vec2 q = (p + raio) / vec2(1.84, 2.8);
       float placa = sorte(floor(q));
       float sulco = juntas(q, px * .46);

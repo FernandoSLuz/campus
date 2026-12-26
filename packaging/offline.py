@@ -1,4 +1,8 @@
-"""Offline one-file demo from the already-built static site. No server, network, or profile."""
+"""Bundle a static site into one offline HTML file.
+
+Usage: offline.py [output.html [dist-site [private-projects.json]]]
+The optional input is a frozen projection, never a session store or credential.
+"""
 
 import base64
 import hashlib
@@ -6,6 +10,7 @@ import json
 import posixpath
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
@@ -37,6 +42,90 @@ def js(content):
         .replace("\u2028", r"\u2028")
         .replace("\u2029", r"\u2029")
     )
+
+
+def read_projects(path):
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("Expected a frozen projects export")
+    world, archive, screens = (data.get(key) for key in ("world", "archive", "screens"))
+    if not (
+        isinstance(world, dict) and world.get("modo") == "projects"
+        and world.get("frozen") is True and isinstance(archive, list)
+        and isinstance(screens, dict)
+    ):
+        raise ValueError("Expected a frozen projects world, archive and screens")
+    summaries = {}
+    for room_id, screen in screens.items():
+        if not (isinstance(screen, dict) and screen.get("nivel") == "resumo"
+                and isinstance(screen.get("session"), dict)):
+            raise ValueError("Only session summaries can be exported")
+        summaries[room_id] = {"nivel": "resumo", "session": screen["session"]}
+    return {"world": world, "archive": archive, "screens": summaries}
+
+
+# Keep the same read-only browser contract as the host. No demo generator,
+# clocks that change workspace state, HTTP fallback or prompt routes.
+PROJECT_RUNTIME = r"""
+import { BUILTIN_STYLES, builtInStyle } from "./pacote.js";
+const params = new URLSearchParams(location.search);
+const pack = (builtInStyle(params.get("pack")) ?? BUILTIN_STYLES[0]).id;
+const manifesto = __MANIFESTS__[pack];
+const { world, archive, screens } = JSON.parse(__PROJECTS__);
+document.documentElement.dataset.staticDemo = "true";
+document.documentElement.dataset.projects = "true";
+
+function route(input) {
+  const url = new URL(input?.url ?? input, location.href);
+  return url.protocol === location.protocol && url.host === location.host ? url.pathname : "";
+}
+window.fetch = async (input, init) => {
+  (init?.signal ?? input?.signal)?.throwIfAborted();
+  const method = (init?.method ?? input?.method ?? "GET").toUpperCase();
+  if (method !== "GET" && method !== "HEAD") return new Response(null, { status: 405 });
+  const path = route(input);
+  if (path.endsWith("/tools.json")) return Response.json({
+    singleSource: true, defaultId: "projects", static: true, tools: [{ id: "projects", state: "ready" }]
+  });
+  if (path.endsWith("/pacote.json")) return Response.json({
+    ok: true, manifesto, alternativas: BUILTIN_STYLES.map(({ id }) => ({ name: id }))
+  });
+  if (path.endsWith("/mundo")) return Response.json(world);
+  if (path.endsWith("/archive")) return Response.json(archive);
+  const match = /\/tela\/([^/]+)$/.exec(path);
+  if (match) {
+    const id = decodeURIComponent(match[1]);
+    const sala = world.salas.find(room => room.id === id && !room.arquivada);
+    if (sala && Object.hasOwn(screens, id)) return Response.json({ ...screens[id], sala });
+  }
+  return Response.json({ erro: "Unavailable offline" }, { status: 404 });
+};
+
+window.EventSource = class FrozenProjects extends EventTarget {
+  static OPEN = 1;
+  static CLOSED = 2;
+  constructor(url) {
+    super();
+    this.readyState = route(url).endsWith("/eventos") ? 1 : 2;
+    if (this.readyState === 2) return;
+    queueMicrotask(() => {
+      if (this.readyState === 1) this.dispatchEvent(new MessageEvent("mundo", {
+        data: JSON.stringify({ mundo: world, mudancas: [{ tipo: "tudo" }] })
+      }));
+    });
+    // The connected UI checks for a heartbeat independently of world changes.
+    this.timer = setInterval(() => this.dispatchEvent(new Event("sinal")), 25000);
+  }
+  close() {
+    clearInterval(this.timer);
+    this.readyState = 2;
+  }
+};
+"""
+
+projects = read_projects(Path(sys.argv[3])) if len(sys.argv) > 3 else None
+if projects:
+    files = {k: v for k, v in files.items() if k != "demo-estatico.js" and not k.startswith("adaptadores/")}
 
 
 # Make module names absolute within the in-memory import map. All
@@ -86,6 +175,14 @@ for key, src in files.items():
             + '[pack])], {type:"application/json"}));',
         )
     files[key] = qualify(src, key)
+runtime = "demo-estatico.js"
+if projects:
+    runtime = "projects-static.js"
+    # Insert the JSON only after processing imports. A project name can
+    # contain arbitrary punctuation or text that resembles a module path.
+    files[runtime] = qualify(PROJECT_RUNTIME, runtime).replace(
+        "__MANIFESTS__", js(manifests)
+    ).replace("__PROJECTS__", js(js(projects)))
 page = re.sub(
     r'<link rel="stylesheet" href="([a-z.-]+)">',
     lambda m: "<style>\n" + (site / m[1]).read_text(encoding="utf-8") + "\n</style>",
@@ -118,9 +215,7 @@ page = (
   });
   var s = document.createElement("script");
   s.type = "importmap";s.textContent=JSON.stringify({imports});
-""".replace("__MODULES__", js(files)).replace(
-        "__CREDITS__", js((site / "licenses.txt").read_text(encoding="utf-8"))
-    )
+""".replace("__CREDITS__", js((site / "licenses.txt").read_text(encoding="utf-8")))
     + page[b:]
 )
 page = page.replace('<link rel="modulepreload" href="app.js" fetchpriority="high">', "")
@@ -128,9 +223,22 @@ page = page.replace(
     '<a href="./licenses.txt"', '<a id="offline-credit" href="#credits"'
 )
 page = page.replace(
-    'await import("./demo-estatico.js")', 'await import("bundle/demo-estatico.js")'
+    'await import("./demo-estatico.js")', f'await import("bundle/{runtime}")'
 ).replace('await import("./app.js")', 'await import("bundle/app.js")')
 assert 'id="offline-credit"' in page
 assert "modulepreload" not in page
-out.write_text(page, encoding="utf-8", newline="\n")
+page = page.replace("__MODULES__", js(files), 1)
+if projects:
+    # Create privately before writing data, including when replacing an
+    # earlier export that may have less restrictive permissions.
+    f = tempfile.NamedTemporaryFile(dir=out.parent, delete=False, mode="w", encoding="utf-8", newline="\n")
+    temp = Path(f.name)
+    try:
+        with f:
+            f.write(page)
+        temp.replace(out)
+    finally:
+        temp.unlink(missing_ok=True)
+else:
+    out.write_text(page, encoding="utf-8", newline="\n")
 print(out.name, len(out.read_bytes()), hashlib.sha256(out.read_bytes()).hexdigest())

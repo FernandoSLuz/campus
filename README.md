@@ -4,13 +4,13 @@
 
 **Explore your coding sessions as a world.** Each room holds a conversation. Find the agent waiting for an answer, check which provider is running low, or open a desk to review a follow-up.
 
-**[Install Campus](docs/install.md)** · **[Compare supported tools](docs/support.md)** · **[Embed in your app](docs/embed.md)** · **[Run from source](docs/install.md#run-from-source)**
+**[What’s new in RC4](CHANGELOG.md)** · **[Install Campus](docs/install.md)** · **[Compare supported tools](docs/support.md)** · **[Embed in your app](docs/embed.md)** · **[Run from source](docs/install.md#run-from-source)**
 
 | Isometric · See the whole campus | Explore · Walk or take a shortcut |
 | --- | --- |
-| ![Studio map showing active agents, two open requests and usage by provider](https://raw.githubusercontent.com/FernandoSLuz/campus/main/.github/views/isometric.jpg) | ![A first-person view of the orbital station’s fast travel directory](https://raw.githubusercontent.com/FernandoSLuz/campus/main/.github/views/explore.jpg) |
+| ![Studio island with two pending requests and provider balances.](https://raw.githubusercontent.com/FernandoSLuz/campus/main/.github/views/isometric.jpg) | ![A character beside the green tram at the Studio entrance.](https://raw.githubusercontent.com/FernandoSLuz/campus/main/.github/views/explore.jpg) |
 | **Platform · Take the lift between floors** | **Flight · Navigate between environments** |
-| ![Side view of the project lift, desks and server racks on two floors](https://raw.githubusercontent.com/FernandoSLuz/campus/main/.github/views/platform.jpg) | ![A spaceship approaching an orbital project, with planets and agents labeled](https://raw.githubusercontent.com/FernandoSLuz/campus/main/.github/views/flight.jpg) |
+| ![An astronaut beside Claude and Antigravity racks above the project desks.](https://raw.githubusercontent.com/FernandoSLuz/campus/main/.github/views/platform.jpg) | ![Cockpit radar and provider gauges facing the ringed planet Lyra Station.](https://raw.githubusercontent.com/FernandoSLuz/campus/main/.github/views/flight.jpg) |
 
 These screenshots use fictional projects. All four views share the same session list. You can also navigate the list with a keyboard, even without WebGL.
 
@@ -20,9 +20,9 @@ These screenshots use fictional projects. All four views share the same session 
 - **Connect your own sessions.** Choose a [desktop download](docs/install.md), then select the tool that saved the conversation. A chat created inside T3 Code belongs to T3 Code, even when Codex runs it. Standalone sessions work without T3.
 - **Write from a desk.** Browsing starts read-only. On your computer, choose a trusted project folder and open **Screen → Write prompt → Review**. Check the destination before sending. A connected tool can spend credits or change files. [See which sessions support delivery](docs/prompts.md).
 
-The first release is a **preview**. Windows and macOS installers are unsigned. [Read the installation notes and verify your download](docs/install.md#pick-a-download).
+Campus is a **preview**. Windows and macOS installers are unsigned. [Read the installation notes and verify your download](docs/install.md#pick-a-download).
 
-[Choose a tool](#choose-a-tool) · [Connect T3](#connect-to-t3) · [Read the meters](#data-centers) · [Controls](docs/gameplay.md) · [Make a pack](docs/packs.md)
+[Choose a source](#choose-a-source) · [Connect T3](#connect-to-t3) · [Read the meters](#data-centers) · [Controls](docs/gameplay.md) · [Make a pack](docs/packs.md)
 
 ## Try the demo
 
@@ -64,7 +64,7 @@ node bin/campus.mjs snapshot examples/snapshot/workspace.json
 
 Open the printed URL. For live updates, replace the file, stream JSON lines over stdin or call `startCampus` from `campus/api`. See the [Python host](examples/snapshot/host.py) and [Node host](examples/snapshot/host.mjs). You can also install the SDK tarball from the release assets.
 
-## Choose a tool
+## Choose a source
 
 After `npm ci --ignore-scripts`, run one of the following commands on the computer that stores your sessions.
 
@@ -73,9 +73,21 @@ npm start -- --tool codex
 npm start -- --tools claude,codex,copilot,antigravity
 ```
 
-Open [Choose a tool](http://127.0.0.1:4317/?view=tools), select an app and press **Browse sessions**. To switch later, select **Campus** in the top bar. Each tab keeps its own tool, gameplay and style. **History** lists older sessions and separates them from sessions archived in the original tool. A session may include a command you can copy into your own terminal.
+Open [Choose a source](http://127.0.0.1:4317/?view=tools), select an app and press **Browse sessions**. To switch later, select **Campus** in the top bar. Each tab keeps its own tool, gameplay and style. **History** lists older sessions and separates them from sessions archived in the original tool. A session may include a command you can copy into your own terminal.
 
 The [connection guide](docs/tools.md) covers T3 Code, Orca, Paseo, Emdash, Codex, Claude Code, GitHub Copilot CLI, Antigravity, Cursor, OpenCode, Pi, Hermes Agent and DeepSeek Harness. It explains which data each can provide and how to choose a custom profile.
+
+## See several local projects together
+
+In a checkout, run `npm run projects -- t3 codex claude antigravity pi`. Open the loopback URL printed by Campus. The service reads only the named local indexes, in sequence, while someone is watching. It has no send controls. Choose **Sources** in any world to open one app's projects, filter by harness, visit a floor or jump to a desk. **History** keeps earlier sessions and their source. Active child agents share their parent's desk.
+
+The optional `t3` index reads project and session metadata from the local T3 v2 SQLite projections. It can show empty projects, archived sessions and harnesses observed in those projects. For the full configured catalog and linked machines, use the separate T3 connection described below. A harness runs the agent and manages its tools. A model provider supplies access to a model. T3 can use several harnesses in a single conversation, so unique sessions and T3 conversations can have different totals.
+
+**All sources** counts a shared native session once. For a match, T3 must report a strong reference with a matching driver and native ID, or an exact file reference for a Pi session already read locally. The same desk can appear in both source views. Each source retains its own history and project assignment. Similar names, directories and models do not establish identity. Without a verifiable link, entries remain separate.
+
+**Available here** lists tools reported for one session. **Observed** refers to calls in a bounded sample. The Codex reader checks at most 64 recent session logs and keeps tool categories only. **Saved** means there is no recent signal of work. Add `--integrations` to check the default configuration for recognized MCP server names. A configured connection can be disabled. An app without a reported provider keeps its own name and symbol.
+
+To save a personal copy, add `--export /path/to/new.json` and use that file as the third argument to `python3 packaging/offline.py /path/to/private.html dist-site /path/to/new.json` after building the static demo. Keep the JSON and HTML outside the site and repository. They contain project names, timestamps, agent aliases and session metadata in clear text. The saved page shows the state at capture time.
 
 ## Connect to T3
 

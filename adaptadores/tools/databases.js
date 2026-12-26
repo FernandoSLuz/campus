@@ -1,12 +1,13 @@
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
-import { entries, info, json, MAX_ROWS, prefix, readFiles } from "./files.js";
-import { join } from "node:path";
+import { entries, info, json, MAX_ROWS, prefix, readFiles, sessionSample } from "./files.js";
+import { join, relative, sep } from "node:path";
+import { category, declaredTools, observations } from "./observations.js";
 
 // A normal SQLite read of a closed WAL database can create a -wal and
 // -shm. Use an immutable snapshot when closed. With a live WAL both files
 // must already exist, otherwise retry on the next refresh.
-function query(path, read) {
+export function query(path, read) {
   if (!info(path)?.isFile()) throw new Error("unavailable");
   const sidecar = (suffix) => info(path + suffix, { regular: true });
   const wal = sidecar("-wal"), shm = sidecar("-shm");
@@ -28,7 +29,7 @@ function query(path, read) {
 
 // Identifiers come from fixed lists below. Optional columns become null on
 // older releases. Never select a free-form transcript, title or settings.
-function columns(db, table, required) {
+export function columns(db, table, required) {
   const type = db.prepare("SELECT type FROM sqlite_schema WHERE name = ?").get(table)?.type;
   if (type !== "table") throw new Error("unsupported");
   const names = new Set(db.prepare(`PRAGMA table_info("${table}")`).all().map((field) => field.name));
@@ -43,14 +44,102 @@ function select(db, table, keys, order, optional = [], parent) {
   return db.prepare(`SELECT ${fields.join(", ")} FROM ${table}${filter} ORDER BY ${order} DESC, id LIMIT ?`).all(MAX_ROWS + 1);
 }
 
+function optionalTable(db, name, required) {
+  try { columns(db, name, required); return true; } catch { return false; }
+}
+
 function codex(db) {
-  return select(db, "threads", ["id", "cwd", "updated_at"], "updated_at",
-    ["created_at", "updated_at_ms", "created_at_ms", "model", "model_provider", "archived", "archived_at"]).map((row) => ({
+  const indexed = select(db, "threads", ["id", "cwd", "updated_at"], "updated_at",
+    ["created_at", "updated_at_ms", "created_at_ms", "model", "model_provider", "archived", "archived_at",
+      "rollout_path", "reasoning_effort", "agent_nickname"]);
+  const rows = indexed.map((row) => ({
     id: row.id, cwd: row.cwd, model: row.model, provider: row.model_provider,
     updated: row.updated_at_ms ?? row.updated_at, created: row.created_at_ms ?? row.created_at,
     archived: Boolean(row.archived || row.archived_at),
+    ...(["minimal", "low", "medium", "high", "xhigh", "ultra", "max"].includes(row.reasoning_effort)
+      && { effort: row.reasoning_effort }),
   }));
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  if (optionalTable(db, "thread_spawn_edges", ["parent_thread_id", "child_thread_id"])) {
+    const parents = new Map();
+    for (const { parent, child } of db.prepare(`SELECT parent_thread_id AS parent, child_thread_id AS child
+        FROM thread_spawn_edges LIMIT ?`).all(MAX_ROWS)) {
+      if (child === parent || !byId.has(parent)) continue;
+      parents.set(child, parents.has(child) && parents.get(child) !== parent ? null : parent);
+    }
+    for (const [i, row] of rows.entries()) {
+      const parent = parents.get(row.id);
+      if (!parent) continue;
+      row.parentId = parent;
+      const nick = indexed[i].agent_nickname;
+      if (typeof nick === "string" && !/^(sk-|gh[pousr]_|github_pat_|bearer )/i.test(nick)
+          && /^[\p{L}][\p{L}\p{M}\p{N}_ -]{0,31}$/u.test(nick)) row.agentName = nick;
+    }
+  }
+  if (optionalTable(db, "thread_dynamic_tools", ["thread_id", "name"])) {
+    for (const { thread_id, name } of db.prepare(`SELECT thread_id, name FROM thread_dynamic_tools
+        WHERE length(name) BETWEEN 1 AND 200 LIMIT ?`).all(MAX_ROWS)) {
+      const row = byId.get(thread_id);
+      if (!row || row.archived) continue;
+      const kind = category(name);
+      row.available ??= [];
+      if (!row.available.includes(kind)) row.available.push(kind);
+    }
+  }
+  // Finish the read transaction before touching the filesystem. The private
+  // index path is discarded before returning any row to the caller.
+  return { rows, indexed };
 }
+
+// The index is untrusted. Accept only the known dated layout below this
+// profile, with the exact thread UUID in both the name and session header.
+// Nothing from a path, prompt, command or response is kept in a reading.
+const uuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
+function rollout(dir, id, path) {
+  if (!dir || typeof id !== "string" || !uuid.test(id) || typeof path !== "string" || path.length > 4096) return;
+  const parts = relative(dir, path).split(sep);
+  if (parts.length !== 5 || parts[0] !== "sessions" || !/^\d{4}$/.test(parts[1]) ||
+      !/^\d\d$/.test(parts[2]) || !/^\d\d$/.test(parts[3]) || join(dir, ...parts) !== path ||
+      !/^rollout-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-[a-f\d-]{36}\.jsonl$/i.test(parts[4]) ||
+      !parts[4].endsWith("-" + id + ".jsonl")) return;
+  if (!info(dir)?.isDirectory()) return;
+  let current = dir;
+  for (const name of parts.slice(0, -1)) {
+    current = join(current, name);
+    if (!info(current)?.isDirectory()) return;
+  }
+  return { id, path };
+}
+
+function attachActivity(rows, indexed, dir, cache) {
+  const files = [];
+  let considered = 0;
+  for (const [i, row] of rows.entries()) {
+    if (row.archived) continue;
+    // Enough for the 36 rooms and their recent children, independent of
+    // archive size. A failed sample never removes the underlying session.
+    if (++considered > 64) break;
+    try {
+      const file = rollout(dir, row.id, indexed[i].rollout_path);
+      if (file) files.push(file);
+    } catch { /* moved or inaccessible profile */ }
+  }
+  try {
+    const samples = readFiles(files, ({ id, path }) => {
+      const { rows, recent } = sessionSample(path);
+      if (rows[0]?.type !== "session_meta" || rows[0]?.payload?.id !== id) return false;
+      return { id, ...declaredTools(rows[0].payload.dynamic_tools), ...observations("codex", recent, id) };
+    }, cache);
+    const byId = new Map(samples.rows.map((s) => [s.id, s]));
+    for (const row of rows) {
+      if (row.archived || !byId.has(row.id)) continue;
+      const { available, ...signal } = byId.get(row.id);
+      Object.assign(row, signal);
+      if (available && !row.available) row.available = available;
+    }
+  } catch { cache.clear(); }
+}
+
 function opencode(db) {
   return select(db, "session", ["id", "directory", "time_updated"], "time_updated",
     ["model", "time_created", "time_archived"], "parent_id").map((row) => {
@@ -109,8 +198,10 @@ function dsh(db) {
 }
 
 const sources = { codex, opencode, hermes, emdash, dsh };
-export function readDatabase(id, { file }) {
-  const rows = query(file, sources[id]);
+export function readDatabase(id, { file, dir }, cache = new Map()) {
+  const read = query(file, sources[id]);
+  const rows = id === "codex" ? read.rows : read;
+  if (id === "codex") attachActivity(rows, read.indexed, dir, cache);
   return { rows: rows.slice(0, MAX_ROWS), limited: rows.length > MAX_ROWS };
 }
 

@@ -1,5 +1,6 @@
 import { basename, join } from "node:path";
-import { entries, folders, info, json, prefix, readFiles, records, sessionHeader } from "./files.js";
+import { entries, folders, info, json, prefix, readFiles, sessionSample, sessionHeader } from "./files.js";
+import { declaredTools, observations } from "./observations.js";
 
 const events = (dir, scope) => entries(dir, false, (name) => name.endsWith(".jsonl"), scope)
   .map((name) => ({ path: join(dir, name), id: basename(name, ".jsonl") }));
@@ -72,27 +73,16 @@ function copilot(file, rows) {
   if (!start && !meta.id && !rows.some((r) => r.type?.startsWith("assistant."))) return null;
   const session = { id: start?.sessionId ?? meta.id ?? file.id, cwd: start?.context?.cwd ?? meta.cwd,
     created: meta.created_at ?? rows[0]?.timestamp, updated: rows.at(-1)?.timestamp ?? meta.updated_at };
-  for (const { type, data, timestamp } of rows) {
-    if (type === "session.model_change") session.model = data?.newModel;
-    if (type === "session.error") session.state = "error";
-    if (type === "assistant.turn_start") { session.state = "running"; session.since = timestamp; }
-    if (type === "assistant.turn_end") session.state = "done";
-    if (type === "session.shutdown" && session.state === "running") session.state = "idle";
-  }
+  session.model = rows.findLast((r) => r.type === "session.model_change")?.data?.newModel;
   return session;
 }
 function codex(file, rows) {
   const start = rows.find((r) => r.type === "session_meta")?.payload;
   if (!start?.id) return null;
   const session = { id: start.id, cwd: start.cwd, created: start.timestamp,
-    updated: rows.at(-1)?.timestamp, archived: file.archived, provider: start.model_provider };
-  for (const { type, payload, timestamp } of rows) {
-    if (type === "turn_context" && payload?.model) session.model = payload.model;
-    if (type !== "event_msg") continue;
-    if (payload?.type === "task_started") { session.state = "running"; session.since = timestamp; }
-    if (payload?.type === "task_complete") session.state = "done";
-    if (payload?.type === "turn_aborted") session.state = "idle";
-  }
+    updated: rows.at(-1)?.timestamp, archived: file.archived, provider: start.model_provider,
+    ...declaredTools(start.dynamic_tools) };
+  session.model = rows.findLast((r) => r.type === "turn_context" && r.payload?.model)?.payload.model;
   return session;
 }
 
@@ -114,9 +104,10 @@ function parse(tool, file) {
       state: agent.attentionReason === "error" ? "error" : agent.attentionReason === "finished" ? "done" : "idle",
       created: agent.createdAt, updated: agent.lastActivityAt ?? agent.updatedAt, archived: !!agent.archivedAt };
   }
-  const rows = file.path === file.meta ? [] : records(file.path);
-  if (tool === "copilot") return copilot(file, rows);
-  if (tool === "codex") return codex(file, rows);
+  const { rows, recent } = file.path === file.meta ? { rows: [], recent: [] } : sessionSample(file.path);
+  const tracked = (row) => row && { ...row, ...observations(tool, recent, row.id) };
+  if (tool === "copilot") return tracked(copilot(file, rows));
+  if (tool === "codex") return tracked(codex(file, rows));
   const last = rows.at(-1);
   const base = { id: file.id, projectId: file.key, created: rows[0]?.timestamp, updated: last?.timestamp };
   if (tool === "cursor") {
@@ -128,18 +119,14 @@ function parse(tool, file) {
   if (tool === "claude") {
     const first = rows.find((r) => r.sessionId || r.cwd);
     if (!first && !rows.some((r) => ["assistant", "user"].includes(r.type))) return null;
-    const message = rows.findLast((r) => r.type === "assistant" || r.type === "user");
     const model = rows.findLast((r) => r.type === "assistant" && r.message?.model)?.message.model;
-    return { ...base, id: first?.sessionId ?? file.id, cwd: rows.findLast((r) => r.cwd)?.cwd,
-      model, state: message?.type === "assistant" && message.message?.stop_reason === "end_turn" ? "done" : "idle" };
+    return tracked({ ...base, id: first?.sessionId ?? file.id, cwd: rows.findLast((r) => r.cwd)?.cwd, model });
   }
   const header = rows.find((r) => r.type === "session");
   if (!header?.id) return null;
   const change = rows.findLast((r) => r.type === "model_change" || r.message?.role === "assistant");
-  const message = rows.findLast((r) => r.type === "message")?.message;
-  return { ...base, id: header.id, cwd: header.cwd, sessionFile: file.path, model: change?.modelId ?? change?.message?.model,
-    provider: change?.provider ?? change?.message?.provider,
-    state: message?.stopReason === "error" ? "error" : message?.stopReason === "stop" ? "done" : "idle" };
+  return tracked({ ...base, id: header.id, cwd: header.cwd, sessionFile: file.path, model: change?.modelId ?? change?.message?.model,
+    provider: change?.provider ?? change?.message?.provider });
 }
 
 export function readSessions(tool, { dir }, cache) {

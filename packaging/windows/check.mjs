@@ -1,4 +1,5 @@
 // Run on the corresponding Windows architecture, with Node installed for this test only.
+import { fingerprint } from "./upgrade.cjs";
 import { once } from "node:events";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -58,6 +59,7 @@ try {
   setup(0);
   assert.equal(JSON.parse(readFileSync(join(folder, "app", "package.json"), "utf8")).version, next);
   run(join(folder, "Campus.exe"), ["--self-test"]);
+  console.log("Verified installation", next, process.arch, fingerprint(folder));
   await removeCleanInstall(folder);
   mkdirSync(folder);
   writeFileSync(ownFile, "Keep this");
@@ -70,22 +72,22 @@ try {
     const baseline = resolve(fixture);
     const hash = createHash("sha256").update(readFileSync(baseline)).digest("hex");
     const verified = readFileSync(new URL("../previous.sha256", import.meta.url), "utf8").split(/\r?\n/);
-    assert.ok(verified.includes(hash + "  Campus-0.1.0-rc.2-Windows-" + process.arch + ".exe"));
+    assert.ok(verified.includes(hash + "  Campus-0.1.0-rc.3-Windows-" + process.arch + ".exe"));
     setup(0, baseline);
-    assert.equal(version(), "0.1.0-rc.2");
+    assert.equal(version(), "0.1.0-rc.3");
     run(join(folder, "Campus.exe"), ["--self-test"]);
     writeFileSync(ownFile, "Keep this");
     const nested = join(folder, "app", "personal-note.txt");
     writeFileSync(nested, "Keep this too");
     setup(3);
-    assert.equal(version(), "0.1.0-rc.2");
+    assert.equal(version(), "0.1.0-rc.3");
     assert.equal(readFileSync(nested, "utf8"), "Keep this too");
     rmSync(nested);
     setup(0);
     assert.equal(readFileSync(ownFile, "utf8"), "Keep this");
     assert.equal(version(), next);
     run(join(folder, "Campus.exe"), ["--self-test"]);
-    console.log("PASS verified upgrade from RC2 to", next);
+    console.log("PASS verified upgrade from RC3 to", next);
   }
   setup(0);
   assert.equal(version(), next);
@@ -203,7 +205,7 @@ if (registered === "--test-registration") {
     [fileURLToPath(new URL("../check-state.mjs", import.meta.url)), profile, phase],
     { stdio: "inherit", timeout: 30_000, windowsHide: true });
   try {
-    registeredSetup(resolve(fixture), "0.1.0-rc.2");
+    registeredSetup(resolve(fixture), "0.1.0-rc.3");
     checkState("seed");
     registeredSetup(installer, next);
     checkState("check");

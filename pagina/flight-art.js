@@ -52,10 +52,12 @@ function rings(groups, field, theme) {
         opacity+=.052+rim*.28;
         opacity*=smoothstep(5.27,5.62,r)*(1.-smoothstep(outer-.32,outer,r));
         vec3 dustColor=mix(vec3(.52,.59,.62),vec3(1.,.75,.45),clamp(stripes.x+.26+warm*.18,0.,1.));
-        vec3 color=dustColor*mix(vec3(.13,.25,.32),vec3(1.34,1.15,.94),sunlight)*(.46+stripes.y*.79+.31*dust);
+        vec3 color=dustColor*mix(vec3(.13,.25,.32),vec3(1.33,.88,.51),sunlight)*(.46+stripes.y*.79+.31*dust);
         vec3 light=mix(vec3(1.,.65,.28),vec3(.15,.86,1.),activeRing);
         color+=light*(.062*gap+.48*rim)*(.52+sunlight*.48);
         gl_FragColor=vec4(color,clamp(opacity,0.,.97));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }`,
   }), groups.length);
   const transform = new THREE.Matrix4();
@@ -133,6 +135,8 @@ function moons(nodes, field) {
         vec3 color=stone*base*(bounce+1.32*light)+vec3(.018,.02,.048);
         color+=vec3(.19,.28,.48)*pow(1.-face,4.)*(.42+light);
         gl_FragColor=vec4(color,1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }`,
   }), nodes.length);
   const matrix = new THREE.Matrix4();
@@ -178,12 +182,15 @@ export function createSector(nodes, theme, field) {
       if (n.satellites.length) band(x, .25, z, 2.64, .023, 0x334665);
     } else if (kind === "provider") {
       const signal = swatch(n);
+      const {accent=light,secondary=gold,shape="stack"} = n.design ?? {};
+      const enamel = n.equipment?.disabled ? 0x637084 : accent;
+      const edge = n.equipment?.disabled ? 0x627187 : secondary;
       pillar(x, y, z, .33, 1.14, ink, .96, 12);
-      pillar(x, y + .41, z, .36, .29, 0x8091a6, .76, 12);
+      pillar(x, y + .41, z, .36, .29, enamel, .76, 12);
       pillar(x, y - .51, z, .33, .18, 0x465571, 1.14, 12);
       pillar(x, y + .6, z, .22, .22, ink, .81, 12);
       pillar(x, y + .74, z, .12, .09, light, .54, 12);
-      ring(x, y + .14, z, .64, .07, 0x5d7186, [Math.PI / 2, 0, 0]);
+      ring(x, y + .14, z, .64, .07, enamel, [Math.PI / 2, 0, 0]);
       ring(x, y + .197, z, .64, .022, signal, [Math.PI / 2, 0, 0]);
       ring(x, y - .31, z, .34, .032, signal, [Math.PI / 2, 0, 0]);
       for (const sign of [-1, 1]) {
@@ -192,6 +199,53 @@ export function createSector(nodes, theme, field) {
         box(x + .72 * sign, y + .15, z, .162, .19, .32, ink);
         box(x + .72 * sign, y + .27, z, .118, .045, .17, signal, null, true);
         box(x + .25 * sign, y + .46, z, .025, .68, .025, 0x8f9fb3);
+      }
+      // A station repeats the silhouette and finish of its indoor rack.
+      // The mast is activity, while these enamel modules are identity.
+      if (shape==="turbine") {
+        for (const side of [-1,1]) {
+          const u=x+side*.427;
+          ring(u,y+.625,z,.241,.048,enamel,[0,0,0]);
+          for(let i=0;i<7;i++) {
+            const a=i*Math.PI*2/7;
+            box(u+.117*Math.cos(a),y+.625+.117*Math.sin(a),z,.205,.056,.075,edge,[0,0,a+.32]);
+          }
+          ball(u,y+.625,z,.093,.093,.119,ink);
+        }
+      } else if (shape==="orb" || shape==="optic") {
+        const paired=shape==="optic";
+        for (const sign of paired ? [-1,1] : [0]) {
+          const u=x+.385*sign, rad=paired?.175:.288;
+          ball(u,y+.762,z,rad,rad,rad,enamel);
+          ring(u,y+.762,z,rad*1.34,.025,edge,paired?[0,0,0]:[.74,.53,0]);
+          if(!paired) ring(u,y+.762,z,.397,.035,enamel,[-.74,-.53,0]);
+        }
+      } else if (shape==="prism" || shape==="relay") {
+        for (const sign of [-1,1]) {
+          box(x+sign*.34,y+.646,z,.367,.367,.381,enamel,[0,.24,.785]);
+          box(x+sign*.34,y+.646,z+.211,.196,.196,.055,ink,[0,.24,.785]);
+          box(x+sign*.34,y+.646,z+.249,.104,.104,.033,edge,[0,.24,.785],true);
+        }
+        if(shape==="relay") box(x,y+.851,z,1.014,.052,.21,edge);
+      } else if (shape==="coil") {
+        for(let i=0;i<4;i++) ring(x,y+.465+i*.141,z,.451-i*.047,.041,i%2?edge:enamel,[1.24,i*.24,0]);
+      } else if (shape==="array") {
+        for(let j=-2;j<=2;j++){
+          const h=.68-Math.abs(j)*.132;
+          box(x+j*.225,y+.336+h/2,z,.168,h,.216,enamel);
+          box(x+j*.225,y+.359+h,z,.156,.043,.195,edge,null,true);
+        }
+      } else {
+        for(let j=0;j<3;j++){
+          pillar(x,y+.466+j*.173,z,.452-j*.036,.129,j===1?edge:enamel,1,6);
+          pillar(x,y+.542+j*.173,z,.384-j*.036,.026,ink,1,6);
+        }
+      }
+      const slots=Math.min(5,n.equipment?.models.length ?? 0);
+      for(let j=0;j<slots;j++) box(x+(j-(slots-1)/2)*.122,y-.108,z+.33,.086,.226,.096,enamel);
+      if(n.equipment?.agents===true) for(const side of [-1,1]) {
+        pillar(x+side*.54,y-.12,z,.079,.448,edge,.68,6);
+        ball(x+side*.54,y-.325,z,.086,.106,.086,enamel);
       }
       pillar(x, y + .96, z, .027, .51, 0xcd9562);
       box(x, y + 1.22, z, .069, .069, .069, signal, null, true);
@@ -206,7 +260,7 @@ export function createSector(nodes, theme, field) {
       box(x, y + .68, z, .5, .09, .74, light);
       box(x, y + .36, z + .402, .36, .08, .05, gold, null, true);
     } else {
-      pillar(x, y, z, .32, .54, 0xad7a42);
+      pillar(x, y, z, .32, .54, n.design?.accent ?? 0xad7a42);
       pillar(x, y + .25, z, .33, .095, 0x8796ae);
       pillar(x, y - .28, z, .32, .11, ink, 1.08);
       box(x, y, z, 1.62, .08, .09, light);
@@ -219,6 +273,19 @@ export function createSector(nodes, theme, field) {
       pillar(x, y + .34, z, .21, .12, ink, .8);
       box(x, y + .41, z, .22, .07, .22, tint, null, true);
       box(x, y + .04, z + .32, .26, .14, .06, tint, null, true);
+      // A camera lens for visual work, an array for agents, and a fold-out
+      // slab for code stay inside the satellite's existing flight envelope.
+      const tool = n.task?.type;
+      const tone=n.design?.secondary ?? light;
+      if (["navegador","aparelho","visual","busca"].includes(tool)) {
+        ring(x,y,z+.378,.152,.034,tone,[0,0,0]);
+        ball(x,y,z+.376,.109,.109,.094,0x275683);
+      } else if (tool === "mcp" || tool === "delegacao" || tool === "pr") {
+        for(const sign of [-1,1]) box(x+sign*.316,y+.252,z,.067,.303,.078,tone);
+      } else if(tool) {
+        box(x,y,z+.34,.437,.233,.047,ink);
+        for(let i=-1;i<=1;i++) box(x-.033,y+i*.067,z+.378,.233+.067*i,.024,.022,tone,null,true);
+      }
       if (kind === "request") ring(x, y + .55, z, .59, .052, tint, [1.12, 0, 0]);
       for (let j = 0; j < Math.min(3, n.crew); j++) {
         box(x - .38 + j * .36, y + .18, z + .69, .17, .18, .18, light);

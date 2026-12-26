@@ -19,7 +19,7 @@ export const PEDIDOS = ["pergunta", "aprovacao"];
  * Tipos neutros de ferramenta (o sensor do marco 3). Os adaptadores traduzem o nome que a fonte dá para um
  * destes; tipo fora da lista vira `generico` com o que veio de rótulo.
  */
-export const FERRAMENTAS = ["terminal", "edicao", "leitura", "busca", "navegador", "aparelho", "visual", "pr", "agenda", "delegacao", "pergunta", "mcp", "generico"];
+export const FERRAMENTAS = ["terminal", "edicao", "leitura", "busca", "navegador", "aparelho", "visual", "pr", "agenda", "delegacao", "pergunta", "mcp", "codigo", "generico"];
 /** Estados de um PR, de uma checagem e do último resultado de uma tarefa agendada. */
 export const ESTADOS_DE_PR = ["aberto", "rascunho", "mesclado", "fechado"];
 export const CHECKS = ["rodando", "falhou", "passou"];
@@ -30,6 +30,18 @@ export const TETO_DE_TAREFAS = 8;
 /** Tamanho máximo, em letras, do título de PR e de tarefa e do rótulo de uma ferramenta. */
 export const TETO_DO_TITULO = 60;
 export const TETO_DO_ROTULO_DA_FERRAMENTA = 24;
+
+// Only the shared taxonomy crosses into the scene. A tool observed in
+// history must never silently turn into a grant or a live action.
+function toolFacts(source) {
+  const facts = {};
+  for (const field of ["available", "observed"]) {
+    if (!Array.isArray(source?.[field])) continue;
+    const valid = [...new Set(source[field].filter(k => FERRAMENTAS.includes(k)))];
+    if (valid.length) facts[field] = valid;
+  }
+  return facts;
+}
 /** A sala trabalha (e então tem ferramenta em uso) nestes estados. */
 const TRABALHA = new Set(["trabalhando", "precisa-de-voce"]);
 
@@ -189,6 +201,8 @@ export function compor(pedacos, { livro, agora = Date.now(), fontes = [], janela
     id: a.id,
     nome: a.nome ?? a.id,
     local: Boolean(a.local),
+    ...(a.partial && {partial:true}),
+    ...(Array.isArray(a.integrations) && { integrations: a.integrations.filter(k=>["AWS MCP","Compute Hub","Node REPL"].includes(k)) }),
     alcancavel: a.alcancavel !== false,
     carga: a.carga ?? null,
     tom: livro.ordinal("tom:ambiente", a.id),
@@ -210,6 +224,9 @@ export function compor(pedacos, { livro, agora = Date.now(), fontes = [], janela
     nome: p.nome ?? p.id,
     fixado: Boolean(p.fixado),
     arquivado: Boolean(p.arquivado),
+    ...(p.aliases?.length && {aliases:p.aliases}),
+    ...(p.harnesses?.length && {harnesses:p.harnesses}),
+    ...(p.historyByHarness && {historyByHarness:p.historyByHarness}),
     tom: livro.ordinal("tom:projeto", p.id),
     salas: 0,
     arquivo: 0,
@@ -299,7 +316,13 @@ export function compor(pedacos, { livro, agora = Date.now(), fontes = [], janela
       .filter((f) => !f.encerrada)
       .map((f) => {
         const estado = estadoDaSala(f, pedidoDe.get(f.id) ?? null, agora);
-        return { id: f.id, nome: f.nome ?? f.id, estado, provedor: f.provedor ?? null, modelo: f.modelo ?? null, ...outputOf(f, estado) };
+        const signal = sinais.get(f.id);
+        const tool = TRABALHA.has(estado) && f.processing !== false && ferramentaSaneada(signal?.ferramenta);
+        return { id: f.id, nome: f.nome ?? f.id, estado, ...(f.harness && {harness:f.harness}),
+          ...(f.alsoIn && {alsoIn:f.alsoIn}), provedor: f.provedor ?? null, modelo: f.modelo ?? null,
+          ...outputOf(f, estado), ...toolFacts(signal), ...(tool && { ferramenta: tool }),
+          ...(signal?.esforco && { esforco: signal.esforco }),
+          ...(pedidoDe.has(f.id) && { pedido: { tipo: pedidoDe.get(f.id).tipo } }) };
       })
       .filter((f) => f.estado === "trabalhando" || f.estado === "precisa-de-voce")
       .sort((a, b) => (a.id < b.id ? -1 : 1));
@@ -320,6 +343,10 @@ export function compor(pedacos, { livro, agora = Date.now(), fontes = [], janela
       } : null,
       provedor: t.provedor ?? null,
       modelo: t.modelo ?? null,
+      ...(t.harness && {harness:t.harness}),
+      ...(t.alsoIn && {alsoIn:t.alsoIn}),
+      ...(t.inference && {inference:t.inference}),
+      ...toolFacts(sinal),
       modeloAnterior: sinal.modeloAnterior ?? null,
       esforco: sinal.esforco ?? t.esforco ?? null,
       tela: sinal.tela ?? null,
@@ -391,6 +418,7 @@ export function compor(pedacos, { livro, agora = Date.now(), fontes = [], janela
     return {
       id: p.id,
       nome: p.nome ?? p.id,
+      ...toolFacts(p),
       ...(p.omitidos ? { omitidos: p.omitidos } : {}),
       ...(p.origem ? { origem: p.origem } : {}),
       ...(Number.isFinite(p.catalogoAnteriorEm) ? { catalogoAnteriorEm: p.catalogoAnteriorEm } : {}),
@@ -767,7 +795,7 @@ export function validar(mundo) {
   return erros;
 }
 
-const CAMPOS_DA_SALA = ["nome", "estado", "provedor", "modelo", "esforco", "fixada", "vaga", "adiadaAte", "arquivada", "projeto", "link", "encerradaEm", "processing", "outputRate"];
+const CAMPOS_DA_SALA = ["harness", "alsoIn", "inference", "observed", "available", "nome", "estado", "provedor", "modelo", "esforco", "fixada", "vaga", "adiadaAte", "arquivada", "projeto", "link", "encerradaEm", "processing", "outputRate"];
 const igual = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /**
@@ -796,14 +824,14 @@ export function diferenca(antes, depois) {
   const prazoDaPonte = (expiraEm, agora) => (expiraEm == null ? null : expiraEm <= agora ? "expirado" : faltaAte(expiraEm, agora));
   const ponte = (a, agora) => (a.vinculo ? [a.vinculo.acesso, a.vinculo.erro, prazoDaPonte(a.vinculo.expiraEm, agora)] : null);
   comparar("ambiente", antes.ambientes, depois.ambientes, (v, n) => [
-    ...["nome", "alcancavel", "alarme", "conversasLidas", "faltam", "atualizando", "vaga", "tom"].filter((c) => !igual(v[c], n[c])),
+    ...["partial", "integrations", "nome", "alcancavel", "alarme", "conversasLidas", "faltam", "atualizando", "vaga", "tom"].filter((c) => !igual(v[c], n[c])),
     ...(igual(ponte(v, antes.agora), ponte(n, depois.agora)) ? [] : ["vinculo"]),
   ]);
   // Da doca e da sala de máquinas, só o que a cena desenha: título e próxima execução não contam.
   const docaDesenhada = (p) => (p.prs ?? []).map((x) => [x.id, x.sala, x.estado, x.vigia, x.checks]);
   const maquinasDesenhadas = (p) => (p.agenda ?? []).map((x) => [x.id, x.sala, x.ligada, x.ultimo]);
   comparar("projeto", antes.projetos, depois.projetos, (v, n) => [
-    ...["nome", "fixado", "arquivado", "salas", "arquivo", "tom"].filter((c) => !igual(v[c], n[c])),
+    ...["aliases", "harnesses", "historyByHarness", "nome", "fixado", "arquivado", "salas", "arquivo", "tom"].filter((c) => !igual(v[c], n[c])),
     ...(igual(docaDesenhada(v), docaDesenhada(n)) ? [] : ["prs"]),
     ...(igual(maquinasDesenhadas(v), maquinasDesenhadas(n)) ? [] : ["agenda"]),
   ]);
@@ -821,7 +849,7 @@ export function diferenca(antes, depois) {
   // Só o que o texto diz: cada janela das contas, e, na forma antiga (sem janelas), o reset da conta principal quando o uso acabou.
   const prazos = (p, agora) => (p.cota ? [p.cota, ...(p.cota.outras ?? [])].flatMap((c, i) => (c.janelas?.length ? c.janelas.map((j) => faltaAte(j.voltaEm, agora)) : i === 0 && c.voltaEm != null ? [c.usado >= 1 ? faltaAte(c.voltaEm, agora) : c.voltaEm <= agora] : [])) : null);
   comparar("provedor", antes.provedores, depois.provedores, (v, n) => [
-    ...["nome", "origem", "ambiente", "estado", "cota", "reservas", "modelos", "omitidos", "aceitaSubagentes", "catalogoAnteriorEm"].filter((c) => !igual(v[c], n[c])),
+    ...["observed", "available", "nome", "origem", "ambiente", "estado", "cota", "reservas", "modelos", "omitidos", "aceitaSubagentes", "catalogoAnteriorEm"].filter((c) => !igual(v[c], n[c])),
     ...(igual(v.cota, n.cota) && !igual(prazos(v, antes.agora), prazos(n, depois.agora)) ? ["prazo"] : []),
   ]);
   if (!igual(antes.fila.map((f) => f.sala), depois.fila.map((f) => f.sala))) mudancas.push({ tipo: "fila", o: "mudou" });

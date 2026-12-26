@@ -317,6 +317,20 @@ export function gallery(arch, signs, plan, destinations, environment, project) {
     for (const sx of [entryX - 1.131, entryX + 1.131]) {
       metal(sx, y + 1.94, -3.041, .062, 3.469, .085, frame);
     }
+    // Recess the lobby arches behind the directory but in front of the
+    // curtain wall, so both landings read as part of one glazed tower.
+    arch.portal(entryX, y, -2.665, entryWidth, 3.847, .267, .994, .196, frame);
+    arch.portal(entryX, y, -2.521, entryWidth - .144, 3.775, .057, .922, .055, light, "lit");
+  }
+  const crown = orbital ? .53 : .966;
+  arch.portal(entryX, roof - .19, -.718, entryWidth, crown + .22, 4.62, crown, .099, frame);
+  arch.portal(entryX, roof - .19, 1.635, entryWidth, crown + .22, .107, crown, .146, cedar);
+  arch.portal(entryX, roof - .19, 1.704, entryWidth - .069, crown + .186, .048, crown - .034, .046, light, "lit");
+  // The project count sets the number of roof fins, with a fixed upper
+  // bound so a large directory costs no more than a small building.
+  const fins = Math.min(5, Math.max(1, environment.floorCount || 1));
+  for (let j = -fins; j <= fins; j++) {
+    metal(entryX + j * .986 / fins, roof + crown * .5, 1.354, .084, crown, .125, frame);
   }
   // A quieter elevation inside the cutaway. The projecting window frames,
   // sill, reveal and tall coloured doors make the room depth legible.
@@ -357,6 +371,16 @@ export function gallery(arch, signs, plan, destinations, environment, project) {
       box(x, y + 3.732, -2.242, pitch - .035, .132, 2.725, frame);
       box(x, y + 3.761, -.781, pitch - .045, .19, .197, oak);
       lit(x, y + 3.637, -1.928, 2.28, .059, .18, light);
+      const radius = technical ? .683 : 1.194;
+      arch.portal(x, y, -1.143, pitch - .193, 3.695, .394, radius, .18, frame);
+      arch.portal(x, y, -.922, pitch - .237, 3.673, .075, radius - .022, .117, cedar);
+      arch.portal(x, y + .32, -.957, pitch - .511, 3.216, .039, radius - .159, .045,
+        technical ? 0x7addff : light, "lit");
+      for (const side of [-1, 1]) {
+        const sx = x + side * (pitch / 2 - .181);
+        metal(sx, y + .224, -1.108, .23, .444, .437, frame);
+        metal(sx, y + .433, -1.086, .242, .058, .477, cedar);
+      }
       shadow(x, y + .009, -2.705, 5.12, 2.06, .45);
       // Vacant rooms double as reading nooks.
       if (!place) {

@@ -6,6 +6,8 @@ import { T, percentual } from "../nucleo/textos.js";
 import { janelaComPeriodo } from "../nucleo/texto.js";
 import { isSessionView } from "./source.js";
 import { capabilitiesFor, sessionCount } from "../nucleo/tools.js";
+import { harnessOf, taskSignal, providerSignal, projectSignal } from "./world-signals.js";
+import { providerDesign } from "../pacotes/base/provider-design.js";
 
 export const roomKey = (id) => `room/${id}`;
 export const providerKey = (id) => `provider/${id}`;
@@ -14,8 +16,8 @@ export const environmentKey = (id) => `environment/${id}`;
 export const archiveKey = (id) => `archive/${id}`;
 const states = { trabalhando: "active", "precisa-de-voce": "waiting", erro: "error", concluido: "done" };
 
-export const environmentStatus = (env) => env.alcancavel === false ? "Offline" :
-  env.conversasLidas === false ? "Threads unavailable" : "Environment";
+export const environmentStatus = (env, mode) => env.alcancavel === false ? "Offline" :
+  env.conversasLidas === false ? "Threads unavailable" : mode === "projects" ? "Source" : "Environment";
 
 // Match the map's group and source rules. Activity always belongs to this
 // instance, even if another machine supplies an explicitly attributed limit.
@@ -59,19 +61,39 @@ export function workspaceDirectory(world, host) {
   const sessions = isSessionView(world);
   const withUsage = capabilitiesFor(world).usage;
   const places = new Map();
+  const rooms = noAndar(world);
+  const catalog = new Map((world.provedores ?? []).map(p=>[p.id,p]));
+  const harnessFor = room => harnessOf(room, catalog.get(room.provedor), world.modo);
+  const byFloor = new Map(), byProvider = new Map();
+  function group(map,key,item) {
+    if (!map.has(key)) map.set(key,[]);
+    map.get(key).push(item);
+  }
+  for (const room of rooms) {
+    group(byFloor,room.projeto,room);
+    group(byProvider,room.provedor,room);
+    for (const sub of room.estagiarios ?? []) if (sub.provedor!==room.provedor) group(byProvider,sub.provedor,sub);
+  }
   const environments = new Map(world.ambientes.map((a) => [a.id, a.nome]));
+  const designs = new Map((world.provedores ?? []).map((p) => [p.id, providerDesign(p)]));
   const floors = new Map(world.projetos.map((p) => [p.id, { id: p.id, environment: p.ambiente, label: p.nome }]));
   const path = (...names) => names.filter(Boolean).join(" › ");
   function add(place) {
     places.set(place.id, place);
   }
   if (host.aoAbrirTela) {
-    for (const room of noAndar(world)) {
+    for (const room of rooms) {
       const floor = floors.get(room.projeto);
       if (!floor) continue;
+      const source = sessions && !withUsage ? environments.get(floor.environment) : world.modo === "t3" ? "T3 Code" : undefined;
+      const task = taskSignal(room,catalog.get(room.provedor),world.disconnected,source,world.modo);
+      const design = task.harness ? providerDesign({ nome: task.harness }) :
+        designs.get(room.provedor) ?? (source && providerDesign({nome:source}));
       const request = Boolean(room.pedido && host.openRequest);
       add({
         id: roomKey(room.id), room: room.id, floor: floor.id, environment: floor.environment, kind: request ? "request" : "room",
+        design, task, signal:task.signal, context:task.detail,
+        cue: [task.harness,task.title].filter(Boolean).join(" · ") || task.provider || task.source,
         label: room.nome, caption: sessions && !withUsage && room.estado === "parado" ? "Saved" : T.estado[room.estado] ?? "Thread",
         path: path(environments.get(floor.environment), floor.label),
         status: request ? "waiting" : states[room.estado] ?? "idle",
@@ -88,10 +110,14 @@ export function workspaceDirectory(world, host) {
     for (const provider of world.provedores) {
       const report = reports.get(provider.id);
       const label = nomeDoCentro(provider);
+      const equipment = providerSignal(provider,byProvider.get(provider.id) ?? [],world.disconnected || report.maquina?.alcancavel === false);
       add({
         id: providerKey(provider.id), provider: provider.id, kind: "provider", environment: provider.ambiente,
+        design: designs.get(provider.id), equipment, context:equipment.detail,
+        cue:equipment.status || equipment.summary || equipment.tools[0],
+        providerState: world.disconnected || report.maquina?.alcancavel === false ? "offline" : provider.estado,
         label, path: path(environments.get(provider.ambiente), label !== provider.nome && provider.nome),
-        status: report.trabalhando ? "active" : "idle",
+        status: !equipment.disabled && report.trabalhando ? "active" : "idle",
         ...providerReading(report, medidas, world.disconnected),
         arrive: host.visitProvider && (() => host.visitProvider(provider.id)),
         action: withUsage ? "View usage" : "See sessions", activate: (model) => host.aoVerUso(provider.id, model),
@@ -111,12 +137,14 @@ export function workspaceDirectory(world, host) {
   if (host.visitLocation) {
     for (const env of world.ambientes) {
       const id = environmentKey(env.id);
+      const stats = world.modo === "projects" && projectSignal(rooms.filter(r=>r.ambiente===env.id),harnessFor);
       destinations.set(id, { id, kind: "environment", label: env.nome, environment: env.id,
-        caption: environmentStatus(env), arrive: () => host.visitLocation(env.id) });
+        ...(stats && { context:stats.summary }), caption: environmentStatus(env,world.modo), arrive: () => host.visitLocation(env.id) });
     }
     for (const p of world.projetos) {
       if (!environments.has(p.ambiente) || p.id === `servidores:${p.ambiente}`) continue;
       const id = projectKey(p.id);
+      const stats = projectSignal(byFloor.get(p.id) ?? [],harnessFor);
       const location = { floor: p.id, environment: p.ambiente, path: environments.get(p.ambiente) };
       if (p.history && !p.salas && host.openArchive) {
         const open = () => host.openArchive(p.id);
@@ -125,7 +153,7 @@ export function workspaceDirectory(world, host) {
           ...archiveCopy(world, p), arrive: open, activate: open });
         continue;
       }
-      destinations.set(id, { ...location, id, kind: "project", label: p.nome,
+      destinations.set(id, { ...location, id, kind: "project", label: p.nome, stats, context:stats.summary,
         caption: p.salas === 0 ? "No active threads" : "Project", arrive: () => host.visitLocation(p.ambiente, p.id) });
       if (host.openArchive && p.arquivo > 0) {
         const key = archiveKey(p.id);
@@ -134,7 +162,7 @@ export function workspaceDirectory(world, host) {
       }
     }
   }
-  const activeRooms = noAndar(world);
+  const activeRooms = rooms;
   const campus = {
     environments: world.ambientes.map((env) => {
       const envFloors = world.projetos
@@ -150,6 +178,8 @@ export function workspaceDirectory(world, host) {
         .filter((pl) => pl.kind === "provider" && pl.environment === env.id)
         .map((pl) => ({
           id: pl.id,
+          design: pl.design,
+          providerState: pl.providerState,
           label: pl.label,
           status: pl.status,
           signal: pl.signal ?? "",
@@ -170,5 +200,5 @@ export function workspaceDirectory(world, host) {
       };
     }),
   };
-  return { places, floors, environments, destinations, campus };
+  return { places, floors, environments, destinations, campus, harnessFor };
 }

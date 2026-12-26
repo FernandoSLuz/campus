@@ -86,6 +86,17 @@ export function objetoDeFerramenta(m, tipo, { x, y, z, s = 1, aceso = true, simp
   const b = (l, a, p, cor, lx, ly, lz, extra = {}) => m.bloco({ l: l * s, a: a * s, p: p * s, c: Math.min(l, a, p) * s * 0.15, cor, ...P(lx, ly, lz), rotY: DIAG + (extra.rotY ?? 0), rotX: extra.rotX ?? 0, rotZ: extra.rotZ ?? 0 });
   if (simples) return b(0.4, 0.4, 0.3, corpo, 0, 0, 0);
   switch (tipo) {
+    case "codigo": {
+      // Code runner with a raised </> on the display.
+      b(0.5, 0.34, 0.12, tinta, 0, 0.03, 0);
+      b(0.4, 0.04, 0.24, destaque, 0, 0, 0);
+      const glyph = aceso ? C.branco : C.laje;
+      for (const side of [-1,1]) for (const part of [-1,1]) {
+        b(0.11, 0.031, 0.02, glyph, side*0.143, 0.184+part*0.038, 0.065, { rotZ:-part*side*0.78 });
+      }
+      b(0.03, 0.206, 0.02, aceso ? C.projeto : C.laje, 0, 0.19, 0.065, { rotZ:-0.28 });
+      break;
+    }
     case "terminal":
       // Console: caixa escura com o prompt ">_" na frente.
       b(0.5, 0.36, 0.3, tinta, 0, 0, 0);

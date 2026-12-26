@@ -144,6 +144,7 @@ test("npm pack ships the complete runtime and only explicitly listed files", () 
     "adaptadores/t3/usage-snapshot.mjs", // Sent over stdin, not imported as a module.
     "adaptadores/tools/reader.js", // The standalone readers start in a worker.
     "scripts/demo.mjs",
+    "scripts/projects.mjs", // Explicit, read-only multi-index entry point.
     ...MODULOS_DA_BASE.map(file => `pacotes/base/${file}`),
     "pagina/index.html",
     "pagina/app.js",

@@ -223,3 +223,18 @@ test("a planted foot stays in place through a walk, jog and sprint", () => {
     assert.ok(feet.every((foot) => foot.planted > 36), "both feet take weight through the stride");
   }
 });
+
+test("a CPU renderer with consecutive long frames recovers during movement and restores a sharp idle frame", () => {
+  const move = movementBudget(true);
+  const frame = (dt, moving = true) => move(1050, 800, 1, false, moving, dt);
+  for (const dt of [0, 460, 22, 390, 370]) assert.equal(frame(dt), 1);
+  const scale = frame(410);
+  assert.ok(scale >= .45 && scale * scale * 1050 * 800 < 300000);
+  assert.equal(frame(17), scale);
+  assert.equal(frame(0, false), 1);
+  assert.equal(frame(450), 1);
+  assert.equal(frame(2200), 1);
+  assert.equal(frame(2100), scale, "very slow frames must not reset the counter");
+  const device = movementBudget(false);
+  for (const dt of [0, 350, 370, 400]) assert.equal(device(1050, 800, 1, false, true, dt), 1);
+});

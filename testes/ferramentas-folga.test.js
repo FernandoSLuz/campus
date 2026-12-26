@@ -10,7 +10,7 @@ import * as Estacao from "../pacotes/estacao-orbital/distritos.js";
 import * as Oformas from "../pacotes/estacao-orbital/formas.js";
 import * as Opecas from "../pacotes/estacao-orbital/pecas.js";
 
-const TIPOS = ["terminal", "edicao", "leitura", "busca", "navegador", "aparelho", "visual", "pr", "agenda", "delegacao", "pergunta", "mcp", "desconhecido"];
+const TIPOS = ["terminal", "edicao", "leitura", "busca", "navegador", "aparelho", "visual", "pr", "agenda", "delegacao", "pergunta", "mcp", "codigo", "desconhecido"];
 const DIAG = Math.PI / 4;
 for (const [nome, Distritos, Formas, Pc] of [["escritório", Escritorio, Eformas, Epecas], ["estação", Estacao, Oformas, Opecas]]) {
   test(`${nome}: 13 ferramentas apoiadas no tampo, sem atravessar monitores, caneca ou enfeites`, () => {

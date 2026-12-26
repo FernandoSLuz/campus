@@ -283,7 +283,7 @@ test("integridade geométrica de todas as peças, poses e módulos (vértices fi
   checarMalha("letreiro", (m) => Pc.letreiro(m, { x: 0, z: 0, y: 1, cor: Pc.C.projeto }));
 
   // Distritos, arquivo e campus (peças sem canvas)
-  for (const tipo of ["terminal", "edicao", "leitura", "busca", "navegador", "aparelho", "visual", "pr", "agenda", "delegacao", "pergunta", "mcp", "desconhecido"]) {
+  for (const tipo of ["terminal", "edicao", "leitura", "busca", "navegador", "aparelho", "visual", "pr", "agenda", "delegacao", "pergunta", "mcp", "codigo", "desconhecido"]) {
     checarMalha(`ferramenta:${tipo}`, (m) => Distritos.objetoDeFerramenta(m, tipo, { x: 0, y: 0, z: 0 }));
   }
   for (const estado of ["aberto", "rascunho", "mesclado", "fechado"]) {

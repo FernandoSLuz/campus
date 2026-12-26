@@ -2,7 +2,7 @@ import { actionPrompt, instrumentLayout } from "./play-controls.js";
 
 const el = (id) => document.getElementById(id);
 
-export function createHUD(canvas, { platform, wake, go }) {
+export function createHUD(canvas, { platform, wake, go, transit, orbital }) {
   const template = el("player-ui").content.cloneNode(true);
   const hud = template.querySelector(".play-hud");
   canvas.parentElement.append(hud);
@@ -14,6 +14,20 @@ export function createHUD(canvas, { platform, wake, go }) {
   const jump = el("play-jump"), stick = el("move-stick");
   jump.hidden = !platform;
 
+  let rail, riding = false;
+  if (transit) {
+    home.setAttribute("aria-label","Return to the entrance");
+    rail = document.createElement("button");
+    rail.id = "board-tram";
+    rail.type = "button";
+    rail.title = orbital ? "Ride the station maglev (T)" : "Ride the campus tram (T)";
+    rail.textContent = orbital ? "Maglev" : "Tram";
+    rail.setAttribute("aria-keyshortcuts","t");
+    rail.setAttribute("aria-haspopup","dialog");
+    rail.hidden = true;
+    rail.addEventListener("click",transit);
+    change.after(rail);
+  }
   let reticle = null;
   if (!platform) {
     reticle = document.createElement("div");
@@ -37,6 +51,7 @@ export function createHUD(canvas, { platform, wake, go }) {
     ["Move", movement],
     [platform ? "Explore buildings and floors" : "Look around", help],
     ["Fast travel", "At the entrance, press Enter or tap Fast travel. Choose an environment, floor, thread or provider. Press R to return to the entrance."],
+    ...(rail ? [["Ride the line", "Use T or the rail button to choose a stop on this floor. V switches to the seat view. Enter skips the ride. R returns to the entrance."]] : []),
     ["Open a stop", "Walk up to any studio desk, server rack, building entrance or archive vault. Press Enter or click while mouse-locked to open it."],
     ["Change gameplay", "Choose Gameplay in the header or View. Map takes you back to Isometric."],
   ]) {
@@ -55,6 +70,10 @@ export function createHUD(canvas, { platform, wake, go }) {
   const controls = instrumentLayout(hud, wake);
 
   function refreshHint() {
+    if (riding) {
+      hint.textContent = "V camera · Enter skip ride · R return to entrance";
+      return;
+    }
     if (platform) {
       hint.textContent = `${isSide ? "A D" : "WASD"} move · Space jump · W/S stairs & lift · Shift run`;
     } else if (isLocked) {
@@ -66,6 +85,18 @@ export function createHUD(canvas, { platform, wake, go }) {
 
   return {
     jump, stick, knob: stick.firstElementChild, action, change, home,
+    railEnabled(enabled) {
+      if (rail) rail.hidden = !enabled;
+    },
+    ride(active) {
+      riding = active;
+      hud.classList.toggle("riding", active);
+      if (rail) rail.disabled = active;
+      refreshHint();
+    },
+    progress(fraction) {
+      action.style.setProperty("--trip", Math.round(fraction * 100) + "%");
+    },
     get actionInset() { return controls.actionInset; },
     ...prompt,
     setPointerLock(locked) {
@@ -104,6 +135,10 @@ export function createHUD(canvas, { platform, wake, go }) {
         }
         existing.delete(place.id);
         mark.dataset.status = place.status;
+        if (place.cue) mark.dataset.cue = place.cue;
+        else delete mark.dataset.cue;
+        if (place.design) mark.style.setProperty("--enamel","#"+place.design.accent.toString(16).padStart(6,"0"));
+        else mark.style.removeProperty("--enamel");
         const label = mark.firstElementChild;
         if (label.textContent !== place.label) label.textContent = place.label;
         return mark;
@@ -172,7 +207,8 @@ export function createHUD(canvas, { platform, wake, go }) {
         }
         const transform = `translate3d(${left}px, ${top}px, 0)`;
         if (mark.style.transform !== transform) mark.style.transform = transform;
-        const title = nearby?.id === id ? `${nearby.action} · ${nearby.label}` : `Travel to ${mark.textContent}`;
+        const subject = [mark.textContent,mark.dataset.cue].filter(Boolean).join(" · ");
+        const title = nearby?.id === id ? `${nearby.action} · ${subject}` : `Travel to ${subject}`;
         if (mark.title !== title) {
           mark.title = title;
           mark.setAttribute("aria-label", title);

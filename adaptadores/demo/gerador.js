@@ -128,6 +128,7 @@ export const FERRAMENTAS_DA_DEMO = [
   { tipo: "pergunta", rotulo: "AskUserQuestion" },
   { tipo: "mcp", rotulo: "weather-station" },
   { tipo: "generico", rotulo: "quantum_lint" },
+  { tipo: "codigo", rotulo: "code_interpreter" },
   { tipo: "holografo", rotulo: "hologram_scan" },
 ];
 /** O tipo inventado (fora da lista do mundo): tem de aparecer como `generico` com este rótulo. */

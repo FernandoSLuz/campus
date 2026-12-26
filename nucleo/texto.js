@@ -91,7 +91,11 @@ export function camposDaSala(mundo, sala) {
   else if (m && !sala.nome.startsWith(m.nome + " · ")) partes.push([T.nomeModelo, m.nome]);
   // Conhecemos o provedor de uma sala mesmo se ela ainda não anuncia o modelo.
   const provedor = mundo.provedores.find((p) => p.id === sala.provedor)?.nome ?? sala.provedor ?? m?.nomeDoProvedor;
-  if (provedor) partes.push([T.provedorGenerico, provedor, T.via(provedor)]);
+  if (mundo.modo==="projects") {
+    if (sala.harness) partes.push(["Harness",sala.harness]);
+    if (sala.inference) partes.push(["Model provider",sala.inference,T.via(sala.inference)]);
+    if (sala.alsoIn) partes.push(["Also in",sala.alsoIn,"Also in "+sala.alsoIn]);
+  } else if (provedor) partes.push([T.provedorGenerico, provedor, T.via(provedor)]);
   if (sala.tela) {
     const tela = nomeDaTela(sala.tela);
     partes.push([T.telaGenerica, tela, T.telaAberta(tela)]);

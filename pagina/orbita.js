@@ -27,7 +27,17 @@ export function medirPinca([a, b]) {
   return { distancia: Math.max(1, Math.hypot(dx, dy)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, angulo: Math.atan2(dy, dx) };
 }
 
-export function ligarGestos(canvas, { mover, orbitar, pincar, selecionar, aproximar, cancelar }) {
+export function glide(vx,vy,width,height) {
+  const speed=Math.hypot(vx,vy);
+  if (!Number.isFinite(speed) || speed < .16) return null;
+  const duration=Math.min(332,132+speed*105);
+  // A quadratic ease-out starts at twice the mean velocity. Limit the
+  // coast to less than a third of a screen even on a fast touch fling.
+  const scale=Math.min(duration/2, Math.min(width,height)*.29/speed);
+  return {dx:vx*scale,dy:vy*scale,duration};
+}
+
+export function ligarGestos(canvas, { mover, orbitar, pincar, selecionar, aproximar, cancelar, solto }) {
   const dedos = new Map();
   let toque, pinca, acumulado = 0, girando = false;
   function reiniciar() {
@@ -54,7 +64,7 @@ export function ligarGestos(canvas, { mover, orbitar, pincar, selecionar, aproxi
     reiniciar();
     if (dedos.size === 1) {
       const giro = e.button === 2 || e.button === 1 || e.shiftKey;
-      toque = { x: e.clientX, y: e.clientY, andou: 0, giro };
+      toque = { x: e.clientX, y: e.clientY, andou: 0, giro, when:e.timeStamp,vx:0,vy:0,n:0 };
       if (giro) canvas.dataset.gesto = "girar";
     } else cancelar();
   });
@@ -82,6 +92,14 @@ export function ligarGestos(canvas, { mover, orbitar, pincar, selecionar, aproxi
     toque.andou += Math.hypot(dx, dy);
     [toque.x, toque.y] = [e.clientX, e.clientY];
     if (toque.andou <= 4) return;
+    if (toque.when!=null && e.timeStamp>toque.when) {
+      const dt=Math.max(6,e.timeStamp-toque.when);
+      const blend=1-Math.exp(-dt/34);
+      toque.vx += (dx/dt-toque.vx)*blend;
+      toque.vy += (dy/dt-toque.vy)*blend;
+      toque.when=e.timeStamp;
+      toque.n++;
+    }
     canvas.dataset.gesto = toque.giro ? "girar" : "mover";
     if (toque.giro) orbitar(-dx * Math.PI / Math.max(260, canvas.clientWidth * 0.48));
     else mover(dx, dy);
@@ -90,6 +108,11 @@ export function ligarGestos(canvas, { mover, orbitar, pincar, selecionar, aproxi
     if (!dedos.delete(e.pointerId)) return;
     const clique = e.type === "pointerup" && !dedos.size && toque && !toque.giro && toque.andou <= 4
       && Math.hypot(toque.x - e.clientX, toque.y - e.clientY) <= 4;
+    if (!clique && e.type==="pointerup" && !dedos.size && toque?.n>=2 &&
+        e.timeStamp-toque.when<68 && toque.andou>14) {
+      const coast=glide(toque.vx,toque.giro?0:toque.vy,canvas.clientWidth,canvas.clientHeight);
+      if(coast) solto?.(coast,toque.giro);
+    }
     reiniciar();
     // Após uma pinça o dedo restante continua a mover, sem disparar um clique.
     if (dedos.size === 1) toque = { ...dedos.values().next().value, andou: 5 };

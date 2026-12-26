@@ -5,13 +5,13 @@ import { cabecaArticulada, corpo, entre, molde, PEITO, perfil, pernaEmPe, pernaS
 
 const lados = [-1, 1];
 const chapa = new THREE.PlaneGeometry();
-const disco = new THREE.CircleGeometry(1, 10);
-const led = new THREE.CircleGeometry(1, 6);
+const disco = new THREE.CircleGeometry(1, 8);
+const led = new THREE.CircleGeometry(1, 5);
 const botao = new THREE.OctahedronGeometry(1);
 const esfera = new THREE.IcosahedronGeometry(1, 0);
 const pino = new THREE.CylinderGeometry(.066, .084, .057, 7);
-const fone = new THREE.CylinderGeometry(.113, .113, .063, 10).rotateZ(Math.PI / 2);
-const sinal = new THREE.CylinderGeometry(.064, .064, .017, 8).rotateZ(Math.PI / 2);
+const fone = new THREE.CylinderGeometry(.118, .118, .063, 8).rotateZ(Math.PI / 2);
+const sinal = new THREE.CylinderGeometry(.081, .081, .017, 7).rotateZ(Math.PI / 2);
 const cume = perfil([[0, .173, .151], [.08, .14, .117], [.133, .063, .045]], 8, { base: false });
 const capota = perfil([
   [.135, .325, .286], [.223, .307, .263], [.293, .174, .15],
@@ -46,38 +46,49 @@ const cinta = perfil([[-.064, .168, .135], [-.015, .2, .16], [.106, .194, .171]]
 const gola = perfil([[.46, .188, .171], [.514, .144, .133]], 8, { base: false });
 const bota = perfil([[0, .092, .134, .048], [.069, .094, .142, .042], [.135, .074, .085, -.008]], 7, { expoente: .62 });
 
-function tela(aplicar, C, { pose, simples, pisca, roupa }) {
+function tela(aplicar, C, { pose, simples, pisca, roupa, variante }) {
   aplicar(simples ? visorLeve : visor, C.espaco, 0, 0, simples ? .222 : 0, { curva: .92 });
   const dorme = pose === "dormindo";
   const feliz = pose === "pedindo" || pose === "festa";
   const alerta = pose === "desespero";
+  const foco = pose === "digitando";
   const frente = simples ? .228 : .3;
-  const brilho = dorme ? C.metal : C.luz;
-  const emissao = dorme ? .02 : .82;
+  const brilho = dorme ? C.metal : alerta ? C.energiaClara : foco ? C.hidroponia : C.luz;
+  const emissao = dorme ? .02 : .98;
   for (const lado of lados) {
     const x = lado * .112;
     if (dorme || pisca) {
       aplicar(chapa, brilho, x, -.038, frente, { escala: [.084, .022, 1], emissao });
     } else if (feliz) {
-      for (const d of lados) aplicar(chapa, brilho, x + d * .025, .001, frente, {
-        escala: [.028, .076, 1], rotZ: d * .83, emissao,
+      for (const d of lados) aplicar(chapa, brilho, x + d * .027, .001, frente, {
+        escala: [.034, .096, 1], rotZ: d * .76, emissao,
       });
+    } else if (alerta) {
+      aplicar(chapa, brilho, x, .025, frente, { escala: [.046, .108, 1], rotZ: lado * .18, emissao });
+      if (!simples) aplicar(led, brilho, x + lado * .012, -.062, frente, { escala: [.023,.023,1], emissao });
+    } else if (foco) {
+      aplicar(chapa, brilho, x, -.019, frente, { escala: [.102, .047, 1], rotZ: lado * .26, emissao });
+      if (!simples) aplicar(chapa, C.luz, x, -.023, frente + .003, { escala: [.028,.043,1], emissao });
     } else {
-      aplicar(simples ? led : disco, brilho, x, -.004, frente, { escala: [.034, alerta ? .087 : .059, 1], emissao });
+      aplicar(simples ? led : disco, brilho, x, -.008, frente, { escala: [.042, .062, 1], emissao });
     }
     if (!simples) {
-      aplicar(chapa, roupa, x + lado * .039, -.087, .2968, { escala: [.058, .011, 1], emissao: .64 });
+      aplicar(chapa, roupa, x + lado * .049, -.083, .299, { escala: [.069, .019, 1], emissao: dorme ? 0 : .64 });
       aplicar(fone, C.grafite, lado * .319, -.013, -.012, { curva: .37 });
-      aplicar(sinal, roupa, lado * .356, -.013, -.012, { emissao: .38 });
+      aplicar(sinal, variante % 2 ? C.cobre : roupa, lado * .356, -.013, -.012, { emissao: dorme ? 0 : .38 });
+      aplicar(botao, brilho, lado * .364, -.013, -.012, { escala: [.019,.052,.048], emissao, radial: true });
     }
   }
   if (simples) return;
   // Reflexo cortado na parte superior do vidro e grelha sob o visor.
-  aplicar(chapa, C.conves, -.036, .095, .299, { escala: [.259, .013, 1], rotZ: .035 });
+  aplicar(chapa, C.conves, -.036, .095, .299, { escala: [.259, .022, 1], rotZ: .035 });
+  if (feliz || dorme) aplicar(chapa, brilho, 0, -.075, frente, { escala: [feliz ? .083 : .036, .02, 1], emissao });
   for (const i of [-1, 0, 1]) aplicar(chapa, C.grafite, i * .037, -.186, .239, { escala: [.017, .034, 1] });
 }
 
-function antenas(m, aplicar, ponto, C, { s, simples, cabelo, cabeloTipo, roupa }) {
+function antenas(m, aplicar, ponto, C, { s, simples, cabelo, cabeloTipo, roupa, variante, pose }) {
+  const pulso = pose === "dormindo" ? 0 : pose === "festa" ? 1 : .74;
+  const canal = variante < 2 ? C.hidroponia : C.energiaClara;
   if (simples) {
     if (cabeloTipo === "bone" || cabeloTipo === "franja") {
       aplicar(chapa, cabelo, 0, .168, .271, { escala: [.465, .194, 1], rotX: -Math.PI / 2 });
@@ -88,13 +99,17 @@ function antenas(m, aplicar, ponto, C, { s, simples, cabelo, cabeloTipo, roupa }
     case "bone":
       aplicar(capota, cabelo);
       aplicar(alcance, cabelo, 0, .155, .251);
+      aplicar(chapa, canal, 0, .156, .376, { escala: [.242, .022, 1], emissao: pulso });
       break;
     case "franja":
       aplicar(alcance, cabelo, 0, .159, .203);
+      for (const lado of lados) aplicar(botao, cabelo, lado * .192, .23, -.015, {
+        escala: [.068,.135,.111], rotZ: -lado * .45, radial: true,
+      });
       break;
     case "coque":
       aplicar(cume, cabelo, 0, .264, -.036);
-      aplicar(esfera, C.energiaClara, 0, .398, -.036, { escala: .04, emissao: .84, radial: true });
+      aplicar(esfera, canal, 0, .387, -.036, { escala: [.103,.061,.082], emissao: pulso, radial: true });
       break;
     case "rabo":
       m.haste(pt(ponto(0, .088, -.23)), pt(ponto(.048, -.214, -.372)), .053 * s, cabelo, { lados: 6, rt: .028 * s });
@@ -103,7 +118,7 @@ function antenas(m, aplicar, ponto, C, { s, simples, cabelo, cabeloTipo, roupa }
       break;
     case "cacheado":
       for (const [dx, dz] of [[-.113, -.062], [.113, -.062], [0, .104]]) {
-        aplicar(pino, cabelo, dx, .278, dz, { curva: .35 });
+        aplicar(pino, dz > 0 ? canal : cabelo, dx, .286, dz, { curva: .35, escala: [1,1.52,1], emissao: dz > 0 ? pulso : 0 });
       }
       break;
     default: {
@@ -113,7 +128,8 @@ function antenas(m, aplicar, ponto, C, { s, simples, cabelo, cabeloTipo, roupa }
         const y = dupla ? .415 : .496;
         m.haste(pt(ponto(d * (dupla ? .135 : .046), .241, -.067)), pt(ponto(d * x, y, -.098)),
           .023 * s, cabelo, { lados: 5, rt: .013 * s, aberta: true });
-        aplicar(esfera, C.energiaClara, d * x, y, -.098, { escala: .046, emissao: .8, radial: true });
+        aplicar(esfera, canal, d * x, y, -.098, { escala: [.057,.046,.052], emissao: pulso, radial: true });
+        aplicar(botao, roupa, d * (dupla ? .135 : .046), .241, -.067, { escala: [.082,.074,.087], radial: true });
       }
     }
   }
@@ -121,9 +137,9 @@ function antenas(m, aplicar, ponto, C, { s, simples, cabelo, cabeloTipo, roupa }
 
 export function tripulante(m, P, C, {
   roupa = C.projeto, pele = C.polido, cabelo = C.metal, cabeloTipo = "franja", calca = C.grafite,
-  pose = "parado", giroCabeca = 0, cabecaDesvio, ...dados
+  pose = "parado", giroCabeca = 0, cabecaDesvio, variante = 0, ...dados
 }) {
-  const opcoes = { ...dados, pose, roupa, pele, cabelo, cabeloTipo };
+  const opcoes = { ...dados, pose, roupa, pele, cabelo, cabeloTipo, variante };
   const { s, rotY, sentado, simples } = opcoes;
   const { cintura, aplicar, marcar, pes, bracos, teclando } = corpo(m, P, s, rotY, opcoes);
   const por = molde(m, s, { ponto: P, rotY });
@@ -131,7 +147,12 @@ export function tripulante(m, P, C, {
   if (!simples) {
     aplicar(cinta, C.conves);
     aplicar(gola, pele);
-    for (const d of lados) aplicar(chapa, C.energiaClara, d * .144, .288, .194, { escala: [.016, .156, 1], emissao: .64 });
+    for (const d of lados) aplicar(chapa, C.energiaClara, d * .147, .288, .194, {
+      escala: [.025, .174, 1], rotZ: variante < 2 ? 0 : -d * .212, emissao: pose === "dormindo" ? .08 : .84,
+    });
+    aplicar(chapa, C.grafite, 0, .152, .193, { escala: [.219, .045, 1] });
+    for (let i = 0; i <= variante; i++) aplicar(chapa, C.hidroponia, -.076 + i * .05, .152, .195,
+      { escala: [.037, .025, 1], emissao: pose === "dormindo" ? .05 : .82 });
   }
   marcar();
   for (const { dx, dz, h } of pes) {
@@ -144,7 +165,7 @@ export function tripulante(m, P, C, {
       continue;
     }
     por(bota, calca, dx, h, dz);
-    por(chapa, C.metal, dx, h + .048, dz + .181, { escala: [.095, .022, 1] });
+    por(chapa, roupa, dx, h + .048, dz + .185, { escala: [.123, .034, 1] });
     if (sentado) {
       m.haste(pt(bacia), pt(joelho), .073 * s, calca, { lados: 6, aberta: true });
       m.gema({ cor: C.grafite, r: .092 * s, ...joelho, rotY });
@@ -158,7 +179,8 @@ export function tripulante(m, P, C, {
     if (!simples) {
       m.gema({ cor: roupa, r: .114 * s, ...ombro, rotY });
       m.gema({ cor: C.grafite, r: .083 * s, ...cotovelo, rotY });
-      m.haste(entre(cotovelo, mao, .23), entre(cotovelo, mao, .79), .073 * s, pele, { lados: 7, rt: .06 * s });
+      m.haste(entre(cotovelo, mao, .23), entre(cotovelo, mao, .79), .073 * s, pele, { lados: 6, rt: .06 * s });
+      m.haste(entre(cotovelo, mao, .51), entre(cotovelo, mao, .64), .072 * s, roupa, { lados: 6, rt: .07 * s, aberta: true });
     }
     m.gema({ cor: pele, r: .081 * s, ...mao, rotY, tipo: simples ? "octa" : "ico", escala: [1, teclando ? .529 : 1, 1.121] });
   }

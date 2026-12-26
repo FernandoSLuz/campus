@@ -15,6 +15,7 @@
 // desenho do quadro inteiro, pixel a pixel: a prova está em provas/app/recorte.mjs.
 
 import * as THREE from "three";
+import { createRendering } from "./rendering.js";
 import * as kit from "/base/kit.js";
 import * as marcas from "/base/marcas.js";
 import * as modelos from "/base/modelos.js";
@@ -116,7 +117,15 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
   const sinalizacao = criarSinalizacao(canvas, pedirQuadro);
   const sol = new THREE.DirectionalLight(estilo.luz.direcional.cor, estilo.luz.direcional.intensidade);
   sol.position.set(...estilo.luz.direcional.posicao);
-  cena.add(sol, new THREE.AmbientLight(estilo.luz.ambiente.cor, estilo.luz.ambiente.intensidade));
+  const orbital = estilo.nome === "Orbital";
+  if (orbital || estilo.nome === "Studio") {
+    sol.position.set(...(orbital ? [9,13,6] : [-10,14,8]));
+    sol.intensity *= 1.39;
+    sol.color.set(orbital ? 0xcce8ff : 0xffe0b8);
+  }
+  const fill = new THREE.AmbientLight(estilo.luz.ambiente.cor, estilo.luz.ambiente.intensidade * .68);
+  cena.add(sol, fill);
+  const rendering = createRendering(renderizador,cena,{ theme: orbital ? "orbital" : "studio", mode: "map", sun: sol, profile: perfil });
   const raiz = new THREE.Group();
   const steam = createSteam();
   raiz.add(steam.mesh);
@@ -195,7 +204,8 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
   // teste de profundidade (o que está na frente do cabo continua na frente). Numa cena à parte com as
   // mesmas luzes e o mesmo material: a cor sai igual à do quadro inteiro.
   const cenaDoPulso = new THREE.Scene();
-  cenaDoPulso.add(sol.clone(), new THREE.AmbientLight(estilo.luz.ambiente.cor, estilo.luz.ambiente.intensidade));
+  const pulseSun = sol.clone();
+  cenaDoPulso.add(pulseSun,fill.clone());
   const malhaDoPulso = new THREE.Mesh(new THREE.BufferGeometry(), null);
   malhaDoPulso.frustumCulled = false;
   cenaDoPulso.add(malhaDoPulso);
@@ -203,6 +213,8 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
   // Quem pede menos movimento no sistema não vê o pulso: o cabo fica parado, como no modo "eventos".
   const pedeMenosMovimento = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)") ?? null;
   pedeMenosMovimento?.addEventListener?.("change", () => {
+    if (pedeMenosMovimento.matches && v.giro?.coast) v.giro=null;
+    if (pedeMenosMovimento.matches && v.deslize?.coast) pararDeslize(true);
     if (pedeMenosMovimento.matches && v.deslize?.zoomInput) {
       v.alvo.copy(v.deslize.paraAlvo);
       v.zoom = v.deslize.paraZoom;
@@ -255,7 +267,7 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
       pedirQuadro();
     }, Math.max(1, proximo - agora));
   }
-  // Only resize at a frame boundary. A single unanimated step stays sharp.
+  // Only resize at a frame boundary. Hardware keeps a single step sharp.
   // After a drag, orbit or zoom, restore full size even in Events only or Off.
   let input = false, pinch = false, lastMotion = -Infinity, missed = 0, moving = false, settle;
   function stopMotion() {
@@ -271,10 +283,9 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
     input = false;
     const gap = now - lastMotion;
     lastMotion = now;
-    // On software WebGL, a single full-size redraw can exceed the idle
-    // delay. Recognise the next input as part of that same slow gesture.
-    const repeated = perfil.software && gap <= 650;
-    if (gap > 160 && !sequence && !repeated && !moving) {
+    // A software frame can take longer than the gap between gestures.
+    // Budget explicit camera input immediately and restore detail at rest.
+    if (!perfil.software && gap > 160 && !sequence && !moving) {
       missed = 0;
       return;
     }
@@ -282,7 +293,7 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
     // resolution through this gesture to avoid reallocating on every frame.
     // Animated moves are a sequence from their very first frame. Avoid painting
     // a full-size software frame and then reallocating twice mid-gesture.
-    if ((sequence || repeated) && perfil.software) missed = 2;
+    if (perfil.software) missed = 2;
     else if (missed < 2) {
       // Keep ordinary 30 Hz pinch gestures sharp on hardware phones.
       const late = v.leve && !perfil.software ? 45 : 22;
@@ -296,7 +307,7 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
       if (v.pendente && (input || v.deslize || v.giro)) return;
       const reduced = renderizador.getPixelRatio() !== densidade(v.leve);
       stopMotion();
-      if (reduced) pedirQuadro();
+      if (reduced || rendering.effects.passes === 3) { v.redesenhar = true; pedirQuadro(); }
     }, 160);
   }
   function desarmar() {
@@ -329,6 +340,7 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
     aoSuspender(true);
   }
   function retomar() {
+    rendering.restore();
     v.suspensa = false;
     v.redesenhar = true;
     aoSuspender(false);
@@ -935,7 +947,14 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
     if (recorte === "pulso-estragado") c.malha.material.depthTest = false;
     try {
       renderizador.setScissorTest(false);
-      renderizador.render(cenaDoPulso, cam);
+      cenaDoPulso.environment = cena.environment;
+      cenaDoPulso.environmentIntensity = cena.environmentIntensity;
+      pulseSun.position.copy(sol.position);
+      pulseSun.target = sol.target;
+      pulseSun.castShadow = sol.castShadow;
+      pulseSun.shadow = sol.shadow;
+      malhaDoPulso.receiveShadow = c.malha.receiveShadow;
+      rendering.patch(cenaDoPulso,cam,false);
     } finally {
       c.malha.material.depthTest = teste;
       malhaDoPulso.material = null;
@@ -2626,6 +2645,8 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
   function renderaveis() {
     if (!v.lista) {
       v.lista = [];
+      rendering.prepare(cena);
+      rendering.invalidate();
       cena.traverse((o) => (o.isMesh || o.isSprite || o.isLine) && v.lista.push(o));
     }
     return v.lista;
@@ -2661,15 +2682,15 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
   function desenharInteiro() {
     orientarMalhas(renderaveis(), eixos);
     renderizador.setScissorTest(false);
-    renderizador.clear();
-    renderizador.render(cena, cam);
+    const frame = rendering.render(cam,{ now: v.agora, moving, light: v.leve, motion: v.modo,
+      focus: v.alvo, radius: Math.max(cam.top * 1.65,cam.right * 1.16) });
     medidas.inteiros += 1;
     // A cena de placas soltas é só a referência da comparação: o peso que vale é o da cena juntada.
     if (!soltas || comecarSoltas) {
-      medidas.maiorChamadas = Math.max(medidas.maiorChamadas, renderizador.info.render.calls);
-      medidas.maiorTriangulos = Math.max(medidas.maiorTriangulos, renderizador.info.render.triangles);
+      medidas.maiorChamadas = Math.max(medidas.maiorChamadas, frame.totalCalls);
+      medidas.maiorTriangulos = Math.max(medidas.maiorTriangulos, frame.totalTriangles);
     }
-    v.ultimo = { chamadas: renderizador.info.render.calls, triangulos: renderizador.info.render.triangles };
+    v.ultimo = { chamadas: frame.totalCalls, triangulos: frame.totalTriangles };
   }
 
   function desenharRecortes(retangulos) {
@@ -2701,9 +2722,8 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
           }
         }
       }
-      renderizador.clear();
       const antes = renderizador.info.render.calls;
-      renderizador.render(cena, cam);
+      rendering.patch(cena,cam,true);
       medidas.chamadasRecortadas += renderizador.info.render.calls - antes;
       for (const o of escondidos) o.visible = true;
       for (const l of acesos) l.visible = false;
@@ -2735,7 +2755,8 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
     let continua = false;
     if (v.giro) {
       const t = THREE.MathUtils.clamp((agora - v.giro.inicio) / v.giro.duracao, 0, 1);
-      aplicarAngulo(v.giro.de + (v.giro.para - v.giro.de) * t * t * (3 - 2 * t));
+      const ease = v.giro.coast ? t*(2-t) : t*t*(3-2*t);
+      aplicarAngulo(v.giro.de + (v.giro.para - v.giro.de)*ease);
       if (t >= 1) v.giro = null;
       else continua = true;
     }
@@ -2749,10 +2770,10 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
         slide.inicio = agora - elapsed;
       }
       slide.presented = true;
-      const t = Math.min(1, (agora - slide.inicio) / slide.duracao);
-      const { fracao, zoom } = interpolarCamera(v.deslize.deZoom, v.deslize.paraZoom, t, v.deslize.zoomInput);
+      const t = THREE.MathUtils.clamp((agora - slide.inicio) / slide.duracao,0,1);
+      const { fracao, zoom } = interpolarCamera(slide.deZoom,slide.paraZoom,t,slide.zoomInput || slide.coast);
       v.alvo.lerpVectors(v.deslize.deAlvo, v.deslize.paraAlvo, fracao);
-      v.zoom = zoom;
+      v.zoom = zoom + (slide.arc ?? 0)*16*t*t*(1-t)*(1-t);
       if (t >= 1) pararDeslize();
       else continua = true;
     }
@@ -2789,6 +2810,7 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
         medidas.quadros += 1;
       } else if (caixas.length) {
         desenharRecortes(juntarRetangulos(caixas));
+        rendering.flush();
         medidas.quadros += 1;
       }
       if (continua) armar();
@@ -2858,9 +2880,11 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
       }
       desenharRecortes(juntarRetangulos(retangulos));
       if (pulso.length) desenharPulso(pulso);
+      rendering.flush();
       medidas.quadros += 1;
     } else if (pulso.length) {
       desenharPulso(pulso);
+      rendering.flush();
       medidas.quadros += 1;
     }
     prepareMap();
@@ -2909,7 +2933,12 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
       // and let the next frame advance even when a fresh input just arrived.
       const previous = v.deslize?.zoomInput ? v.agora : now;
       const inicio = zoomInput ? THREE.MathUtils.clamp(previous, now - 30, now - 6) : now;
-      v.deslize = { inicio, duracao, zoomInput, deAlvo: v.alvo.clone(), paraAlvo: alvo.clone(), deZoom: v.zoom, paraZoom: zoom };
+      // Pan across a long floor in a shallow arc. Keep nearby moves,
+      // cursor-anchored zoom and manual recordings exactly on their axis.
+      const travel = v.alvo.distanceTo(alvo), far = Math.max(v.zoom,zoom);
+      const arc = zoomInput || relogioManual || travel<far*1.6 ? 0 : Math.min(far*.82,travel*.136);
+      if (arc) duracao=Math.max(duracao,Math.min(650,300+travel*7));
+      v.deslize = { inicio, duracao, zoomInput, arc, deAlvo: v.alvo.clone(), paraAlvo: alvo.clone(), deZoom: v.zoom, paraZoom: zoom };
     }
     pedirQuadro();
   }
@@ -3142,9 +3171,24 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
     }
   }
   canvas.addEventListener("pointerdown", () => {
-    if (v.deslize?.zoomInput) pararDeslize(true);
+    if (v.deslize?.zoomInput || v.deslize?.coast) pararDeslize(true);
+    if (v.giro?.coast) v.giro = null;
   });
   ligarGestos(canvas, {
+    solto({dx,dy,duration}, rotation) {
+      if (soEstados() || relogioManual || !v.enquadre || v.coberta || v.suspensa) return;
+      if (rotation) {
+        const de=eixos.angulo;
+        const delta=THREE.MathUtils.clamp(-dx*Math.PI / Math.max(260,canvas.clientWidth*.48),-.54,.54);
+        v.giro={de,para:de+delta,coast:true,duracao:duration,inicio:performance.now()};
+        pedirQuadro();
+      } else {
+        const k=2*v.zoom/Math.max(1,canvas.clientHeight);
+        const goal=v.alvo.clone().addScaledVector(DIREITA,-dx*k).addScaledVector(PARA_CIMA_NO_CHAO,dy*k/SUBIDA);
+        irPara(goal,v.zoom,false,duration);
+        if(v.deslize)v.deslize.coast=true;
+      }
+    },
     mover: arrastar, orbitar: girar, pincar, selecionar, aproximar, cancelar: () => pararDeslize(true),
   });
   const verTudoDoNivel = () => v.campus.mostrado ? irAoCampus() : v.enquadre && irPara(v.enquadre.alvo, v.enquadre.zoom, true);
@@ -4605,6 +4649,7 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
       canvas.removeEventListener("webglcontextrestored", retomar);
       sinalizacao?.fechar();
       soltar(steam.mesh);
+      rendering.dispose();
       renderizador.dispose();
       renderizador.forceContextLoss();
     },
@@ -4617,6 +4662,7 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
       for (const r of v.salas.values()) for (const st of r.atores.values()) (st.caminhada ? andando++ : gente++);
       return {
         ...medidas,
+        effects: { ...rendering.effects },
         steam: steam.stats(v.campus.mostrado || v.coberta || v.suspensa || v.fechada || document.hidden),
         modo: v.modo,
         laco: Boolean(v.armado || v.pendente),
@@ -4630,7 +4676,8 @@ export function criarCena(canvas, { aoEscolher = () => {}, openRequest = aoEscol
         leve: v.leve,
         zoom: v.zoom,
         placasAbertas: eixos.placas, porModulo: eixos.px,
-        angulo: eixos.angulo, girando: Boolean(v.giro),
+        angulo: eixos.angulo, girando: Boolean(v.giro), deslizando:Boolean(v.deslize),
+        inertia: Boolean(v.giro?.coast || v.deslize?.coast),
         camera: [v.deslize ? v.deslize.paraAlvo.x : v.alvo.x, v.deslize ? v.deslize.paraAlvo.z : v.alvo.z].map((n) => Math.round(n * 1000) / 1000),
         trocas: v.trocas.size,
         // A placa de cada provedor do andar: o que ela mostra no lugar da marca, quantos racks o vão tem e o rótulo.

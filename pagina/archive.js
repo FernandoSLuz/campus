@@ -1,3 +1,4 @@
+import { sourceHistory } from "./sources.js";
 import { T } from "/nucleo/textos.js";
 import { sessionStamp } from "/nucleo/tools.js";
 import { isSessionView, resumeHint, sourcePath } from "./source.js";
@@ -36,6 +37,7 @@ export function createArchive(onCover, host = null) {
   const search = byId("archive-search"), project = byId("archive-project");
   const retry = byId("archive-retry");
   const clear = byId("archive-clear"), more = byId("archive-more"), status = byId("archive-status");
+  let harness = "";
   let world, previous, pending, rows = [], message = "", limit = batch;
 
   function render(keepFocus = false) {
@@ -45,14 +47,15 @@ export function createArchive(onCover, host = null) {
       project.title = selection;
       byId("archive-selection").textContent = selection;
     }
-    const matches = rows.filter((row) => (!project.value || row.projeto === project.value) && row.index.includes(term));
+    const matches = rows.filter((row) => (!harness || row.session?.harness===harness) && (!project.value || row.projeto === project.value) && row.index.includes(term));
     const subset = matches.slice(0, limit);
     const active = keepFocus && document.activeElement?.closest("#archive-list [data-chat]")?.dataset.chat;
     const summary = isSessionView(world) ? (matches.length ? `${subset.length} of ${matches.length} sessions`
       : rows.length ? "No matching sessions" : "No older sessions") : matches.length ? T.archiveSummary(subset.length, matches.length)
       : world.loadingLinked ? "" : rows.length ? T.noMatchingChats : T.noArchived;
     status.textContent = [summary, message].filter(Boolean).join(" · ");
-    clear.hidden = !project.value && !search.value;
+    if (harness) status.textContent = harness+" · "+status.textContent;
+    clear.hidden = !harness && !project.value && !search.value;
     retry.hidden = message !== T.archiveUnavailable;
     more.hidden = subset.length >= matches.length;
     const items = subset.map((row) => {
@@ -117,7 +120,8 @@ export function createArchive(onCover, host = null) {
     const show = (source, notice = "") => {
       message = notice;
       rows = source.map((r) => {
-        const scope = scopes.get(r.projeto) ?? "";
+        const scope = [scopes.get(r.projeto),r.session?.harness,r.session?.provider,r.session?.model,
+          r.session?.alsoIn && "Also in "+r.session.alsoIn].filter(Boolean).join(" · ");
         const stamp = r.session ? sessionStamp(r.encerradaEm) : "";
         return { ...r, scope, index: normalized([r.nome, scope, stamp, r.session?.model, r.session?.provider, r.session?.command].join(" ")) };
       }).sort((a, b) => (b.encerradaEm ?? 0) - (a.encerradaEm ?? 0) || a.nome.localeCompare(b.nome));
@@ -141,7 +145,7 @@ export function createArchive(onCover, host = null) {
     signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
     fetch(sourcePath("/archive"), { signal, cache: "no-store" }).then(async (res) => {
       if (!res.ok) throw new Error();
-      const chats = await res.json();
+      const chats = sourceHistory(world,await res.json());
       if (signal.aborted) return;
       if (!Array.isArray(chats) || chats.length !== total) throw new Error();
       // A refresh can land between the live count and this response.
@@ -160,11 +164,12 @@ export function createArchive(onCover, host = null) {
     }).finally(() => clearTimeout(timer));
   }
 
-  function show(projectId = "") {
+  function show(projectId = "", term = "", selectedHarness = "") {
     if (!world || panel.open) return;
     previous = null;
     limit = batch;
-    search.value = "";
+    harness = selectedHarness;
+    search.value = term;
     refresh(projectId);
     panel.showModal();
     panel.scrollTop = 0;
@@ -196,7 +201,7 @@ export function createArchive(onCover, host = null) {
     }
   });
   clear.addEventListener("click", () => {
-    project.value = search.value = "";
+    harness = project.value = search.value = "";
     limit = batch;
     render();
     search.focus();

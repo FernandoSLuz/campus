@@ -1,41 +1,9 @@
 import * as THREE from "three";
 import { T, percentual } from "../nucleo/textos.js";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { MARCAS, temMarca } from "../pacotes/base/identidades.js";
+import { providerDesign } from "../pacotes/base/provider-design.js";
 
 const HAS_CANVAS = typeof document !== "undefined" && typeof document.createElement === "function";
-
-/**
- * Shared procedural PBR environment map so metallic frames, glass curtain walls,
- * polished floors and monitors pick up realistic reflections without external HDRIs.
- */
-export function applyStudioLighting(renderer, scene, theme, { light = false } = {}) {
-  const orbital = theme === "orbital";
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = orbital ? 1.01 : .91;
-
-  let envTarget = null;
-  let envMap = null;
-  if (!light && renderer?.capabilities?.isWebGL2 !== false) {
-    try {
-      const pmrem = new THREE.PMREMGenerator(renderer);
-      const envScene = new RoomEnvironment();
-      envTarget = pmrem.fromScene(envScene, 0.04);
-      envMap = envTarget.texture;
-      scene.environment = envMap;
-      if ("environmentIntensity" in scene) scene.environmentIntensity = orbital ? .70 : .56;
-      envScene.dispose();
-      pmrem.dispose();
-    } catch {
-      envTarget = null;
-    }
-  }
-  return {
-    dispose() {
-      if (scene.environment === envMap) scene.environment = null;
-      envTarget?.dispose();
-    },
-  };
-}
 
 function makeCanvas(width, height) {
   if (!HAS_CANVAS) return null;
@@ -103,23 +71,55 @@ export function rackReadout(place, providers = []) {
   const balance = place.mainBalance;
   const value = balance?.fraction ?? fallback?.fraction;
   const fraction = Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : null;
-  const signal = place.signal || fallback?.signal || (status === "active" ? "Running" : "Standby");
+  const providerState = place.providerState ?? fallback?.providerState;
+  const issue = providerState === "offline" ? "Offline"
+    : Object.hasOwn(T.estadoDoProvedor, providerState) ? T.estadoDoProvedor[providerState] : null;
+  const signal = issue || place.signal || fallback?.signal || (status === "active" ? "Running" : "Standby");
   const detail = fraction == null ? place.action : balance?.from || balance?.window;
-  return { id, label, status, fraction, signal, detail: detail || "" };
+  return { id, label, status, fraction, signal, detail: detail || "", issue, design: place.design ?? fallback?.design };
+}
+
+// A tool seen in a saved session is not evidence of live work or of a
+// configured capability. Keep that distinction even on the shortest sign.
+function toolLine(prefix, tools) {
+  if (!tools?.length) return "";
+  return prefix + " · " + tools[0] + (tools.length > 1 ? " +" + (tools.length - 1) : "");
+}
+
+export function bayIdentity(place) {
+  const rack = place.kind === "provider";
+  const task = place.task ?? {};
+  const name = (rack ? place.label : task.connector || task.provider || task.source)?.trim();
+  if (!name || (!rack && place.kind !== "room" && place.kind !== "request")) return null;
+  // Never infer the host from a model name. A source-only session can
+  // still show its owning workspace, including its locally bundled mark.
+  const { key, accent } = place.design ?? providerDesign({ nome: name });
+  let subtitle;
+  if (rack) {
+    const info = place.equipment ?? {};
+    const issue = info.status || (place.providerState === "offline" ? "Offline" :
+      Object.hasOwn(T.estadoDoProvedor, place.providerState) && T.estadoDoProvedor[place.providerState]);
+    subtitle = issue || (info.disabled ? "Unavailable" :
+      toolLine("In use", info.tools) || toolLine("Available", info.available) ||
+      toolLine("Seen", info.observed) || info.summary || place.signal || "Data center");
+  } else {
+    subtitle = task.title || task.request || task.task || toolLine("Seen", task.observed) || task.model || place.caption || "";
+  }
+  return { name, subtitle, key, accent };
 }
 
 // Pack the map, signs and monitors into shelves grouped by height. Each
 // overflow page has its own texture so a crowded floor cannot reuse a sign.
-export function createSignAtlas(theme) {
+export function createSignAtlas(theme, height = 1024) {
   const orbital = theme === "orbital";
-  const W = 2048, H = 1024, gap = 8;
+  const W = 2048, H = height, gap = 8;
   const pages = [];
   let ctx, quads;
   function alloc(w, h) {
     let page, shelf, loss = Infinity;
     for (const candidate of pages) {
       for (const row of candidate.rows) {
-        if (row.height >= h && row.height - h < loss && row.next + w + gap <= W) {
+        if (row.height >= h && row.height - h < loss && row.next + w + gap <= row.end) {
           loss = row.height - h;
           page = candidate;
           shelf = row;
@@ -138,7 +138,7 @@ export function createSignAtlas(theme) {
         page = { canvas, ctx: context, quads: [], rows: [], next: gap };
         pages.push(page);
       }
-      shelf = { y: page.next, height: h, next: gap };
+      shelf = { y: page.next, height: h, next: gap, end: W };
       page.next += h + gap;
       page.rows.push(shelf);
     }
@@ -146,6 +146,10 @@ export function createSignAtlas(theme) {
     quads = page.quads;
     const rect = { x: shelf.next, y: shelf.y, w, h, page };
     shelf.next += w + gap;
+    // The map is much taller than the monitors packed beside it. Reuse
+    // the area under each display without crossing into its neighbour.
+    const spare = shelf.height - h - gap;
+    if (spare >= 56) page.rows.push({ y: rect.y + h + gap, height: spare, next: rect.x, end: shelf.next });
     return rect;
   }
 
@@ -235,9 +239,7 @@ export function createSignAtlas(theme) {
       ctx.fillText(trimText(subtitle || "WALK INSIDE ANY BUILDING · ENTER FOR FAST TRAVEL", w - 36), rx + 18, ry + 50);
 
       // Site map diagram on the left half + building index on the right
-      const list = environments.length ? environments.slice(0, 5) : [
-        { id: "main", label: "Main Studio", local: true, offline: false, floorCount: 2, threadCount: 6 },
-      ];
+      const list = environments.slice(0, 5);
       const mapX = rx + 18, mapY = ry + 78, mapW = 212, mapH = h - 102;
       ctx.strokeStyle = orbital ? "rgba(107, 229, 245, 0.38)" : "rgba(245, 184, 76, 0.38)";
       ctx.lineWidth = 2;
@@ -318,7 +320,7 @@ export function createSignAtlas(theme) {
   }
 
   /** Crisp Building Rooftop / Overhead Zone Sign (e.g. "LYRA STATION · THIS MACHINE", "DATA CENTER"). */
-  function addSign({ title, subtitle = "", accent, status = "idle", arrow = "", x, y, z, width, height, rotY = 0, rotX = 0, doubleSided = false }) {
+  function addSign({ title, subtitle = "", accent, design, status = "idle", arrow = "", x, y, z, width, height, rotY = 0, rotX = 0, doubleSided = false }) {
     // Keep the typeface at its native aspect ratio on the wide entrance
     // lintels as well as the short desk plates.
     const w = Math.round(Math.max(256, Math.min(832, width * 112 / height))), h = 112;
@@ -341,7 +343,7 @@ export function createSignAtlas(theme) {
       ctx.fillRect(rx + 14, ry + h - 2, w - 14, 2);
 
       const motif = !arrow && width > 5 && w > 560;
-      const leftPad = 28;
+      const leftPad = design && badge(design.key, 24, 26, 60, bar) ? 94 : 28;
       const arrowW = arrow ? 52 : motif ? 109 : 0;
       if (motif) {
         ctx.save();
@@ -374,7 +376,8 @@ export function createSignAtlas(theme) {
         ctx.fillText(arrow, rx + w - 52, ry + 70);
       }
 
-      ctx.font = subtitle ? "700 34px system-ui, -apple-system, sans-serif" : "700 38px system-ui, -apple-system, sans-serif";
+      ctx.font = subtitle ? "700 34px system-ui, -apple-system, sans-serif" :
+        design ? "750 32px system-ui, sans-serif" : "700 38px system-ui, -apple-system, sans-serif";
       ctx.fillStyle = "#f7fbff";
       ctx.fillText(trimText(title, w - leftPad - arrowW - 14), rx + leftPad, subtitle ? ry + 50 : ry + 68);
 
@@ -388,59 +391,157 @@ export function createSignAtlas(theme) {
     placePanel(rect, { x, y, z, width, height, rotY, rotX, doubleSided });
   }
 
+  // Only the bundled glyphs are valid here. Provider IDs, custom labels and
+  // models never supply drawing commands.
+  const glyphs = new Map();
+  function badge(key, x, y, size, ink) {
+    if (!temMarca(key) || typeof Path2D === "undefined") return false;
+    const { caixa, caminho } = MARCAS[key];
+    if (!glyphs.has(key)) glyphs.set(key, new Path2D(caminho));
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(size / caixa, size / caixa);
+    ctx.fillStyle = ink;
+    ctx.fill(glyphs.get(key), "evenodd");
+    ctx.restore();
+    return true;
+  }
+  const cssColor = (color) => "#" + color.toString(16).padStart(6, "0");
+
+  const plates = new Map();
+  function plateContent(place, title) {
+    return bayIdentity(place) ?? { name: title || place.label || "Workspace", subtitle: place.caption || "", accent: 0xbbd5e5 };
+  }
+  function addNameplate({ place, number, compact, ...face }) {
+    if (place.kind === "usage") return addSign(face);
+    const identity = plateContent(place, face.title);
+    const rect = compact ? alloc(256, 56) : alloc(Math.ceil(face.width * 84 / face.height), 84);
+    const plate = { rect, identity, number, title: face.title };
+    if (place.id) plates.set(place.id, plate);
+    paintPlate(plate);
+    placePanel(rect, face);
+  }
+
+  function paintPlate({ rect, identity, number }) {
+    ctx = rect.page.ctx;
+    if (!ctx) return;
+    const { name, key, accent, subtitle } = identity;
+    const ink = "#081727";
+    const enamel = cssColor(accent);
+    const scale = rect.h / 112;
+    const width = rect.w / scale;
+    const left = key ? 128 : 32;
+    const room = width - left - (number ? 91 : 14);
+    ctx.save();
+    ctx.translate(rect.x, rect.y);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = ink;
+    ctx.fillRect(0, 0, width, 112);
+    ctx.fillStyle = enamel;
+    ctx.fillRect(0, 0, key ? 112 : 14, 112);
+    if (key && !badge(key, 15, 15, 82, ink)) {
+      ctx.fillStyle = ink;
+      ctx.textAlign = "center";
+      ctx.font = "900 74px system-ui, sans-serif";
+      ctx.fillText(Array.from(name)[0].toUpperCase(), 56, 82, 86);
+      ctx.textAlign = "left";
+    }
+    if (number) {
+      ctx.fillStyle = "#24354b";
+      ctx.fillRect(width - 78, 0, 78, 112);
+      ctx.font = "750 40px system-ui, sans-serif";
+      ctx.fillStyle = "#e6eff8";
+      ctx.fillText(number, width - 65, 70, 56);
+    }
+    ctx.fillStyle = "#fff";
+    ctx.font = "800 56px system-ui, sans-serif";
+    const size = Math.max(36, Math.min(56, Math.floor(room * 56 / ctx.measureText(name).width)));
+    ctx.font = "800 " + size + "px system-ui, sans-serif";
+    ctx.fillText(trimText(name, room), left, subtitle ? 56 : 74);
+    ctx.fillStyle = enamel;
+    ctx.font = "700 31px system-ui, sans-serif";
+    ctx.fillText(trimText(subtitle, room), left, 96);
+    ctx.restore();
+  }
+
   // Percentage and signal changes reuse the same panel, UVs and collision mesh.
-  const racks = new Map();
-  function addRackDisplay({ id, label, signal = "", detail = "", fraction = null, status = "idle", x, y, z, width, height, rotY = 0 }) {
+  const racks = new Map(), monitors = new Map();
+  function addRackDisplay({ id, label, design, issue = null, signal = "", detail = "", fraction = null, status = "idle", x, y, z, width, height, rotY = 0 }) {
     const rect = alloc(256, 160);
-    const panel = { rect, label, status, signal, detail, fraction };
+    const panel = { rect, label, design, issue, status, signal, detail, fraction };
     if (id) racks.set(id, panel);
     paintRack(panel);
     placePanel(rect, { x, y, z, width, height, rotY });
   }
 
-  function paintRack({ rect, label, status, signal, detail, fraction }) {
+  function paintRack({ rect, label, design, issue, status, signal, detail, fraction }) {
     ctx = rect.page.ctx;
     if (!ctx) return;
     const { x, y, w, h } = rect;
-    const accent = status === "active" ? "#55e5ff" : "#7c9ab6";
-    const text = (s, line, size, color) => {
+    const accent = design ? cssColor(design.accent) : "#8cbad4";
+    const text = (s, line, size, color, left = 16, right = 16) => {
       ctx.font = `700 ${size}px system-ui, sans-serif`;
       ctx.fillStyle = color;
-      ctx.fillText(trimText(s, w - 32), x + 16, y + line);
+      ctx.fillText(trimText(s, w - left - right), x + left, y + line);
     };
     ctx.fillStyle = "#091322";
     ctx.fillRect(x, y, w, h);
     ctx.strokeStyle = accent;
     ctx.lineWidth = 4;
     ctx.strokeRect(x + 2, y + 2, w - 4, h - 4);
-    text(label, 37, 26, "#f2f8ff");
+    const symbol = badge(design?.key, x + 13, y + 11, 32, accent);
+    text(label, 36, 26, "#f2f8ff", symbol ? 53 : 14, 32);
+    ctx.fillStyle = issue ? "#ffb35d" : status === "active" ? "#4effac" : "#7492a4";
+    ctx.beginPath();
+    ctx.arc(x + w - 18, y + 27, 6, 0, Math.PI * 2);
+    ctx.fill();
     // A known zero has an empty track. Unknown limits and session-only
     // providers show their activity and real action without a false meter.
     if (Number.isFinite(fraction)) {
       const color = fraction <= .15 ? "#ff7782" : fraction <= .35 ? "#ffbf52" : "#47e7b5";
-      text(T.uso.livre(percentual(fraction)), 78, 31, color);
+      text(T.uso.livre(percentual(fraction)), 78, 31, color, 16, issue ? 103 : 16);
+      if (issue) text(issue, 74, 15, "#ffbf6a", 154, 8);
       ctx.fillStyle = "#273950";
       ctx.fillRect(x + 16, y + 91, w - 32, 18);
       ctx.fillStyle = color;
       ctx.fillRect(x + 16, y + 91, (w - 32) * fraction, 18);
       text(detail || signal, 140, 20, "#cadcf0");
     } else {
-      text(signal, 76, 21, "#cadcf0");
+      text(signal, 76, 21, issue ? "#ffbf6a" : "#cadcf0");
       ctx.fillStyle = "#143549";
       roundedRect(x + 12, y + 94, w - 24, 50, 6);
       ctx.fill();
-      text(detail || "Limit unavailable", 127, 22, "#86ecff");
+      text(detail || "Limit unavailable", 127, 22, accent);
     }
   }
 
   function updateRacks(route, providers = []) {
     const dirty = new Set();
     for (const place of route) {
+      const plate = plates.get(place.id);
+      if (plate) {
+        const before = plate.identity;
+        const next = plateContent(place, plate.title);
+        if (before.name !== next.name || before.key !== next.key ||
+            before.accent !== next.accent || before.subtitle !== next.subtitle) {
+          plate.identity = next;
+          paintPlate(plate);
+          dirty.add(plate.rect.page);
+        }
+      }
+      const display = monitors.get(place.id);
+      if (display && (display.task?.detail !== place.task?.detail || display.label !== place.label ||
+          display.task?.source !== place.task?.source || display.design?.key !== place.design?.key || display.status !== place.status)) {
+        Object.assign(display,{task:place.task,label:place.label,design:place.design,status:place.status});
+        paintMonitor(display);
+        dirty.add(display.rect.page);
+      }
       const panel = racks.get(place.id);
       if (!panel) continue;
       const reading = rackReadout(place, providers);
       if (panel.fraction === reading.fraction && panel.signal === reading.signal && panel.status === reading.status &&
-          panel.label === reading.label && panel.detail === reading.detail) continue;
+          panel.label === reading.label && panel.detail === reading.detail && panel.design?.key === reading.design?.key &&
+          panel.issue === (reading.issue ?? null)) continue;
       Object.assign(panel, reading);
       paintRack(panel);
       dirty.add(panel.rect.page);
@@ -449,51 +550,45 @@ export function createSignAtlas(theme) {
     return dirty.size;
   }
 
-  /** Glowing workstation monitor screen with crisp code lines & status bar. */
-  function addMonitorScreen({ label, status = "idle", x, y, z, width, height, rotY = 0 }) {
-    const rect = alloc(220, 128);
-    if (ctx) {
-      const { x: rx, y: ry, w, h } = rect;
-      const bar = STATUS_COLOR[status] || "#6be5f5";
-      ctx.fillStyle = "#0a1424";
-      ctx.fillRect(rx, ry, w, h);
-      ctx.fillStyle = bar;
-      ctx.fillRect(rx, ry, w, 24);
-      ctx.font = "700 13px system-ui, sans-serif";
-      ctx.fillStyle = "#08101c";
-      ctx.fillText(trimText(label, w - 16), rx + 8, ry + 16);
-
-      // A status glyph, console prompt and task lane. The strokes are
-      // decorative, so the screen never invents a speed or a completion %.
-      ctx.save();
-      ctx.translate(rx, ry);
-      ctx.fillStyle = "#132944";
-      roundedRect(9, 36, 74, 78, 10);
-      ctx.fill();
-      ctx.strokeStyle = bar;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(46, 75, 26, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = bar;
-      ctx.font = "700 29px system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(({ active: "›_", done: "✓", waiting: "?", error: "!" })[status] ?? "Ⅱ", 46, 84);
-      ctx.textAlign = "left";
-      for (let i = 0; i < 4; i++) {
-        const ox = i === 1 || i === 2 ? 104 : 94;
-        ctx.fillStyle = i === 0 ? "#d7f2ff" : bar;
-        ctx.fillRect(ox, 39 + i * 13, i % 2 ? 21 : 31, 5);
-        ctx.fillStyle = i === 2 ? "#88a6da" : "#526c91";
-        ctx.fillRect(ox + (i % 2 ? 27 : 37), 39 + i * 13, 57 - i * 6, 5);
-      }
-      ctx.font = "700 13px system-ui, sans-serif";
-      ctx.fillStyle = bar;
-      const state = { active: "RUNNING", waiting: "NEEDS INPUT", done: "COMPLETE", error: "ERROR" };
-      ctx.fillText(state[status] ?? "IDLE", 94, 109);
-      ctx.restore();
+  // Keep model and activity changes inside the existing atlas allocation.
+  function addMonitorScreen({ id, label, task, design, status = "idle", x,y,z,width,height,rotY=0 }) {
+    const rect = alloc(256,136);
+    const panel = { rect, label, task, design, status };
+    if (id) monitors.set(id,panel);
+    paintMonitor(panel);
+    placePanel(rect, {x,y,z,width,height,rotY});
+  }
+  function paintMonitor({ rect, label, task, design, status }) {
+    ctx = rect.page.ctx;
+    if (!ctx) return;
+    ctx.save();
+    ctx.translate(rect.x,rect.y);
+    const color = STATUS_COLOR[status] || "#86c4ff";
+    const accent = design ? cssColor(design.accent) : "#c4d5ec";
+    const text = (value,x,y,size,ink,width) => {
+      if (!value) return;
+      ctx.font = "700 "+size+"px system-ui, sans-serif";
+      ctx.fillStyle=ink;
+      ctx.fillText(trimText(value,width),x,y);
+    };
+    ctx.fillStyle="#091423";
+    ctx.fillRect(0,0,rect.w,rect.h);
+    ctx.fillStyle="#172942";
+    ctx.fillRect(0,0,rect.w,38);
+    text(label,10,26,21,"#f4f8ff",235);
+    ctx.fillStyle="#11273a";
+    roundedRect(10,49,72,72,12);
+    ctx.fill();
+    if (!badge(design?.key,23,62,46,accent)) {
+      text(({ active:"›_",done:"✓",waiting:"?",error:"!" })[status] ?? "Ⅱ",33,94,29,color,45);
     }
-    placePanel(rect, { x, y, z, width, height, rotY });
+    text(task?.harness || task?.provider || task?.source || task?.model,94,62,17,accent,155);
+    text(task?.request || task?.task || task?.model,94,88,20,"#f2f8ff",156);
+    const state = {active:"RUNNING",waiting:"NEEDS INPUT",done:"COMPLETE",error:"FAILED"};
+    text(state[status] || "IDLE",94,115,16,color,155);
+    ctx.fillStyle=color;
+    ctx.fillRect(0,130,rect.w,6);
+    ctx.restore();
   }
 
   function buildPage(page) {
@@ -517,7 +612,7 @@ export function createSignAtlas(theme) {
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.anisotropy = 4;
     }
-    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }));
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: texture, toneMapped: false, fog: false }));
     mesh.name = "architectural-signage-atlas";
     return mesh;
   }
@@ -529,7 +624,7 @@ export function createSignAtlas(theme) {
     return signs;
   }
 
-  return { addCampusMap, addSign, addRackDisplay, updateRacks, addMonitorScreen, buildMesh };
+  return { addCampusMap, addSign, addNameplate, addRackDisplay, updateRacks, addMonitorScreen, buildMesh };
 }
 
 // Keep one index buffer per material. The architecture is stationary in
@@ -719,11 +814,49 @@ export function createArchBuilder(theme, axis) {
     if (!cylCache.has(key)) cylCache.set(key, new THREE.CylinderGeometry(top, 1, 1, seg, 1, false));
     return addPart(bucket, cylCache.get(key), hex, x, y, z, r, h, r);
   }
+  // Hardware is modelled facing +Z in the same frame as the rack face.
+  // A room can have several machines, but each topology is created once.
+  const fittings = new Map();
+  function fitting(shape, x, y, z, diameter, depth, color, bucket = "metal", rotation = null) {
+    if (!fittings.has(shape)) {
+      const geometry = shape === "rim" ? new THREE.TorusGeometry(.44, .06, 4, 16)
+        : shape === "globe" ? new THREE.IcosahedronGeometry(.5, 1)
+          : new THREE.CylinderGeometry(.5, .5, 1, 12).rotateX(Math.PI / 2);
+      fittings.set(shape, geometry);
+    }
+    addPart(bucket, fittings.get(shape), color, x, y, z, diameter, diameter, depth, rotation);
+  }
+  // Sweep a rectangular rail around two jambs and a lintel. The box retains
+  // hard edges between its four faces and smooth normals along the bend.
+  // Studio uses a laminated arch, Orbital a chamfer with bevelled shoulders.
+  const rails = new Map();
+  function portal(x, y, z, width, height, depth, radius, gauge, color, bucket = "metal") {
+    const key = [width, height, radius, gauge].join("/");
+    if (!rails.has(key)) {
+      const angles = orbital ? [0, .054, Math.PI / 2 - .054, Math.PI / 2]
+        : Array.from({ length: 9 }, (_, i) => i * Math.PI / 16);
+      const segments = 2 * angles.length + 1;
+      const rail = new THREE.BoxGeometry(1, 1, 1, segments);
+      const pos = rail.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const side = pos.getX(i) < 0 ? -1 : 1;
+        const n = Math.round((.5 - Math.abs(pos.getX(i))) * segments);
+        const inset = pos.getY(i) > 0 ? 0 : gauge;
+        const r = radius - inset;
+        const a = angles[n - 1] ?? 0;
+        pos.setXY(i, side * (width / 2 - radius + r * Math.cos(a)),
+          n ? height - radius + r * Math.sin(a) : 0);
+      }
+      rail.computeVertexNormals();
+      rails.set(key, rail);
+    }
+    addPart(bucket, rails.get(key), color, x, y, z, 1, 1, depth);
+  }
   function foliage(x, y, z, s, idx = 0) {
-    // One continuous crown. Shared vertices receive the same displacement
-    // on both sides of a facet, including the seam around the trunk.
+    // A trio of overlapping crowns follows the fork of the trunk. Reuse a
+    // low subdivision, with continuous displacement across facet boundaries.
     if (!crown) {
-      crown = new THREE.IcosahedronGeometry(1, 2);
+      crown = new THREE.IcosahedronGeometry(1, 1);
       const points = crown.attributes.position;
       for (let i = 0; i < points.count; i++) {
         const u = points.getX(i), v = points.getY(i), w = points.getZ(i);
@@ -740,15 +873,21 @@ export function createArchBuilder(theme, axis) {
       }
     }
     const type = Math.abs(idx) % 4;
-    const leaf = [0x518451, 0x91ac50, 0x2d775f, 0xc56659][type];
+    const shades = [
+      [0x2b644e, 0x497f48, 0x7d9e45], [0x60742b, 0x92a63e, 0xc9b850],
+      [0x1c534e, 0x277763, 0x509867], [0x974333, 0xbf5430, 0xe48346],
+    ][type];
     pillar(x, y + s * .794, z, s * .134, s * 1.59, 0x624535, { top: .61, seg: 7 });
+    const broad = type === 0 || type === 3;
+    const spread = s * (broad ? .491 : .334);
     for (const side of [-1, 1]) {
       box(x + side * .217 * s, y + (1.113 + side * .09) * s, z, .106 * s, .693 * s, .116 * s,
         0x694734, { rot: [0, 0, -side * .74] });
+      addPart("matte", crown, shades[side < 0 ? 0 : 1], x + side * spread, y + (1.813 + side * .113) * s,
+        z + side * .186 * s, .664 * s, .706 * s, .748 * s, [0, idx * 1.731 + side, side * -.231]);
     }
-    const broad = type === 0 || type === 3;
-    addPart("matte", crown, leaf, x, y + s * 2.16, z, s * (broad ? 1.14 : .88),
-      s * (broad ? 1.013 : 1.195), s * .961, [0, idx * 1.731, 0]);
+    addPart("matte", crown, shades[2], x, y + s * 2.379, z, s * (broad ? .914 : .685),
+      s * (broad ? .751 : .996), s * .794, [0, idx * 1.731, 0]);
   }
 
   // Folded leaves share the building batch. A tapered, ridged silhouette
@@ -816,12 +955,11 @@ export function createArchBuilder(theme, axis) {
     return root;
   }
 
-  return { p, orbital, box, metal, glass, lit, pillar, foliage, fronds, shadow, tiledFloor, finish, clipToView: visibleRanges(ranges) };
+  return { p, orbital, box, metal, glass, lit, pillar, fitting, portal, foliage, fronds, shadow, tiledFloor, finish, clipToView: visibleRanges(ranges) };
 }
 
-/**
- * Crisp atmospheric Sky Dome for Explore & Platform (replaces flat fog box).
- */
+// Draw only sky pixels after the depth pass. Clouds and nebulae share
+// the same deterministic field and need no external texture or update loop.
 export function createSkyDome(theme) {
   const orbital = theme === "orbital";
   const dome = new THREE.Mesh(
@@ -832,63 +970,73 @@ export function createSkyDome(theme) {
       defines: orbital ? { ORBITAL: 1 } : {},
       vertexShader: `varying vec3 dir;
         void main() {
-          dir = normalize(position);
-          gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww;
+          dir = position;
+          vec3 ray = mat3(viewMatrix) * position;
+          gl_Position = (projectionMatrix * vec4(ray, 1.0)).xyww;
         }`,
       fragmentShader: `varying vec3 dir;
-
         float hash(vec2 p) {
           p = fract(p * vec2(123.34, 456.21));
           p += dot(p, p + 45.32);
           return fract(p.x * p.y);
         }
+        float field(vec2 p) {
+          vec2 f = fract(p), i = floor(p);
+          f = f*f*(3.0-2.0*f);
+          return mix(mix(hash(i), hash(i+vec2(1.,0.)), f.x),
+                     mix(hash(i+vec2(0.,1.)), hash(i+1.), f.x), f.y);
+        }
+        float billows(vec2 p) {
+          mat2 r = mat2(1.72, 1.22, -1.22, 1.72);
+          float a = field(p);
+          p = r * p + 17.;
+          float b = field(p);
+          p = r * p - 5.;
+          return .52*a + .27*b + .14*field(p) + .07*field(r*p);
+        }
         void main() {
           vec3 d = normalize(dir);
-
-          vec3 sunDir = normalize(vec3(0.46, 0.34, -0.82));
-          float sunDot = max(0.0, dot(d, sunDir));
+          if (isOrthographic) d = normalize(vec3(d.x * 3.2, .16 + d.y * 3.3, d.z));
           #ifndef ORBITAL
-          // Studio golden-afternoon sky with realistic Rayleigh horizon gradient & soft clouds
-          vec3 zenith = vec3(0.18, 0.44, 0.78);
-          vec3 horizon = vec3(0.84, 0.90, 0.96);
-          vec3 ground = vec3(0.56, 0.65, 0.72);
-          vec3 studio = d.y >= 0.0 ? mix(horizon, zenith, pow(clamp(d.y, 0.0, 1.0), 0.58)) : mix(horizon, ground, clamp(-d.y * 4.0, 0.0, 1.0));
-          studio += vec3(1.0, 0.86, 0.62) * (0.24 * pow(sunDot, 8.0) + 1.15 * pow(sunDot, 220.0));
-          if (d.y > 0.02) {
-            vec2 cuv = d.xz / (d.y + 0.28) * 1.45;
-            float w1 = sin(cuv.x * 2.2 + sin(cuv.y * 1.7)) * cos(cuv.y * 2.1);
-            float w2 = sin(cuv.x * 4.7 - cuv.y * 3.3);
-            float cloud = smoothstep(0.32, 0.88, 0.5 + 0.34 * w1 + 0.16 * w2) * smoothstep(0.02, 0.22, d.y) * (1.0 - smoothstep(0.65, 0.98, d.y));
-            studio = mix(studio, vec3(1.0, 0.98, 0.95), cloud * 0.48);
+          vec3 sun = normalize(vec3(-10.,14.,8.));
+          float glare = max(dot(sun, d), 0.);
+          vec3 sky = mix(vec3(1.25,.83,.485),vec3(.116,.55,.776),smoothstep(-.03,.25,d.y));
+          sky = mix(sky,vec3(.023,.161,.395),smoothstep(.2,1.,d.y));
+          if (d.y > .012) {
+            vec2 plane = d.xz * vec2(3.7,2.6) / (.12+d.y);
+            float density = billows(plane);
+            float cover = smoothstep(.435,.695,density)*smoothstep(.012,.135,d.y);
+            vec3 cloud = mix(vec3(2.35,1.52,.91),vec3(.684,.667,.705),smoothstep(.48,.73,density));
+            sky = mix(sky,cloud,cover*.94);
           }
-
-          // Orbital deep-space nebula sky with Milky Way band & star pinpoints
-          gl_FragColor = vec4(studio, 1.0);
+          sky += vec3(1.,.74,.42)*(.44*pow(glare,6.) + 1.3*pow(glare,260.) + 8.*smoothstep(.99986,.99996,glare));
           #else
-          vec3 space = mix(vec3(0.02, 0.04, 0.10), vec3(0.06, 0.09, 0.21), smoothstep(-0.2, 0.6, d.y));
-          float band = exp(-5.5 * abs(d.y - 0.38 * d.x + 0.14 * sin(d.z * 3.2)));
-          vec3 neb = mix(vec3(0.08, 0.24, 0.46), vec3(0.44, 0.16, 0.34), 0.5 + 0.5 * sin(d.x * 4.0 + d.z * 2.5));
-          space += neb * band * 0.42;
-          space += vec3(0.65, 0.86, 1.0) * (0.14 * pow(sunDot, 10.0) + 1.4 * pow(sunDot, 260.0));
-          vec2 grid = vec2(atan(d.z, d.x) * 42.0, asin(clamp(d.y, -1.0, 1.0)) * 42.0);
+          vec3 sun = normalize(vec3(9.,13.,6.));
+          vec2 gases = d.xy * 4. + d.z * vec2(2.5,-1.5);
+          float dust = billows(gases);
+          float latitude = d.y - .33*d.x + .21*d.z + .36*(dust-.5);
+          float band = exp(-8.*abs(latitude));
+          vec3 sky = mix(vec3(.003,.008,.032),vec3(.016,.008,.062),smoothstep(-.1,.65,d.y));
+          vec3 gas = mix(vec3(.49,.095,.14),vec3(.022,.327,.548),smoothstep(.22,.62,dust));
+          sky += gas * band * (.08+.91*smoothstep(.29,.85,dust));
+          sky += vec3(.19,.47,.83)*pow(max(0.,dot(d,sun)),24.);
+          // The longitude wraps on whole cells so there is no vertical seam.
+          vec2 grid = vec2(atan(d.z,d.x) * (472./6.2831853), asin(clamp(d.y,-1.,1.))*75.);
           vec2 cell = floor(grid);
-          vec2 local = fract(grid) - 0.5;
-          float rnd = hash(cell);
-          float jitterX = hash(cell + 19.3) - 0.5;
-          float jitterY = hash(cell + 47.1) - 0.5;
-          float dist = length(local - vec2(jitterX, jitterY) * 0.52);
-          float star = step(0.955, rnd) * (1.0 - smoothstep(0.02, 0.18, dist));
-          vec3 starTint = mix(vec3(0.72, 0.88, 1.0), vec3(1.0, 0.86, 0.68), step(0.68, hash(cell + 91.7)));
-          space += star * starTint * (0.55 + 0.65 * hash(cell + 17.3));
-
-          gl_FragColor = vec4(space, 1.0);
+          float mag = hash(cell);
+          vec2 local = fract(grid)-.5 - (vec2(hash(cell+2.),hash(cell+47.))-.5)*.52;
+          float r = length(local);
+          float star = smoothstep(.927,.998,mag)*(1.-smoothstep(.012,.17,r));
+          vec3 tint = mix(vec3(.61,.82,1.),vec3(1.,.74,.44),step(.75,hash(cell+8.)));
+          sky += tint*(star + step(.991,mag)*.58*exp(-9.*r));
           #endif
+          gl_FragColor = vec4(sky,1.);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
         }`,
     }),
   );
   dome.frustumCulled = false;
-  // Draw the dome after opaque objects and before glass. The depth buffer
-  // can reject cloud and star shading behind the building.
   dome.renderOrder = 10;
   return dome;
 }

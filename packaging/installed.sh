@@ -17,11 +17,11 @@ case "$RUNNER_OS" in
     for pkg in "${old[@]}" "${new[@]}"; do
       if [[ "$pkg" == dist/release/* ]]; then
         # Check the actual replacement, including files absent in the new app.
-        sudo -n touch "$app/Contents/Resources/rc2-only"
+        sudo -n touch "$app/Contents/Resources/previous-only"
         before=$(stat -f '%u:%g:%Lp' /Applications)
       fi
       sudo -n installer -pkg "$pkg" -target /
-      test ! -e "$app/Contents/Resources/rc2-only"
+      test ! -e "$app/Contents/Resources/previous-only"
       if [[ "$pkg" == dist/release/* ]]; then
         test "$before" = "$(stat -f '%u:%g:%Lp' /Applications)"
       fi

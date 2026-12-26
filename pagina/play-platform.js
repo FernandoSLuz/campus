@@ -2,7 +2,7 @@ import { createArchBuilder, createSignAtlas, createSkyDome, rackReadout } from "
 import { boulevard, gallery, buildingPlan } from "./play-boulevard.js";
 import { ringedWorld } from "./orbital-horizon.js";
 
-import { statusColors as STATUS_HEX, workstation, rackDetail, nextProject } from "./play-furnishings.js";
+import { statusColors as STATUS_HEX, buildingContext, campusDirectory, workstation, stationHeader, rackDetail, nextProject } from "./play-furnishings.js";
 
 // One walkable building. The camera changes projection without moving a
 // single landing, interaction point or piece of furniture.
@@ -11,20 +11,7 @@ export function createPlatformWorld({ theme, destinations, campus = null }) {
   const { p, orbital, box, metal, glass, lit, shadow, finish } = arch;
   const signs = createSignAtlas(theme);
   const solids = [], elevators = [], portals = [];
-  const envs = campus?.environments ?? [];
-  const currentEnv = envs.find((e) => e.id === campus?.currentEnvironment) ?? envs[0] ?? {
-    id: "main",
-    label: destinations[0]?.caption || (orbital ? "Orbital Deck" : "Main Building"),
-    local: true,
-    offline: false,
-    alarm: false,
-    floorCount: 2,
-    threadCount: destinations.filter((d) => d.kind === "room" || d.kind === "request").length,
-    floors: [],
-    providers: [],
-  };
-  const neighbors = envs.filter((e) => e.id !== currentEnv.id).slice(0, 4);
-  const floorLabel = campus?.currentFloorLabel || destinations[0]?.caption || "Main Floor";
+  const { currentEnv, neighbors, floorLabel } = buildingContext(campus, destinations, orbital);
 
   const plan = buildingPlan(destinations, neighbors.length);
   const { upper, stair, anchors, lanes, east, far } = plan;
@@ -37,15 +24,20 @@ export function createPlatformWorld({ theme, destinations, campus = null }) {
   const next = nextProject(currentEnv.floors, campus?.currentFloor);
   const liftLight = orbital ? p.accent : 0xffce77;
   const liftTrim = orbital ? 0x417194 : 0x27645c;
-  box(liftX, roof / 2, -1.38, 2.53, roof - .08, .29, liftTrim);
+  box(liftX, roof / 2, -1.59, 2.53, roof - .08, .29, orbital ? 0x101f3c : 0x173331);
   glass(liftX, roof / 2, -1.19, 2.08, roof - .16, .044, p.glass);
   for (const side of [-1, 1]) {
     metal(liftX + side * 1.22, roof / 2, -1.21, .19, roof, .33, p.metalDark);
     lit(liftX + side * 1.02, roof / 2, -1.133, .062, roof - .07, .054, liftLight);
     metal(liftX + side * .84, roof / 2, -1.13, .066, roof - .18, .055, p.metal);
+    metal(liftX + side * .493, roof / 2, -1.302, .058, roof - .12, .099, liftTrim);
+    metal(liftX + side * .188, roof / 2, -1.271, .022, roof - .11, .04, p.metal);
   }
-  for (let j = 0; j < 14; j++) {
-    metal(liftX, .4 + j * .55, -1.12, 1.54, .07, .045, liftTrim);
+  for (let j = 0; j < 8; j++) {
+    const cy = (j + .5) * upper / 4;
+    metal(liftX, cy, -1.354, 1.96, .109, .105, liftTrim, [0, 0, (j % 2 ? 1 : -1) * .557]);
+    metal(liftX, cy - .505, -1.35, 1.924, .084, .111, p.metalDark);
+    lit(liftX + (j % 2 ? -.843 : .843), cy - .436, -1.069, .104, .114, .032, liftLight);
   }
   for (const y of [0, upper]) {
     const height = y + 2.4;
@@ -103,30 +95,14 @@ export function createPlatformWorld({ theme, destinations, campus = null }) {
   function buildRoomFurniture(place, px, y, pz, idx) {
     const stHex = STATUS_HEX[place.status] ?? p.accent;
     // Contact base plate
-    metal(px, y + 0.035, pz, 2.05, 0.07, 1.04, p.metalDark);
+    metal(px, y + 0.035, pz, place.kind === "travel" ? 2.55 : 2.05, 0.07, 1.04, p.metalDark);
 
     if (place.kind === "travel") {
-      // Outdoor Campus Directory Map Kiosk right at spawn!
-      for (const sx of [-1.06, 1.06]) metal(px + sx, y + 1.22, pz, 0.14, 2.38, 0.24, p.metalDark);
-      metal(px, y + 2.46, pz, 2.65, 0.18, 0.76, p.roof);
-      lit(px, y + 2.36, pz + 0.36, 2.38, 0.06, 0.06, orbital ? p.accent : p.warm);
-      metal(px, y + 1.32, pz, 2.1, 1.54, 0.16, p.metalDark);
-      signs.addCampusMap({
-        title: "CAMPUS MAP",
-        subtitle: "← PROJECT LIFT     ·     WORKSPACES →",
-        environments: envs,
-        currentId: currentEnv.id,
-        x: px, y: y + 1.32, z: pz + 0.1, width: 1.98, height: 1.42,
-      });
+      campusDirectory(arch, signs, currentEnv, neighbors, px, y, pz, true);
       return;
     }
 
     if (place.kind === "provider" || place.kind === "usage") {
-      // Data Center Server Cabinet with live Usage Gauge painted directly on the rack!
-      for (const dx of [-0.46, 0.46]) {
-        metal(px + dx, y + 1.08, pz, 0.84, 2.1, 0.78, 0x162236);
-        glass(px + dx, y + 1.08, pz + 0.4, 0.74, 1.92, 0.04, 0x3b86b8);
-      }
       rackDetail(arch, place, px, y, pz, true);
       signs.addRackDisplay({ ...rackReadout(place, currentEnv.providers),
         x: px, y: y + 1.36, z: pz + 0.44, width: 1.52, height: 0.94,
@@ -136,6 +112,7 @@ export function createPlatformWorld({ theme, destinations, campus = null }) {
         lit(px + side * 1.19, y + 2.04, pz - .1, .044, .637, .027, stHex);
       }
       metal(px, y + 2.5, pz - .22, 2.49, .113, .293, p.metalDark);
+      if (place.kind === "provider") stationHeader(arch, signs, place, px, y, pz);
       return;
     }
 
@@ -158,6 +135,7 @@ export function createPlatformWorld({ theme, destinations, campus = null }) {
     }
 
     workstation(arch, signs, place, px, y + .072, pz);
+    stationHeader(arch, signs, place, px, y, pz);
     // A task light, equipment shelf or planted end cap gives adjacent studios
     // different silhouettes. Their names live in the interactive lintel.
     const sx = px + (idx % 2 ? 1 : -1) * 1.524;

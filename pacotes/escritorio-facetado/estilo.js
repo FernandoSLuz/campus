@@ -22,6 +22,7 @@ import { BASE, C, CAMADAS, ESTADO, PISO, RECUO } from "./pecas.js";
 import { PROVEDOR_APAGADO, SINAL, TINTA, balao, marcaSolta, placa, placaDePeProvedor, placaDePeSala, placaTitulo, seloDePassagem } from "./placas.js";
 import { JARDIM, jardimDoAndar } from "./jardins.js";
 import { marcaDoProvedor } from "../base/identidades.js";
+import { providerDesign } from "../base/provider-design.js";
 import { caminhoDaFila, imprimirPassos } from "../base/pegadas.js";
 import { montarCabos } from "./cabos.js";
 import * as Distritos from "./distritos.js";
@@ -831,11 +832,12 @@ function montarAndar(ctx, grupo, { screenLabels = false } = {}) {
     // Um rack por modelo, na ordem dos ids (a do uso muda; o rack de cada modelo, não), cada um uma forma
     // (a conferência dos cabos acha o rack de cada modelo por ela).
     const racks = racksDoProvedor(provedor);
+    const design = providerDesign(provedor);
     racks.forEach((modelo, i) => {
       const ativo = provedor.emCurso?.includes(modelo.id);
       peca(`rack ${provedor.id} ${modelo.id}`, "movel", () => Pc.rack(m, {
         x: x + FV.rack.x0 + i * FV.rack.passo, y: PISO, z: z - prof / 2 + 0.6,
-        ligado: ligado && (disponivel || ativo), ativo,
+        ligado: ligado && (disponivel || ativo), ativo, design,
       }), PISO + 0.02, { provedor: provedor.id, modelo: modelo.id, rack: true });
     });
     if (racks.length) peca(`calha ${provedor.id}`, "movel", () => {

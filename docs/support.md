@@ -1,8 +1,10 @@
 # What works with each tool
 
-Choose the tool that saved the session. A Codex conversation in T3 Code belongs to **T3 Code**. A conversation started in the Codex CLI belongs to **Codex**. The picker opens one source per tab. It does not combine copies of the same conversation from different tools.
+Choose the tool that saved the session. A Codex conversation in T3 Code belongs to **T3 Code**. A conversation started in the Codex CLI belongs to **Codex**. The picker opens one source per tab. It shows the sessions from that source alone.
 
 All four views use the same source. **History** includes older sessions outside the map. **Archive** in the table means the reader also recognizes a source archive flag. A **command** is a copyable resume hint for an eligible ID. Run it in the original directory with the same profile. T3 links open in the browser. Campus converts a matching T3 app link to its web address. You may need to sign in there.
+
+For several local sources at once, use the [combined view from a checkout](../README.md#see-several-local-projects-together). It reads the local T3 v2 index and selected standalone indexes. A verified shared session counts once across sources. This mode supports browsing only. The table below covers single-source connections.
 
 ## Where to start
 

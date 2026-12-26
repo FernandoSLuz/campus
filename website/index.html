@@ -46,7 +46,7 @@
     </svg>
     <div class="wrap hero">
       <div class="intro">
-        <a class="version" href="{{release}}"><span aria-hidden="true"></span>{{channel}} · v{{version}}</a>
+        <a class="version" href="#changelog"><span aria-hidden="true"></span>What’s new in v{{version}} ↓</a>
         <h1 id="title">Your agents,<br><em>in one world.</em></h1>
         <p>Explore your coding sessions in 2D or 3D. Spot the agent waiting for you and open the right conversation.</p>
         <div class="actions">
@@ -64,8 +64,27 @@
       </div>
     </div>
   </section>
+  <section class="wrap news" id="changelog" aria-labelledby="news-title">
+    <div>
+      <p class="eyebrow">{{channel}} · v{{version}}</p>
+      <h2 id="news-title">What’s new</h2>
+      <a class="text-link" href="{{repo}}/blob/v{{version}}/CHANGELOG.md">Full changelog <span aria-hidden="true">→</span></a>
+    </div>
+    <div>
+      <h3>Follow the agent</h3>
+      <p>On desktop, choose T3 Code to browse one local T3 project. Choose Claude Code or Pi for standalone sessions.</p>
+    </div>
+    <div>
+      <h3>Count each session once</h3>
+      <p>The read-only <a href="{{repo}}/blob/v{{version}}/README.md#see-several-local-projects-together">combined view</a> runs from a source checkout. Open Sources to filter by project or harness. Each verified match counts once in All sources.</p>
+    </div>
+    <div>
+      <h3>Ride through your projects</h3>
+      <p>Take the tram or maglev in Explore. Follow desk signs through brighter rooms or plot a route in Flight. Touch controls work across all four views.</p>
+    </div>
+  </section>
   <section class="wrap tools" aria-labelledby="tools-title">
-    <div><h2 id="tools-title">Choose one tool at a time</h2><a class="text-link" href="{{docs}}support.md">Compare features <span aria-hidden="true">→</span></a></div>
+    <div><h2 id="tools-title">Supported sources</h2><a class="text-link" href="{{docs}}support.md">Compare features <span aria-hidden="true">→</span></a></div>
     <ul role="list">{{tools}}</ul>
   </section>
   <section class="install" id="download" aria-labelledby="install-title">
@@ -147,7 +166,7 @@
         </details>
         <details>
           <summary>Can I use a browser or a phone?</summary>
-          <p>You can open Campus from a local server or an explicitly configured private host. A phone shows the host’s sessions. There’s a keyboard-accessible list if 3D rendering is unavailable. <a href="{{docs}}tools.md#host-and-privacy-settings">Read about host and privacy settings</a>.</p>
+          <p>You can open Campus from a local server or an explicitly configured private host. A connected phone shows the host’s sessions. A saved HTML file shows a snapshot. There’s a keyboard-accessible list if 3D rendering is unavailable. <a href="{{docs}}tools.md#host-and-privacy-settings">Read about host and privacy settings</a>.</p>
         </details>
       </div>
     </div>

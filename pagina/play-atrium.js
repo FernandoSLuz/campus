@@ -15,8 +15,141 @@ export function atriumPlan(destinations) {
   return { bays, end };
 }
 
+// A barrel vault in Studio, a folded pressure shell in Orbital. The glazing
+// sits on the same pitch as the studio walls. Start and end each pane on a rib.
+export function skylight(arch, front, floorCount) {
+  const { orbital, p, metal, lit, portal } = arch;
+  const frame = orbital ? 0x263d61 : 0x1c4847;
+  const edge = orbital ? 0x8eb1d6 : 0xd49657;
+  const lamp = orbital ? p.accent : 0xffdd97;
+  const base = 5.35, radius = orbital ? 1.06 : 1.91, rise = radius + .42;
+  const width = 5.51, pitch = 3.45;
+  for (let n = 0; n <= 5; n++) {
+    const z = front - n * pitch;
+    portal(0, base, z, width, rise, n ? .16 : .52, radius, n ? .122 : .244, frame);
+    if (n < 5) portal(0, base, z - pitch / 2, width - .07, rise - .035, pitch, radius - .035,
+      .021, orbital ? 0x4570a6 : 0x63b8bf, "glass");
+  }
+  metal(0, base + rise, front - pitch * 2.5, .126, .115, pitch * 5, edge);
+  portal(0, base, front + .275, width - .078, rise - .039, .065, radius - .039, .095, edge);
+  portal(0, base, front + .278, width - .36, rise - .18, .05, radius - .18, .052, lamp, "lit");
+  // The fanlight repeats once per floor on each side of the centre line,
+  // up to the width of the fan. The sign below carries the full count.
+  const count = Math.min(5, Math.max(1, floorCount));
+  for (const side of [-1, 1]) {
+    const x = width / 2 - radius;
+    for (let n = 0; n <= count; n++) {
+      const t = (n + 1) / (count + 1);
+      const dx = x + (radius - .173) * (orbital ? 1 - t : Math.cos(t * Math.PI / 2));
+      const dy = (radius - .173) * (orbital ? t : Math.sin(t * Math.PI / 2));
+      metal(side * dx / 2, base + .42 + dy / 2, front + .124, Math.hypot(dx, dy), .074, .126,
+        n % 2 ? frame : edge, [0, 0, Math.atan2(dy, side * dx)]);
+    }
+  }
+  metal(0, base + .42 + radius * .44, front + .124, .092, radius * .94, .123, frame);
+  metal(0, base + .456, front + .125, width - .39, .143, .345, frame);
+  lit(0, base + .446, front + .307, width - .65, .052, .046, lamp);
+}
+
+// A pendant hangs from the rib, not from the glazing. The four stays meet
+// the frame at the same radius as the hoop. Keep the lowest part above
+// the entrance lintel, including on the seated camera's return trip.
+function pendant(arch, z, edge, light, frame) {
+  const { fitting, metal, pillar, orbital } = arch;
+  const y = orbital ? 4.31 : 4.204, radius = .974;
+  const top = 5.123, run = radius / Math.SQRT2;
+  metal(0, top, z, 1.898, .117, .187, frame);
+  for (const side of [-1, 1]) {
+    const x = side * run;
+    metal(x, top - .054, z, .16, .145, .197, edge);
+    for (const face of [-1, 1]) {
+      const dz = face * run;
+      metal(x, (y + top) / 2, z + dz / 2, .027, Math.hypot(top - y, dz), .027,
+        frame, [-Math.atan2(dz, top - y), 0, 0]);
+      metal(x, y, z + dz, .147, .233, .154, edge, [0, side * face * .785, 0]);
+    }
+  }
+  const flat = [Math.PI / 2, 0, 0];
+  fitting("rim", 0, y, z, radius / .44, 1.361, edge, "metal", flat);
+  fitting("rim", 0, y - .075, z, 2.15, .794, light, "lit", flat);
+  metal(0, y, z, 1.947, .072, .072, frame);
+  if (orbital) {
+    fitting("rim", 0, y + .068, z, 1.482, .926, frame, "metal", flat);
+    pillar(0, y - .067, z, .245, .172, 0xc4e9ff, { seg: 8, bucket: "lit", top: 1.56 });
+  } else {
+    pillar(0, y, z, .241, .191, frame, { seg: 12, bucket: "metal", top: .59 });
+    fitting("globe", 0, y - .229, z, .446, .446, 0xffe5b6, "lit");
+  }
+}
+
+// Keep the blade on the approach side of the bay. The number matches
+// the room grid, even when a provider precedes a studio in the source.
+// A physical chevron points to the same door in both travel directions.
+function stationBlade(arch, signs, bay, place, edge, light, frame) {
+  const { metal, lit } = arch;
+  const { row, side } = bay;
+  const x = 2.573 * side, y = 3.342, z = bay.z + 1.725;
+  const ink = place.design?.accent ?? light;
+  const number = String(2 * row + (side < 0 ? 1 : 2)).padStart(2, "0");
+  const title = place.label || (place.kind === "usage" ? "Data centers" : "Studio");
+  for (const sign of [-1, 1]) {
+    metal(x, y + sign * .312, z, 1.989, .087, .156, frame);
+    metal(x + sign * .953, y, z, .082, .611, .153, edge);
+    lit(x + side * 1.046, y + sign * .081, z, .216, .058, .162,
+      ink, [0, 0, -side * sign * .87]);
+  }
+  metal(x + side * 1.054, y + .254, z, .297, .132, .136, frame);
+  lit(x, y - .363, z, 1.739, .032, .093, ink);
+  signs.addSign({ title: number + "   " + title, design: place.design, accent: "#" + ink.toString(16).padStart(6, "0"),
+    x, y, z, width: 1.837, height: .549, doubleSided: true });
+}
+
+// Studio borrows light through a coloured transom. The station instead
+// has a pressure window between paired service ducts. All parts are in
+// the existing architecture batches, including foliage and diffusers.
+function transom(arch, bay, edge, light, frame) {
+  const { box, metal, glass, lit, fitting, orbital } = arch;
+  const { side, row, z } = bay;
+  const x = side * 3.772;
+  if (orbital) {
+    const rot = [0, side * Math.PI / 2, 0];
+    fitting("rim", x, 4.302, z, 1.356, 1.856, edge, "metal", rot);
+    fitting("rim", x - side * .079, 4.302, z, 1.113, .554, light, "lit", rot);
+    fitting("hub", x, 4.302, z, 1.037, .058, 0x6eb4cf, "glass", rot);
+    for (const end of [-1, 1]) {
+      const cz = z + end * 1.132;
+      metal(x, 4.31, cz, .164, 1.459, .965, frame);
+      for (const offset of [-.232, .232]) {
+        metal(x - side * .126, 4.31 + offset, cz, .162, .134, 1.128, edge);
+      }
+      metal(x - side * .153, 4.31, cz, .156, .85, .196, 0x385375);
+      lit(x - side * .24, 4.31, cz, .032, .22, .104, end > 0 ? light : 0xffaa4e);
+    }
+  } else {
+    glass(x, 4.352, z, .043, 1.562, 3.175, 0x63c3b0);
+    for (const dz of [-1.002, 0, 1.002]) {
+      glass(x - side * .045, 4.361, z + dz, .026, .657, .657,
+        dz ? 0xe8a138 : 0x358a82, [Math.PI / 4, 0, 0]);
+      metal(x - side * .082, 4.361, z + dz, .056, 1.566, .046, edge);
+    }
+    const planter = x - side * .136;
+    box(planter, 3.599, z, .513, .251, 2.547, frame);
+    metal(planter, 3.715, z, .555, .042, 2.619, edge);
+    for (let k = -1; k <= 1; k++) {
+      const cz = z + k * .803;
+      arch.fronds(planter, 3.683, cz, k === 0 ? .712 : .553, 3 * row + k + 1);
+      // Trailing shoots sit on the aisle side of the planter lip.
+      for (let j = 0; j < 3; j++) {
+        const tilt = j % 2 ? -.51 : .44;
+        box(planter - side * .284, 3.676 - j * .119, cz + (j % 2) * .048, .087, .207,
+          .105, j === 0 ? 0x7fa44a : 0x387756, { rot: [tilt, 0, 0] });
+      }
+    }
+  }
+}
+
 export function atriumInterior(arch, signs, block, plan, floor, destinations) {
-  const { p, orbital, box, metal, glass, lit, shadow, pillar, foliage } = arch;
+  const { p, orbital, box, metal, lit, shadow, pillar, foliage } = arch;
   const frame = orbital ? 0x182845 : 0x203e3d;
   const trim = orbital ? 0x607fa5 : 0xa05c36;
   const edge = orbital ? 0x9abdd6 : 0xdda067;
@@ -42,6 +175,8 @@ export function atriumInterior(arch, signs, block, plan, floor, destinations) {
   metal(0, 4.275, -12.67, 6.67, .382, 2.467, frame);
   box(0, 4.318, -11.411, 6.644, .17, .074, trim);
   lit(0, 4.068, -11.599, 6.272, .048, .086, light);
+  arch.portal(0, 2.532, -11.531, 6.502, 1.559, .297, 1.083, .223, frame);
+  arch.portal(0, 2.605, -11.376, 6.302, 1.386, .034, .983, .048, light, "lit");
   shadow(0, .023, -12.13, 8.95, 4.73, .57);
   for (const side of [-1, 1]) {
     const spine = side * 3.08;
@@ -99,10 +234,14 @@ export function atriumInterior(arch, signs, block, plan, floor, destinations) {
         shadow(x, .021, z, 1.39, 1.64, .51);
       }
       box(side * 6.952, 5.198, z, 7.071, .275, .225, frame);
-      if (side > 0) box(0, 5.26, z, 7.372, .178, .226, trim);
+      if (side > 0) {
+        arch.portal(0, 3.415, z, 7.703, 1.945, .213, 1.662, .21, trim, "matte");
+        arch.portal(0, 3.532, z + .113, 7.537, 1.745, .028, 1.579, .047, light, "lit");
+        if (n === 1 || n === 3) pendant(arch, z, edge, light, frame);
+      }
       if (n < 4) {
-        const y = 5.406, cz = z - 1.725;
-        glass(side * 1.718, y, cz, 3.306, .074, 3.327, orbital ? 0x4e84b1 : 0x9ac3ba);
+        const cz = z - 1.725;
+        box(side * 3.054, 5.406, cz, .793, .122, 3.45, frame);
         lit(side * 3.437, 5.048, cz, .059, .075, 2.988, light);
       }
     }
@@ -119,15 +258,17 @@ export function atriumInterior(arch, signs, block, plan, floor, destinations) {
       }
     }
   }
-  box(0, 5.347, -4.984, .16, .146, 14.063, frame);
   metal(0, 4.47, 5.091, 4.374, .855, .142, frame);
   signs.addSign({ title: "Exit to plaza", subtitle: "Transit   /   environments", arrow: "↑",
     x: 0, y: 4.47, z: 5.006, width: 4.24, height: .783, rotY: Math.PI });
 
   // Vacant modules are reading nooks. Removing the last chat leaves a
   // furnished floor with a clear return route, never a wall of fake desks.
-  for (const { id, x, z, row, side } of plan.bays) {
+  for (const bay of plan.bays) {
+    const { id, x, z, row, side } = bay;
     const place = destinations[id];
+    transom(arch, bay, edge, light, frame);
+    if (place) stationBlade(arch, signs, bay, place, edge, light, frame);
     const server = place?.kind === "provider" || place?.kind === "usage";
     if (place && !server) continue;
     const rear = x + side * 1.369;

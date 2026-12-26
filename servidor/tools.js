@@ -132,3 +132,13 @@ export function createTools({ primary, initial, allowed, prompts = [], env = pro
     },
   };
 }
+
+// Restricted to the indexes explicitly named by the host. No executable
+// connectors, send targets, API clients or automatic profile discovery.
+export function projectReaders(ids, env, home) {
+  if (!ids.length || ids.some(id => id === "orca" || (id !== "t3" && !localTools.includes(id)))) {
+    throw new Error("Specify local session indexes, e.g. codex claude pi");
+  }
+  const locations = Object.fromEntries(hints.filter(k => env[k]).map(k => [k, env[k]]));
+  return new Map([...new Set(ids)].map(id => [id, backgroundReader(id, locations, home, false)]));
+}

@@ -7,8 +7,12 @@ const { dirname, join, resolve } = require("node:path");
 
 const managed = ["runtime", "app", "Campus.exe", "Uninstall.exe"];
 const marker = ".campus-install";
-// Hashes of the managed entries from the two published 0.1.0-rc.2 installers.
+// Hashes of the managed entries from verified Windows installers, x64 and ARM64.
 const previous = new Set([
+  // 0.1.0-rc.3
+  "505bac3780ddfa57ae01edc2c65f46ce7422b1e336763062f56b78231afcc008",
+  "01c6ad95fbc4f6482b489bf66755ac547e8f6d0c8aa382f9a9f44c5377de57ee",
+  // 0.1.0-rc.2
   "4d3ef5f2254040be73aa7b308d1c4151276547f2bda2ec2f08a11453e520f782",
   "357c9475034cfb6625af821acbc6655e5d91a045820bec6809cdfb5ebe431b91",
 ]);

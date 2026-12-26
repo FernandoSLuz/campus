@@ -95,11 +95,14 @@ const skySphereFragment = `
     vec3 nebula = mix(coolGas, hotGas, smoothstep(0.32, 0.78, warp.x + 0.2 * f.b));
     nebula = mix(nebula, cyanIon, smoothstep(0.52, 0.85, h.y) * 0.55);
 
-    vec3 col = deepSpace + 0.13 * coolGas * (0.35 + warp.x);
+    vec3 col = deepSpace + 0.065 * coolGas * (0.35 + warp.x);
     float veil = (band * 0.88 + core * 0.92) * smoothstep(0.24, 0.94, dust);
     col += nebula * (veil * 0.92 + 0.18 * flecks.b * band) * (1.0 - 0.86 * rift);
     col += vec3(0.12, 0.22, 0.36) * smoothstep(0.42, 0.88, f.g) * band * 0.65;
     col += vec3(0.20, 0.24, 0.34) * smoothstep(0.66, 0.84, dust) * core * 0.85;
+
+    // Leave enough range for the sun, stars and emissive wakes after ACES.
+    col = pow(col, vec3(1.63)) * vec3(.74, .84, 1.02);
 
     // Two layers of crisp procedural spherical stars (zero grid artifacts)
     for (int layer = 0; layer < 2; layer++) {
@@ -137,6 +140,8 @@ const skySphereFragment = `
     col += vec3(1.0, 0.96, 0.90) * (1.85 * exp(-ang * 56.0) + (1.0 - smoothstep(0.011, 0.022, ang)) * 1.6);
 
     gl_FragColor = vec4(col, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }
 `;
 
@@ -196,6 +201,8 @@ function createSpaceDust(theme) {
         vec3 c2 = vec3(0.95, 0.98, 1.0);
         vec3 col = mix(c1, c2, step(0.55, vTint));
         gl_FragColor = vec4(col, vAlpha * (1.0 - vTail * 0.85));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }`,
   });
 
@@ -338,19 +345,19 @@ const globeShader = `
     vec4 cSwirl = triplanar(pCloud, 0.72, off + vec2(0.4, 0.1));
     vec4 cWisp = triplanar(pCloud + .093 * cSwirl.grg, 1.95, off + vec2(0.2, 0.5));
     float cDensity = cSwirl.r * 0.58 + mix(.5, cWisp.g, .25 + detail * .75) * 0.42;
-    float cover = smoothstep(0.49, 0.72, cDensity) * (1.0 - frozen * 0.82);
+    float cover = smoothstep(0.52, 0.735, cDensity) * (1.0 - frozen * 0.82);
     float cShadow = triplanar(pCloud - sun * 0.025, 0.72, off + vec2(0.4, 0.1)).r;
     base *= 1.0 - 0.38 * smoothstep(0.50, 0.72, cShadow) * (1.0 - frozen * 0.8);
 
     // Specular reflection from open water.
     vec3 halfVec = normalize(sun + eye);
     float spec = pow(max(0.0, dot(halfVec, p)), 64.0) * (1.0 - coast) * (1.0 - ice);
-    vec3 col = base * (0.105 + 1.12 * bumpLit) + vec3(0.88, 0.95, 1.0) * spec * 1.2 * lit;
+    vec3 col = base * (0.061 + 1.28 * bumpLit) + vec3(0.88, 0.95, 1.0) * spec * 1.2 * lit;
 
     // A soft blue companion illuminates the shadowed hemisphere. Keep
     // the relief visible on approach while the primary casts the rim.
     float fill = smoothstep(-.18, .94, dot(p, normalize(vec3(-.81, .59, .46))));
-    vec3 fillColor = vec3(.18, .31, .53) * fill * (1. - lit);
+    vec3 fillColor = vec3(.10, .21, .32) * fill * (1. - lit);
     col += base * fillColor;
 
     // The thin twilight band warms the tops of clouds.
@@ -362,7 +369,7 @@ const globeShader = `
     float cityMask = smoothstep(0.42, 0.72, b.r * 0.6 + c.x * 0.4) * coast * (1.0 - ice) * (1.0 - smoothstep(0.015, 0.085, abs(h - 0.53)));
     float citySpark = smoothstep(0.55, 0.84, triplanar(p, 11.5, off).a);
     float nightFactor = (1.0 - lit) * (1.0 - cover * 0.78);
-    col += vec3(1.0, 0.66, 0.24) * (.11 * cityMask + 2.72 * cityMask * citySpark) * nightFactor;
+    col += vec3(1.0, 0.66, 0.24) * (.19 * cityMask + 4.5 * cityMask * citySpark) * nightFactor;
 
     // Faint auroral curtains are confined to polar latitudes at night.
     float pole = abs(p.y + .08 * sin(p.x * 7.0 + p.z * 3.0));
@@ -371,19 +378,21 @@ const globeShader = `
     col += mix(vec3(.09, .76, .61), vec3(.69, .30, .14), warm) * ribbon * curtain * nightFactor * .57;
 
     // Light scattered along the terminator.
-    col += vec3(0.59, 0.245, 0.092) * twilight * (0.65 + 0.35 * (1.0 - face));
+    col += vec3(0.59, 0.245, 0.092) * twilight * (0.38 + 0.28 * (1.0 - face));
 
     // Inner atmospheric Fresnel scattering rim
     float rim = pow(1.0 - face, 3.2);
     float sharpRim = pow(1.0 - face, 10.0);
-    vec3 atmoCol = mix(vec3(0.14, 0.58, 1.0), vec3(1.0, 0.48, 0.18), warm);
+    vec3 atmoCol = mix(vec3(0.02, 0.55, 1.0), vec3(1.0, 0.48, 0.18), warm);
     float dayEdge = smoothstep(-0.55, 0.85, day);
-    col += atmoCol * (0.22 + 1.18 * dayEdge) * rim + vec3(0.75, 0.92, 1.0) * sharpRim * dayEdge * 0.85;
-    col += vec3(0.018, 0.066, 0.090) * (1.0 - lit);
+    col += atmoCol * (0.22 + 1.18 * dayEdge) * rim + vec3(0.06, 0.89, 1.0) * sharpRim * dayEdge * 0.58;
+    col += vec3(0.004, 0.012, 0.026) * (1.0 - lit);
 
     // Offline worlds turn desaturated lunar slate
     col = mix(col, vec3(dot(col, vec3(0.26, 0.61, 0.13))) * 0.72, frozen * 0.88);
     gl_FragColor = vec4(col, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }
 `;
 
@@ -420,9 +429,11 @@ export function createPlanets(planets, theme, field, timeUniform = { value: 0 })
         float facing = dot(p, normalize(sight));
         float day = smoothstep(-0.52, 0.92, dot(p, normalize(sunDir)));
         float rim = pow(clamp(-facing * 1.78, 0.0, 1.0), 5.2);
-        vec3 tint = mix(vec3(0.22, 0.68, 1.0), vec3(1.0, 0.48, 0.16), warm);
+        vec3 tint = mix(vec3(0.035, 0.62, 1.0), vec3(1.0, 0.48, 0.16), warm);
         tint = mix(tint, vec3(0.45, 0.52, 0.65), frozen * 0.75);
         gl_FragColor = vec4(tint * (0.22 + 1.35 * day), rim * (0.35 + 0.65 * day));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }`,
   }), planets.length);
   const matrix = new THREE.Matrix4(), color = new THREE.Color();
