@@ -4,10 +4,10 @@ Campus turns a small JSON export into a local, read-only workspace. Your applica
 
 ## Install the SDK
 
-With Node.js 24 or 26, download `Campus-0.1.0-rc.3-SDK.tgz` from the [release assets](install.md#pick-a-download). Place it next to your project’s `package.json` and run the following command.
+With Node.js 24 or 26, download `Campus-0.1.0-rc.4-SDK.tgz` from the [release assets](install.md#pick-a-download). Place it next to your project’s `package.json` and run the following command.
 
 ```sh
-npm install --ignore-scripts ./Campus-0.1.0-rc.3-SDK.tgz
+npm install --ignore-scripts ./Campus-0.1.0-rc.4-SDK.tgz
 ```
 
 Use the downloaded file to avoid installing an unrelated registry package by name. npm needs registry access or a populated cache for Three.js. The SDK provides the CLI, `campus/api` and `campus/embed`. The offline demo and RC2 installers do not expose this API.
