@@ -717,7 +717,10 @@ html[data-embedded][data-rendering="text"] .lateral { border-left: 0; min-height
 #world-key button svg { flex: none; width: 18px; height: 18px; }
 
 /* Agent identities travel with the desk across all four worlds. */
-#agent-glance { margin: -3px -4px 8px; }
+/* Keep the sticky index within the sidebar's scroll padding. The variable
+   agent summary scrolls away so the next control can receive focus. */
+#agent-glance { margin: 0 -4px -6px; padding-top: 11px; }
+@media (max-width: 760px) { #agent-glance { padding-top: 7px; } }
 #agent-glance button, #agent-tabs button, .ag-head, .ag-end, .ag-facts { display: flex; align-items: center; gap: 9px; text-align: start; }
 #agent-glance button, #agent-tabs button { min-width: 0; min-height: 44px; }
 #agent-glance .ag-focus {
@@ -774,7 +777,7 @@ html[data-embedded][data-rendering="text"] .lateral { border-left: 0; min-height
   #agent-tabs button:first-child { grid-column: span 2; grid-row: auto; }
 }
 @media(max-height: 40em) {
-  .indice:has(#agent-glance:not([hidden])) { position: static; }
+  #agent-glance:not([hidden]) + .indice { position: static; }
 }
 @media (min-width: 761px), (max-width: 389px) {
   .ag-rail { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 2px 5px; }

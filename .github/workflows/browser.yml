@@ -1,0 +1,34 @@
+name: Campus browser tests
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  views:
+    name: ${{ matrix.group }}
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [startup, travel, map, mobile]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - name: Run the browser group
+        run: |
+          browser="$(command -v google-chrome || command -v chromium)"
+          test -x "$browser"
+          "$browser" --version
+          CHROMIUM="$browser" npm run "test:browser:${{ matrix.group }}"
+      - name: Check for unexpected changes
+        run: test -z "$(git status --porcelain)"

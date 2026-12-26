@@ -53,16 +53,20 @@ export function motionDensity(width, height, native, { software, light, slow }) 
   return Math.min(ceiling, Math.max(.45, Math.sqrt(pixels / (width * height))));
 }
 
-// Stay at one resolution throughout a move unless consecutive late frames
-// warrant a single downshift. Idle and focus changes always reset the budget.
+// Keep each downshift until input settles. Idle and focus changes always reset the budget.
 export function movementBudget(software) {
-  let misses = 0;
+  let misses = 0, stalls = 0;
   return (width, height, native, light, moving, elapsed) => {
-    if (!moving || !elapsed) misses = 0;
+    if (!moving || !elapsed) misses = stalls = 0;
     if (!moving) return native;
     const area = width * height * native * native;
     // A modest phone GPU can sustain a steady 30 fps at native resolution.
     // Allow that cadence. Only prolonged stalls should soften small buffers.
+    // Software WebGL can miss the normal timing window entirely. Ignore a
+    // single pause, but react to a sustained crawl while keeping the HUD sharp.
+    if (software && stalls < 3) stalls = elapsed >= 125 && elapsed < 2000 ? stalls + 1 : 0;
+    if (stalls === 3) return Math.min(motionDensity(width, height, native, { software, light, slow: true }),
+      Math.max(.45, Math.sqrt(245_000 / (width * height))));
     const late = !software && area <= 360_000 ? 45 : 25;
     if (misses < 3) misses = elapsed > late && elapsed < 250 ? misses + 1 : 0;
     // Keep a short gesture sharp. Pay the cost of resizing only after

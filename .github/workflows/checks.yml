@@ -37,11 +37,18 @@ jobs:
       - name: Check for unexpected changes
         run: test -z "$(git status --porcelain)"
 
+  views:
+    uses: ./.github/workflows/browser.yml
+
   browser:
     name: Browser
+    needs: views
+    if: always()
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 8
     steps:
+      - name: Require every browser group
+        run: test "${{ needs.views.result }}" = success
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -50,12 +57,11 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm ci --ignore-scripts
-      - name: Test all four modes, navigation, mobile layouts and the static demo
+      - name: Check the responsive product page
         run: |
           browser="$(command -v google-chrome || command -v chromium)"
           test -x "$browser"
           "$browser" --version
-          CHROMIUM="$browser" npm run test:browser
           CHROMIUM="$browser" node website/check.mjs
       - name: Check for unexpected changes
         run: test -z "$(git status --porcelain)"

@@ -45,12 +45,19 @@ for (const pack of ["escritorio-facetado", "estacao-orbital"]) {
     await nav.enviar("Input.dispatchKeyEvent", { type: "keyUp", ...dados });
   }
   async function tocar(seletor, toque = true) {
+    await avaliar((s) => document.querySelector(s).scrollIntoView({ block: "nearest", behavior: "instant" }), seletor);
+    // Wait for the compositor to apply the new scroll offset before real
+    // pointer input. A covered control must fail here, before a dialog timeout.
+    await quadro();
     const { x, y } = await avaliar((s) => {
       const e = document.querySelector(s);
-      e.scrollIntoView({ block: "nearest" });
       const r = e.getBoundingClientRect();
-      if (!r.width) throw Error(s);
-      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      const x = r.x + r.width / 2, y = r.y + r.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      if (!r.width || !r.height || !e.contains(hit)) {
+        throw Error(JSON.stringify({ selector: s, innerWidth, innerHeight, x, y, hit: hit?.id || hit?.tagName }));
+      }
+      return { x, y };
     }, seletor);
     if (toque) {
       await nav.enviar("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });

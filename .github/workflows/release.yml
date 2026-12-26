@@ -13,6 +13,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  views:
+    uses: ./.github/workflows/browser.yml
+
   package:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -41,12 +44,11 @@ jobs:
           sudo apt-get install -y --no-install-recommends binutils build-essential cpio curl desktop-file-utils gzip imagemagick libarchive-tools librsvg2-bin llvm
       - run: npm ci --ignore-scripts
       - run: npm run check
-      - name: Exercise the local window, every view and the disconnected HTML file
+      - name: Check the product page, all tool views and the disconnected HTML file
         run: |
           export CHROMIUM="$(command -v google-chrome || command -v chromium)"
           test -x "$CHROMIUM"
           "$CHROMIUM" --version
-          npm run test:browser
           node website/check.mjs
           npm run test:tool-views
           npm run offline
@@ -78,7 +80,7 @@ jobs:
           compression-level: 0
 
   native:
-    needs: package
+    needs: [package, views]
     name: Test ${{ matrix.runner }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 12
@@ -143,7 +145,7 @@ jobs:
 
   draft:
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [package, native]
+    needs: [package, views, native]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
